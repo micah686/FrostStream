@@ -8,6 +8,17 @@
     <Project Path="src/Tests/IntegrationTests/IntegrationTests/IntegrationTests.csproj" />
     <Project Path="src/Tests/UnitTests/UnitTests.csproj" />
   </Folder>
+  <Folder Name="/AppHost/" />
+  <Folder Name="/AppHost/Full/">
+    <Project Path="src/AppHost/Full/AppHostFull/AppHostFull.csproj" />
+  </Folder>
+  <Folder Name="/AppHost/Libs/">
+    <Project Path="src/AppHost/Libs/AppHostCommon/AppHostCommon.csproj" />
+    <Project Path="src/AppHost/Libs/ServiceDefaults/ServiceDefaults.csproj" />
+  </Folder>
+  <Folder Name="/AppHost/Lite/">
+    <Project Path="src/AppHost/Lite/AppHostLite/AppHostLite.csproj" />
+  </Folder>
   <Folder Name="/Core/">
     <Project Path="src/Shared/Contracts/ApplicationContracts.csproj" />
     <Project Path="src/Shared/Core/Shared.csproj" />
