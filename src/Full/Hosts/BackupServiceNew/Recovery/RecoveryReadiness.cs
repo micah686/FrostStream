@@ -6,9 +6,9 @@ using BackupServiceNew.PgBackRestWrapper;
 
 namespace BackupServiceNew.Recovery;
 
-internal enum CheckState { Pending, Running, Passed, Failed, Unknown }
-internal sealed record RecoveryCheck(string Name, CheckState State, string Detail, string Remediation, DateTimeOffset ObservedAt);
-internal sealed record ReadinessReport(IReadOnlyList<RecoveryCheck> Checks, RepositoryInfo? Repository, int? PostgresMajor,
+public enum CheckState { Pending, Running, Passed, Failed, Unknown }
+public sealed record RecoveryCheck(string Name, CheckState State, string Detail, string Remediation, DateTimeOffset ObservedAt);
+public sealed record ReadinessReport(IReadOnlyList<RecoveryCheck> Checks, RepositoryInfo? Repository, int? PostgresMajor,
     long FreeBytes, bool Populated)
 {
     public bool Ready => Checks.Count > 0 && Checks.All(check => check.State == CheckState.Passed);
