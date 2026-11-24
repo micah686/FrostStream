@@ -11,9 +11,11 @@
     <ItemGroup>
         <PackageReference Include="Aspire.Hosting.AppHost" VersionOverride="17.0.0"/>
         <PackageReference Include="Aspire.Hosting.Dotnet" VersionOverride="17.0.0"/>
+        <PackageReference Include="DotNetEnv" />
     </ItemGroup>
 
     <ItemGroup>
+      <ProjectReference Include="..\..\Libs\AppHostCommon\AppHostCommon.csproj" />
       <ProjectReference Include="..\..\Libs\ServiceDefaults\ServiceDefaults.csproj" />
     </ItemGroup>
 
