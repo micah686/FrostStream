@@ -46,7 +46,4 @@
     <Project Path="src/Full/Infrastructure/Postgres/Persistence.Postgres.csproj" />
     <Project Path="src/Full/Security/Security.csproj" />
   </Folder>
-  <Folder Name="/Lite/">
-    <Project Path="src/Lite/AppHost/AppHostLite.csproj" />
-  </Folder>
 </Solution>
