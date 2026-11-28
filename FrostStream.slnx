@@ -11,6 +11,15 @@
   <Folder Name="/AppHost/" />
   <Folder Name="/AppHost/Full/">
     <Project Path="src/AppHost/Full/AppHostFull/AppHostFull.csproj" />
+    <Project Path="src/AppHost/Full/Hosts/BackupService/BackupService.csproj" />
+    <Project Path="src/AppHost/Full/Hosts/WebAPI/WebAPIHost.csproj" />
+    <Project Path="src/AppHost/Full/Hosts/DataBridge/DataBridgeHost.csproj" />
+    <Project Path="src/AppHost/Full/Hosts/Worker/WorkerHost.csproj" />
+    <Project Path="src/AppHost/Full/Hosts/MediaProcessor/MediaProcessorHost.csproj" />
+    <Project Path="src/AppHost/Full/Hosts/Scheduler/SchedulerHost.csproj" />
+    <Project Path="src/AppHost/Full/Infrastructure/Infrastructure.csproj" />
+    <Project Path="src/AppHost/Full/Infrastructure/Postgres/Persistence.Postgres.csproj" />
+    <Project Path="src/AppHost/Full/Security/Security.csproj" />
   </Folder>
   <Folder Name="/AppHost/Libs/">
     <Project Path="src/AppHost/Libs/AppHostCommon/AppHostCommon.csproj" />
@@ -34,16 +43,5 @@
     <Project Path="src/Shared/Modules/Worker/Worker.csproj" />
     <Project Path="src/Shared/Persistence/Persistence.csproj" />
   </Folder>
-  <Folder Name="/Full/">
-    <Project Path="src/Full/AppHost/AppHostFull.csproj" />
-    <Project Path="src/Full/Hosts/BackupService/BackupService.csproj" />
-    <Project Path="src/Full/Hosts/WebAPI/WebAPIHost.csproj" />
-    <Project Path="src/Full/Hosts/DataBridge/DataBridgeHost.csproj" />
-    <Project Path="src/Full/Hosts/Worker/WorkerHost.csproj" />
-    <Project Path="src/Full/Hosts/MediaProcessor/MediaProcessorHost.csproj" />
-    <Project Path="src/Full/Hosts/Scheduler/SchedulerHost.csproj" />
-    <Project Path="src/Full/Infrastructure/Infrastructure.csproj" />
-    <Project Path="src/Full/Infrastructure/Postgres/Persistence.Postgres.csproj" />
-    <Project Path="src/Full/Security/Security.csproj" />
-  </Folder>
+  <Folder Name="/Full/" />
 </Solution>
