@@ -18,8 +18,8 @@
   </Folder>
   <Folder Name="/AppHost/Lite/">
     <Project Path="src/AppHost/Lite/AppHostLite/AppHostLite.csproj" />
-    <Project Path="src/Lite/Backend/Lite.csproj" />
-    <Project Path="src/Lite/Infrastructure/Infrastructure.csproj" />
+    <Project Path="src/AppHost/Lite/Backend/Lite.csproj" />
+    <Project Path="src/AppHost/Lite/Infrastructure/Infrastructure.csproj" />
   </Folder>
   <Folder Name="/Core/">
     <Project Path="src/Shared/Contracts/ApplicationContracts.csproj" />
