@@ -43,5 +43,4 @@
     <Project Path="src/Shared/Modules/Worker/Worker.csproj" />
     <Project Path="src/Shared/Persistence/Persistence.csproj" />
   </Folder>
-  <Folder Name="/Full/" />
 </Solution>
