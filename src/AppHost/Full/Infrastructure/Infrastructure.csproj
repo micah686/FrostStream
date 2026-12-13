@@ -13,4 +13,7 @@
   <ItemGroup>
     <Compile Remove="Postgres/**/*.cs" />
   </ItemGroup>
+<ItemGroup>
+  <None Remove="BS.MD" />
+</ItemGroup>
 </Project>
