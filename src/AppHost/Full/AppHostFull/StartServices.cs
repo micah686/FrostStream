@@ -1,3 +1,5 @@
+using Aspire.Hosting.Dotnet;
+
 namespace AppHost;
 
 public static class StartServices
@@ -35,7 +37,7 @@ public static class StartServices
         StartFrontend.Wire(builder, webapi, webApiEndpointName);
     }
 
-    private static IResourceBuilder<ProjectResource> WireDataBridge(
+    private static IResourceBuilder<DotnetProjectResource> WireDataBridge(
         IDistributedApplicationBuilder builder,
         AppHostHardeningOptions hardening,
         string sharedStorageRoot,
@@ -49,7 +51,7 @@ public static class StartServices
         ClickHouseResources clickHouse)
     {
         var openBao = openBaoResources.Server;
-        var databridge = builder.AddProject<Projects.DataBridgeHost>("databridge")
+        var databridge = builder.AddDotnetProject("databridge", "../Hosts/DataBridge/DataBridgeHost.csproj")
             .WithReference(postgres.FrostStreamDb).WaitFor(postgres.FrostStreamDb).WaitForDatabases(postgres)
             .WithReference(nats).WaitFor(nats)
             .WithEnvironment("OpenBao__Address", openBao.GetEndpoint("http"))
@@ -89,12 +91,12 @@ public static class StartServices
         return databridge.WithComposeDependencyCondition("openbao", "service_healthy");
     }
 
-    private static IResourceBuilder<ProjectResource> WireWebApi(
+    private static IResourceBuilder<DotnetProjectResource> WireWebApi(
         IDistributedApplicationBuilder builder,
         AppHostHardeningOptions hardening,
         string sharedStorageRoot,
         IResourceBuilder<NatsServerResource> nats,
-        IResourceBuilder<ProjectResource> databridge,
+        IResourceBuilder<DotnetProjectResource> databridge,
         OpenBaoResources openBaoResources,
         IResourceBuilder<ParameterResource> openBaoToken,
         IResourceBuilder<ParameterResource> mediaProcessorStorageToken,
@@ -110,7 +112,8 @@ public static class StartServices
         var castAdvertisedBaseUrl = builder.AddParameter(
             "cast-advertised-base-url",
             Environment.GetEnvironmentVariable("CAST_ADVERTISED_BASE_URL") ?? "",
-            publishValueAsDefault: false);
+            publishValueAsDefault: false)
+            .AsOptional();
         var publicOrigin = builder.AddParameter(
             "frontend-public-origin",
             FrontendPublicOrigin(),
@@ -124,7 +127,8 @@ public static class StartServices
             ? $"http://0.0.0.0:{Ports.WebApiHttp};https://0.0.0.0:{Ports.WebApiHttps}"
             : $"http://0.0.0.0:{Ports.WebApiHttp}";
 
-        var webapi = builder.AddProject<Projects.WebAPIHost>("webapi", launchProfileName: webApiEndpointName)
+        var webapi = builder.AddDotnetProject("webapi", "../Hosts/WebAPI/WebAPIHost.csproj",
+                options => options.LaunchProfileName = webApiEndpointName)
             .WithReference(nats).WaitFor(nats)
             .WaitFor(databridge)
             // Published ASP.NET images default to Production. Keep the WebAPI runtime environment
@@ -236,7 +240,7 @@ public static class StartServices
         ClickHouseResources clickHouse)
     {
         var openBao = openBaoResources.Server;
-        builder.AddProject<Projects.WorkerHost>("worker")
+        builder.AddDotnetProject("worker", "../Hosts/Worker/WorkerHost.csproj")
             .WithReference(nats).WaitFor(nats)
             .WithEnvironment("OpenBao__Address", openBao.GetEndpoint("http"))
             .WithEnvironment("OpenBao__Token", openBaoToken)
@@ -262,8 +266,8 @@ public static class StartServices
     private static void WireMediaProcessor(
         IDistributedApplicationBuilder builder,
         IResourceBuilder<NatsServerResource> nats,
-        IResourceBuilder<ProjectResource> databridge,
-        IResourceBuilder<ProjectResource> webapi,
+        IResourceBuilder<DotnetProjectResource> databridge,
+        IResourceBuilder<DotnetProjectResource> webapi,
         string webApiEndpointName,
         IResourceBuilder<ParameterResource> mediaProcessorStorageToken)
     {
@@ -271,7 +275,7 @@ public static class StartServices
         // through WebAPI's internal HTTP storage endpoints, so MediaProcessor needs neither a
         // storage mount nor OpenBao. ffmpeg/ffprobe come from the container image (publish) or the
         // host PATH (run mode).
-        builder.AddProject<Projects.MediaProcessorHost>("mediaprocessor")
+        builder.AddDotnetProject("mediaprocessor", "../Hosts/MediaProcessor/MediaProcessorHost.csproj")
             .WithReference(nats).WaitFor(nats)
             .WithEnvironment("MediaProcessor__WebApiBaseUrl", webapi.GetEndpoint(webApiEndpointName))
             .WithEnvironment("MediaProcessor__StorageApiToken", mediaProcessorStorageToken)
@@ -290,10 +294,10 @@ public static class StartServices
     private static void WireScheduler(
         IDistributedApplicationBuilder builder,
         IResourceBuilder<NatsServerResource> nats,
-        IResourceBuilder<ProjectResource> databridge,
+        IResourceBuilder<DotnetProjectResource> databridge,
         IResourceBuilder<ContainerResource> backupService)
     {
-        var scheduler = builder.AddProject<Projects.SchedulerHost>("scheduler")
+        var scheduler = builder.AddDotnetProject("scheduler", "../Hosts/Scheduler/SchedulerHost.csproj")
             .WithReference(nats).WaitFor(nats)
             .WaitFor(databridge)
             // Scheduled backups dispatch over REST directly to BackupService.

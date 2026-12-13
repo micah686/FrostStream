@@ -1,10 +1,12 @@
+using Aspire.Hosting.Dotnet;
+
 namespace AppHost;
 
 public static class StartFrontend
 {
     public static void Wire(
         IDistributedApplicationBuilder builder,
-        IResourceBuilder<ProjectResource> backend,
+        IResourceBuilder<DotnetProjectResource> backend,
         string backendEndpointName, bool loopbackOnly = false)
     {
         var frontendPath = Path.GetFullPath(Path.Combine(builder.AppHostDirectory, "..", "..", "..", "Frontend"));

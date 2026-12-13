@@ -8,10 +8,10 @@
 
     <ItemGroup>
       <InternalsVisibleTo Include="AppHostLite" />
-      <PackageReference Include="Aspire.Hosting" VersionOverride="17.0.0"/>
-      <PackageReference Include="Aspire.Hosting.Docker" VersionOverride="17.0.0" />
-      <PackageReference Include="Aspire.Hosting.Dotnet" VersionOverride="17.0.0" />
-      <PackageReference Include="Aspire.Hosting.JavaScript" VersionOverride="17.0.0" />
+      <PackageReference Include="Aspire.Hosting" VersionOverride="17.0.1" />
+      <PackageReference Include="Aspire.Hosting.Docker" VersionOverride="17.0.1" />
+      <PackageReference Include="Aspire.Hosting.Dotnet" VersionOverride="17.0.1" />
+      <PackageReference Include="Aspire.Hosting.JavaScript" VersionOverride="17.0.1" />
     </ItemGroup>
 
 </Project>
