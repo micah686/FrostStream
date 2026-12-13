@@ -9,8 +9,8 @@
     </PropertyGroup>
 
     <ItemGroup>
-        <PackageReference Include="Aspire.Hosting.AppHost" VersionOverride="17.0.1" />
-        <PackageReference Include="Aspire.Hosting.Dotnet" VersionOverride="17.0.1" />
+        <PackageReference Include="Aspire.Hosting.AppHost" />
+        <PackageReference Include="Aspire.Hosting.Dotnet" />
         <PackageReference Include="DotNetEnv" />
     </ItemGroup>
 
