@@ -62,9 +62,9 @@ jobs:
       matrix:
         include:
           - edition: Full
-            project: src/Full/AppHost/AppHostFull.csproj
+            project: src/AppHost/Full/AppHostFull/AppHostFull.csproj
           - edition: Lite
-            project: src/Lite/AppHost/AppHostLite.csproj
+            project: src/AppHost/Lite/AppHostLite/AppHostLite.csproj
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-dotnet@v6
