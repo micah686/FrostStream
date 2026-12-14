@@ -1,0 +1,17 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+    <PropertyGroup>
+        <TargetFramework>net11.0</TargetFramework>
+        <ImplicitUsings>enable</ImplicitUsings>
+        <Nullable>enable</Nullable>
+    </PropertyGroup>
+
+    <ItemGroup>
+      <InternalsVisibleTo Include="AppHostLite" />
+      <PackageReference Include="Aspire.Hosting" />
+      <PackageReference Include="Aspire.Hosting.Docker" />
+      <PackageReference Include="Aspire.Hosting.Dotnet" />
+      <PackageReference Include="Aspire.Hosting.JavaScript" />
+    </ItemGroup>
+
+</Project>

@@ -24,8 +24,8 @@
     <ItemGroup>
         <ProjectReference Include="../../Shared/Integrations/Typesense/Typesense.csproj" />
         <ProjectReference Include="../../Shared/Integrations/StorageExtensions/StorageExtensions.csproj" />
-        <ProjectReference Include="../../Lite/Backend/Lite.csproj" />
-        <ProjectReference Include="../../Full/Hosts/BackupService/BackupService.csproj" />
+        <ProjectReference Include="../../AppHost/Lite/Backend/Lite.csproj" />
+        <ProjectReference Include="../../AppHost/Full/Hosts/BackupService/BackupService.csproj" />
         <ProjectReference Include="../../Shared/Modules/DataBridge/DataBridge.csproj" />
         <ProjectReference Include="../../Shared/Modules/Scheduler/Scheduler.csproj" />
         <ProjectReference Include="../../Shared/Core/Shared.csproj" />
@@ -40,4 +40,4 @@
   <ItemGroup>
     <None Include="TestData/search-corpus.json" Link="search-corpus.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
-<ItemGroup><ProjectReference Include="../../Full/Infrastructure/Postgres/Persistence.Postgres.csproj" /><ProjectReference Include="../../Full/Security/Security.csproj" /></ItemGroup></Project>
+<ItemGroup><ProjectReference Include="../../AppHost/Full/Infrastructure/Postgres/Persistence.Postgres.csproj" /><ProjectReference Include="../../AppHost/Full/Security/Security.csproj" /></ItemGroup></Project>

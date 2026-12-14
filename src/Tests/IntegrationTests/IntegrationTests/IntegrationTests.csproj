@@ -22,8 +22,8 @@
     </ItemGroup>
 
     <ItemGroup>
-        <ProjectReference Include="../../../Full/Hosts/WebAPI/WebAPIHost.csproj" />
-        <ProjectReference Include="../../../Lite/Backend/Lite.csproj" />
+        <ProjectReference Include="../../../AppHost/Full/Hosts/WebAPI/WebAPIHost.csproj" />
+        <ProjectReference Include="../../../AppHost/Lite/Backend/Lite.csproj" />
         <ProjectReference Include="../../../Shared/Integrations/StorageExtensions/StorageExtensions.csproj" />
         <ProjectReference Include="../../../Shared/Modules/DataBridge/DataBridge.csproj" />
         <ProjectReference Include="../../../Shared/Modules/Api/WebAPI.csproj" />
@@ -35,4 +35,4 @@
       <Folder Include="Storage" />
     </ItemGroup>
 
-<ItemGroup><ProjectReference Include="../../../Full/Infrastructure/Postgres/Persistence.Postgres.csproj" /><ProjectReference Include="../../../Full/Security/Security.csproj" /></ItemGroup></Project>
+<ItemGroup><ProjectReference Include="../../../AppHost/Full/Infrastructure/Postgres/Persistence.Postgres.csproj" /><ProjectReference Include="../../../AppHost/Full/Security/Security.csproj" /></ItemGroup></Project>

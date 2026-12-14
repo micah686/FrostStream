@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+    <PropertyGroup>
+        <TargetFramework>net11.0</TargetFramework>
+        <ImplicitUsings>enable</ImplicitUsings>
+        <Nullable>enable</Nullable>
+        <IsAspireSharedProject>true</IsAspireSharedProject>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <FrameworkReference Include="Microsoft.AspNetCore.App"/>
+
+        <PackageReference Include="Microsoft.Extensions.Http.Resilience" OverrideVersion="10.10.0"/>
+        <PackageReference Include="Microsoft.Extensions.ServiceDiscovery" OverrideVersion="10.10.0"/>
+        <PackageReference Include="OpenTelemetry.Exporter.OpenTelemetryProtocol" OverrideVersion="1.18.0"/>
+        <PackageReference Include="OpenTelemetry.Extensions.Hosting" OverrideVersion="1.18.0"/>
+        <PackageReference Include="OpenTelemetry.Instrumentation.AspNetCore" OverrideVersion="1.18.0"/>
+        <PackageReference Include="OpenTelemetry.Instrumentation.Http" OverrideVersion="1.18.0"/>
+        <PackageReference Include="OpenTelemetry.Instrumentation.Runtime" OverrideVersion="1.18.0"/>
+    </ItemGroup>
+
+</Project>
