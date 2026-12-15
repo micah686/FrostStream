@@ -6,6 +6,7 @@
   </Folder>
   <Folder Name="/Tests/">
     <Project Path="src/Tests/IntegrationTests/IntegrationTests/IntegrationTests.csproj" />
+    <Project Path="src/Tests/RauthyContract/RauthyContract.csproj" />
     <Project Path="src/Tests/UnitTests/UnitTests.csproj" />
   </Folder>
   <Folder Name="/AppHost/" />
