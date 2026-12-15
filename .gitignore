@@ -20,3 +20,6 @@ src/Full/AppHost/configs/nats/certs/*
 *.pem
 *.crt
 
+*.DotSettings.user
+*.dataprotection
+
