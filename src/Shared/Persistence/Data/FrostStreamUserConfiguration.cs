@@ -13,7 +13,7 @@ public sealed class FrostStreamUserConfiguration : IEntityTypeConfiguration<Fros
 
         builder.HasKey(x => x.Id);
         builder.Property(x => x.Id).HasColumnName("id").ValueGeneratedNever();
-        builder.Property(x => x.AuthentikSubjectId).HasColumnName("authentik_subject_id").HasMaxLength(255).IsRequired();
+        builder.Property(x => x.SubjectId).HasColumnName("authentik_subject_id").HasMaxLength(255).IsRequired();
         builder.Property(x => x.DisplayName).HasColumnName("display_name").HasMaxLength(255).IsRequired();
         builder.Property(x => x.LastSeenAt).HasColumnName("last_seen_at").HasPersistenceType("timestamp with time zone");
         builder.Property(x => x.Preferences).HasColumnName("preferences").HasPersistenceType("jsonb");
@@ -27,7 +27,7 @@ public sealed class FrostStreamUserConfiguration : IEntityTypeConfiguration<Fros
             .IsRequired();
         builder.Property(x => x.LastUpdated).HasColumnName("last_updated").HasPersistenceType("timestamp with time zone");
 
-        builder.HasIndex(x => x.AuthentikSubjectId)
+        builder.HasIndex(x => x.SubjectId)
             .HasDatabaseName("ux_froststream_users_authentik_subject_id")
             .IsUnique();
     }

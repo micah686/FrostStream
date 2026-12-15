@@ -6,7 +6,7 @@ public sealed class FrostStreamUserEntity
 {
     public Guid Id { get; set; }
 
-    public required string AuthentikSubjectId { get; set; }
+    public required string SubjectId { get; set; }
 
     public required string DisplayName { get; set; }
 

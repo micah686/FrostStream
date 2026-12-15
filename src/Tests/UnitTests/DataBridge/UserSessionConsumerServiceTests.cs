@@ -36,7 +36,7 @@ public sealed class UserSessionConsumerServiceTests
 
         await using var scope = services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<DataBridgeDbContext>();
-        var rows = await db.FrostStreamUsers.Where(x => x.AuthentikSubjectId == "auth0|abc").ToListAsync();
+        var rows = await db.FrostStreamUsers.Where(x => x.SubjectId == "auth0|abc").ToListAsync();
         rows.ShouldHaveSingleItem();
         rows[0].DisplayName.ShouldBe("Micah Renamed");
         rows[0].LastUpdated.ShouldNotBeNull();

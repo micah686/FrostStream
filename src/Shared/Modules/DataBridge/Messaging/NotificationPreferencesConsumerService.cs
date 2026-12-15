@@ -155,7 +155,7 @@ public sealed class NotificationPreferencesConsumerService(
     private static async Task<NotificationPreferencesDto?> ReadPreferencesAsync(DataBridgeDbContext db, string ownerSubject)
     {
         var user = await db.FrostStreamUsers.AsNoTracking()
-            .FirstOrDefaultAsync(x => x.AuthentikSubjectId == ownerSubject);
+            .FirstOrDefaultAsync(x => x.SubjectId == ownerSubject);
         return user is null ? null : NotificationPreferencesJson.Read(user.Preferences);
     }
 
@@ -164,7 +164,7 @@ public sealed class NotificationPreferencesConsumerService(
         string ownerSubject,
         NotificationPreferencesDto preferences)
     {
-        var user = await db.FrostStreamUsers.FirstOrDefaultAsync(x => x.AuthentikSubjectId == ownerSubject);
+        var user = await db.FrostStreamUsers.FirstOrDefaultAsync(x => x.SubjectId == ownerSubject);
         if (user is null)
             return null;
 

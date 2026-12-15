@@ -1,3 +1,5 @@
+using DataBridge.Persistence.Postgres;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Configuration;
 using Shared.Secrets;
 using Shared.Deployment;
@@ -26,6 +28,7 @@ public class Program
         builder.Services.AddOpenBaoSecretStore(builder.Configuration);
         builder.AddFullPersistence();
         builder.AddDataBridgeModule();
+        builder.Services.AddHostedService<IdentityConsumerService>();
         builder.AddTypesenseIntegration();
         var app = builder.Build();
         await app.InitializeApplicationAsync();

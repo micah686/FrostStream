@@ -25,7 +25,8 @@ internal sealed class PostgresSchemaInitializer(NpgsqlDataSource source) : IAppl
         command.CommandText = "SET LOCAL lock_timeout='10s'; SELECT pg_advisory_xact_lock(70606001)";
         command.ExecuteNonQuery();
         command.CommandText = "SELECT to_regclass('public.froststream_installation_baseline') IS NOT NULL";
-        if ((bool)command.ExecuteScalar()!)
+        var existing = (bool)command.ExecuteScalar()!;
+        if (existing)
         {
             command.CommandText = "SELECT version,checksum FROM public.froststream_installation_baseline";
             using var reader = command.ExecuteReader();
@@ -56,6 +57,21 @@ internal sealed class PostgresSchemaInitializer(NpgsqlDataSource source) : IAppl
         }
         command.Parameters.Clear();
         command.CommandText = """
+            -- Grants can precede the first session, so there is deliberately no local user FK.
+            CREATE TABLE IF NOT EXISTS auth.external_identities (
+                issuer varchar(512) COLLATE "C" NOT NULL CHECK (btrim(issuer) <> ''),
+                external_sub varchar(255) COLLATE "C" NOT NULL CHECK (btrim(external_sub) <> ''),
+                subject_id varchar(255) COLLATE "C" NOT NULL UNIQUE CHECK (btrim(subject_id) <> ''),
+                enabled boolean NOT NULL,
+                PRIMARY KEY (issuer, external_sub)
+            );
+            CREATE TABLE IF NOT EXISTS auth.identity_allocation (
+                singleton boolean PRIMARY KEY CHECK (singleton),
+                allowed boolean NOT NULL,
+                review_sha256 char(64)
+            );
+            INSERT INTO auth.identity_allocation(singleton, allowed) VALUES (true, @fresh)
+                ON CONFLICT (singleton) DO NOTHING;
             CREATE TABLE IF NOT EXISTS jobs.worker_capacities (
                 worker_id text PRIMARY KEY,
                 max_active_jobs integer NOT NULL CHECK (max_active_jobs BETWEEN 1 AND 32)
@@ -73,6 +89,7 @@ internal sealed class PostgresSchemaInitializer(NpgsqlDataSource source) : IAppl
             CREATE INDEX IF NOT EXISTS ix_jobs_collection_worker_leases_worker_id_released_at_expires_at
                 ON jobs.collection_worker_leases(worker_id, released_at, expires_at);
             """;
+        command.Parameters.AddWithValue("fresh", !existing);
         command.ExecuteNonQuery();
         cancellationToken.ThrowIfCancellationRequested(); transaction.Commit();
     }

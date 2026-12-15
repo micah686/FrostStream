@@ -161,14 +161,17 @@ rp_origin = 'http://{self.host}'
 
 
 @contextmanager
-def rauthy(origin):
+def rauthy(origin, *, provider=None, import_folder=None):
     """Start a new isolated cluster, remove it even if the test fails."""
     with ExitStack() as stack:
         folder = Path(stack.enter_context(TemporaryDirectory()))
         password = secrets.token_hex(32)
-        port = free_port()
-        provider = Provider(port)
+        provider = provider or Provider(free_port())
+        port = provider.host.split(":")[1]
         provider._configure(folder, origin, password)
+        if import_folder:
+            for name in ("groups.json", "users.json"):
+                (folder / "bootstrap" / name).write_bytes((import_folder / name).read_bytes())
         env = folder / "db.env"
         env.write_text("POSTGRES_USER=rauthy\nPOSTGRES_DB=rauthydb\nPOSTGRES_PASSWORD=" + password)
         network = "froststream-oidc-" + secrets.token_hex(8)
@@ -187,5 +190,6 @@ def rauthy(origin):
             _docker("cp", str(folder / name), server + ":/app/")
         _docker("start", server)
         _wait(server, provider._healthy)
-        provider._provision(origin)
+        if not import_folder:
+            provider._provision(origin)
         yield provider

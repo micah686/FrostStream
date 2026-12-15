@@ -50,6 +50,7 @@ public static class SecurityRegistration
         builder.Services.Configure<FrostStreamAuthOptions>(builder.Configuration.GetSection(FrostStreamAuthOptions.SectionName));
         builder.Services.Configure<OpenFgaOptions>(builder.Configuration.GetSection(OpenFgaOptions.SectionName));
         builder.Services.Configure<AuthentikOptions>(builder.Configuration.GetSection(AuthentikOptions.SectionName));
+        builder.Services.AddScoped<IdentityResolver>();
         var dataProtection = builder.Services.AddDataProtection()
             .SetApplicationName("FrostStream.WebAPI.Bff");
         if (!string.IsNullOrWhiteSpace(authOptions.DataProtectionKeysPath))

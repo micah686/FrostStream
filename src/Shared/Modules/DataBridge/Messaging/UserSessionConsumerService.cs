@@ -1,3 +1,4 @@
+using DataBridge.Persistence;
 using DataBridge.Data;
 using FrostStream.ApplicationContracts;
 using Microsoft.EntityFrameworkCore;
@@ -12,7 +13,7 @@ namespace DataBridge.Messaging;
 /// <summary>
 /// Owns local persistence of FrostStream users. On each validated session (BFF login/refresh)
 /// WebAPI publishes a <see cref="UserSessionUpsertRequestMessage"/>; this consumer upserts the
-/// <c>auth.froststream_users</c> row keyed by the Authentik subject so WebAPI never has to trust
+/// <c>auth.froststream_users</c> row keyed by the stable FrostStream subject so WebAPI never has to trust
 /// free-text identity fields.
 /// </summary>
 public sealed class UserSessionConsumerService(
@@ -66,22 +67,31 @@ public sealed class UserSessionConsumerService(
         var displayName = string.IsNullOrWhiteSpace(msg.DisplayName) ? msg.Subject : msg.DisplayName;
 
         var existing = await db.FrostStreamUsers
-            .FirstOrDefaultAsync(x => x.AuthentikSubjectId == msg.Subject);
+            .FirstOrDefaultAsync(x => x.SubjectId == msg.Subject);
 
         if (existing is null)
         {
             var entity = new FrostStreamUserEntity
             {
                 Id = Guid.NewGuid(),
-                AuthentikSubjectId = msg.Subject,
+                SubjectId = msg.Subject,
                 DisplayName = displayName,
                 LastSeenAt = now,
                 CreatedAt = now
             };
             db.FrostStreamUsers.Add(entity);
-            await db.SaveChangesAsync();
-            logger.LogInformation("Created FrostStream user {UserId} for subject {Subject}.", entity.Id, msg.Subject);
-            return entity.Id;
+            try
+            {
+                await db.SaveChangesAsync();
+                return entity.Id;
+            }
+            catch (DbUpdateException ex) when (ApplicationDatabaseErrors.IsUniqueViolation(ex))
+            {
+                // A concurrent first session may have won the unique subject insert.
+                db.Entry(entity).State = EntityState.Detached;
+                existing = await db.FrostStreamUsers.SingleOrDefaultAsync(x => x.SubjectId == msg.Subject);
+                if (existing is null) throw;
+            }
         }
 
         existing.DisplayName = displayName;

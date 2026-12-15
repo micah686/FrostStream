@@ -39,7 +39,7 @@ public sealed class LocalAdministratorSeederTests
                 var rows = await db.FrostStreamUsers.ToListAsync();
                 rows.ShouldHaveSingleItem();
                 rows[0].Id.ShouldBe(AuthConstants.SingleUserId);
-                rows[0].AuthentikSubjectId.ShouldBe(AuthConstants.SingleUserSubject);
+                rows[0].SubjectId.ShouldBe(AuthConstants.SingleUserSubject);
                 rows[0].DisplayName.ShouldBe("Admin");
             }
         }
@@ -77,6 +77,6 @@ public sealed class LocalAdministratorSeederTests
         var rows = await db.FrostStreamUsers.ToListAsync();
         rows.ShouldHaveSingleItem();
         rows[0].Id.ShouldBe(AuthConstants.SingleUserId);
-        rows[0].AuthentikSubjectId.ShouldBe(AuthConstants.SingleUserSubject);
+        rows[0].SubjectId.ShouldBe(AuthConstants.SingleUserSubject);
     }
 }

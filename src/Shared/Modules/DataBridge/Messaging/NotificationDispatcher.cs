@@ -67,7 +67,7 @@ public sealed class NotificationDispatcher(
             var users = await db.FrostStreamUsers
                 .AsNoTracking()
                 .Where(x => x.Preferences != null)
-                .Select(x => x.AuthentikSubjectId)
+                .Select(x => x.SubjectId)
                 .ToArrayAsync(cancellationToken);
 
             var subject = $"FrostStream schedule failed: {scheduleKey}";
@@ -124,7 +124,7 @@ public sealed class NotificationDispatcher(
             var users = await db.FrostStreamUsers
                 .AsNoTracking()
                 .Where(x => x.Preferences != null)
-                .Select(x => x.AuthentikSubjectId)
+                .Select(x => x.SubjectId)
                 .ToArrayAsync(cancellationToken);
 
             foreach (var user in users)
@@ -176,7 +176,7 @@ public sealed class NotificationDispatcher(
         var db = scope.ServiceProvider.GetRequiredService<DataBridgeDbContext>();
         var user = await db.FrostStreamUsers
             .AsNoTracking()
-            .Where(x => x.AuthentikSubjectId == ownerSubject)
+            .Where(x => x.SubjectId == ownerSubject)
             .FirstOrDefaultAsync(cancellationToken);
 
         return user is null ? null : NotificationPreferencesJson.Read(user.Preferences);

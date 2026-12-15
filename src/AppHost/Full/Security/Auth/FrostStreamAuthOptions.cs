@@ -50,7 +50,7 @@ public sealed class OpenFgaOptions
     public string StoreName { get; init; } = "froststream";
 
     /// <summary>
-    /// Comma-separated Authentik subject ids granted the <c>grantee</c> relation on the
+    /// Comma-separated FrostStream subject ids granted the <c>grantee</c> relation on the
     /// <c>all</c> capability group during bootstrap.
     /// </summary>
     public string? BootstrapOwnerSubjects { get; init; }

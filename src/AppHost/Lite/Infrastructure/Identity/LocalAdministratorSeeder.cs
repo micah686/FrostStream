@@ -26,14 +26,14 @@ public sealed class LocalAdministratorSeeder(
             db.FrostStreamUsers.Add(new FrostStreamUserEntity
             {
                 Id = AuthConstants.SingleUserId,
-                AuthentikSubjectId = AuthConstants.SingleUserSubject,
+                SubjectId = AuthConstants.SingleUserSubject,
                 DisplayName = "Admin",
                 LastSeenAt = now
             });
         }
         else
         {
-            existing.AuthentikSubjectId = AuthConstants.SingleUserSubject;
+            existing.SubjectId = AuthConstants.SingleUserSubject;
             existing.DisplayName = "Admin";
             existing.LastSeenAt = now;
             existing.LastUpdated = now;
