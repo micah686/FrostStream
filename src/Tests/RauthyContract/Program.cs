@@ -66,11 +66,6 @@ static async Task RunAsync(Fixture fixture)
     builder.Services.AddControllers().AddApplicationPart(typeof(AuthController).Assembly);
     builder.Services.PostConfigure<OpenIdConnectOptions>(BffAuthenticationDefaults.OpenIdConnectScheme, options =>
     {
-        // The current production startup guard requires offline_access. Exercise the
-        // candidate wire contract without changing that guard or the shipped defaults.
-        options.Scope.Remove("offline_access");
-        options.ResponseMode = OpenIdConnectResponseMode.Query;
-        options.PushedAuthorizationBehavior = PushedAuthorizationBehavior.Disable;
         options.TokenValidationParameters.ValidAlgorithms = [SecurityAlgorithms.RsaSha256];
         var original = options.Events.OnRedirectToIdentityProvider;
         options.Events.OnRedirectToIdentityProvider = async context =>
@@ -94,7 +89,6 @@ static async Task RunAsync(Fixture fixture)
     builder.Services.PostConfigure<JwtBearerOptions>(JwtBearerDefaults.AuthenticationScheme, options =>
     {
         var validation = options.TokenValidationParameters;
-        validation.ValidAudiences = ["froststream-api"];
         validation.ValidIssuer = fixture.Issuer;
         validation.ValidAlgorithms = [SecurityAlgorithms.RsaSha256];
         validation.ClockSkew = TimeSpan.Zero;
@@ -165,6 +159,7 @@ static class TestServices
     {
         foreach (var service in services.Where(s => s.ImplementationType == typeof(OpenFgaProvisioner) ||
                                                    s.ImplementationType == typeof(AccessPolicyReconciliationService) ||
+                                                   s.ImplementationType == typeof(IdentityResolver) ||
                                                    s.ImplementationType == typeof(WebAPI.Features.Media.MediaAccessChecker) ||
                                                    s.ImplementationType == typeof(SessionSynchronizationService)).ToArray())
             services.Remove(service);

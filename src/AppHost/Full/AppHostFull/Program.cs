@@ -60,6 +60,7 @@ Helpers.RejectObsoleteFullIdentityConfiguration();
 var hardening = AppHostHardening.Read();
 AppHostHardening.Validate(hardening);
 var sharedStorageRoot = ResolveStorageRoot(builder);
+var identity = RauthySettings.Read(hardening, sharedStorageRoot);
 var typesenseApiKey = builder.AddParameter("typesense-api-key", hardening.TypesenseApiKey,
     publishValueAsDefault: false, secret: true);
 var typesense = StartTypesense.Start(builder, typesenseApiKey);
@@ -76,9 +77,9 @@ var mediaProcessorStorageToken = builder.AddParameter(
     publishValueAsDefault: false,
     secret: true);
 var nats = StartNats.Start(builder);
-var postgres = StartPostgres.Start(builder, hardening, sharedStorageRoot);
+var postgres = StartPostgres.Start(builder, sharedStorageRoot, identity["RAUTHY_DB_PASSWORD"]);
 var openBaoResources = StartOpenBao.Start(builder, sharedStorageRoot, openBaoToken);
-var authentik = StartAuthentik.Start(builder, postgres, hardening);
+var rauthy = StartRauthy.Start(builder, postgres, identity);
 var openFga = StartOpenFga.Start(builder, postgres, hardening);
 var backupApiToken = builder.AddParameter(
     "backup-api-token",
@@ -89,7 +90,7 @@ var backupApiToken = builder.AddParameter(
     secret: true);
 var backupService = StartBackupService.Start(builder, sharedStorageRoot, nats, postgres, openBaoResources, openBaoToken, backupApiToken);
 StartServices.Wire(builder, hardening, sharedStorageRoot, nats, postgres, openBaoResources,
-    openBaoToken, mediaProcessorStorageToken, typesense, typesenseApiKey, authentik, openFga, potProvider, backupService, backupApiToken, clickHouse);
+    openBaoToken, mediaProcessorStorageToken, typesense, typesenseApiKey, rauthy, openFga, potProvider, backupService, backupApiToken, clickHouse);
 builder.Build().Run();
 
 static string ResolveStorageRoot(IDistributedApplicationBuilder builder)

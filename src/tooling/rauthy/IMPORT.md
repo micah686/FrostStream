@@ -2,7 +2,7 @@
 
 Run this separately from the installer. Fresh Full databases automatically allocate UUIDs. On an existing supported baseline the new tables start with allocation **off**. Restarting DataBridge preserves the setting. Lite has no identity map.
 
-The current deployment still signs in through Authentik. This procedure prepares the map on an isolated copy. Keep production on its current provider until the deployment, authentication, recovery and cutover steps in [RAUTHY_PLAN.md](../../../RAUTHY_PLAN.md) are complete.
+The [new Full deployment](DEPLOYMENT.md) starts Rauthy and bootstraps a fresh operator by default. This procedure prepares the map on an isolated copy with reviewed users. Keep production on its current provider until the authentication, recovery and cutover steps in [RAUTHY_PLAN.md](../../../RAUTHY_PLAN.md) are complete.
 
 ## Rehearse with synthetic accounts
 
@@ -55,7 +55,7 @@ approved='REPLACE_WITH_REVIEWED_SHA256'
 python3 "$tool" "$review" stage --reviewed "$approved"
 ```
 
-Staging freezes allocation, records the approved digest and creates private `bootstrap/users.json` and `bootstrap/groups.json`. Provide both to the pinned Rauthy container under `/app/bootstrap/` before its first start. Give only the service account read access to the copies. Keep its administrator separate. Start the isolated provider. The generated passwords are random and emails start unverified. Arrange secure account recovery and MFA re-enrollment separately. Disabled accounts remain disabled in both the provider and forward lookup.
+Staging freezes allocation, records the approved digest and creates private `bootstrap/users.json` and `bootstrap/groups.json`. Provide both to the isolated Rauthy container in its configured bootstrap directory before its first start. The standalone fixture uses `/app/bootstrap/`. For the Full Compose graph, follow the [isolated import instructions](DEPLOYMENT.md#isolated-import). Give only the service account read access to the copies. Keep its administrator separate. Start the isolated provider. The generated passwords are random and emails start unverified. Arrange secure account recovery and MFA re-enrollment separately. Disabled accounts remain disabled in both the provider and forward lookup.
 
 ```sh
 python3 "$tool" "$review" verify

@@ -5,30 +5,28 @@ public sealed record PostgresResources(
     IResourceBuilder<ParameterResource> Password,
     IResourceBuilder<PostgresServerResource> Server,
     IResourceBuilder<PostgresDatabaseResource> FrostStreamDb,
-    IResourceBuilder<PostgresDatabaseResource> AuthentikDb,
+    IResourceBuilder<PostgresDatabaseResource> RauthyDb,
     IResourceBuilder<PostgresDatabaseResource> OpenFgaDb,
-    IResourceBuilder<ContainerResource>? Init);
+    IResourceBuilder<ContainerResource> Init,
+    IResourceBuilder<ParameterResource> RauthyPassword);
 
 public static class PostgresInitExtensions
 {
     /// <summary>
-    /// Waits for the publish-only postgres-init seeding container so the databases created by
-    /// <c>AddDatabase</c> exist before the consumer starts. No-op in run mode, where Aspire
-    /// creates the databases itself.
+    /// Wait for database creation and dedicated role setup in both deployment modes.
     /// </summary>
     public static IResourceBuilder<T> WaitForDatabases<T>(
         this IResourceBuilder<T> resource,
         PostgresResources postgres)
         where T : IResourceWithWaitSupport
-        => postgres.Init is null ? resource : resource.WaitForCompletion(postgres.Init);
+        => resource.WaitForCompletion(postgres.Init);
 }
 
 public static class StartPostgres
 {
     public static PostgresResources Start(
         IDistributedApplicationBuilder builder,
-        AppHostHardeningOptions hardening,
-        string sharedStorageRoot)
+        string sharedStorageRoot, string identityPassword)
     {
         var user = builder.AddParameter(
             "postgres-user",
@@ -93,9 +91,8 @@ public static class StartPostgres
 
         // In run mode Aspire creates the AddDatabase databases itself, but the published compose
         // file has no such mechanism: the postgres image only creates the default POSTGRES_USER
-        // database, so authentik/openfga/the app all crash-loop on a fresh volume. Publish a
+        // database, so rauthy/openfga/the app all crash-loop on a fresh volume. Publish a
         // one-shot seeding container that consumers gate on via WaitForDatabases.
-        IResourceBuilder<ContainerResource>? init = null;
         if (builder.ExecutionContext.IsPublishMode)
         {
             // Pin the published host port so compose exposes postgres deterministically
@@ -148,42 +145,28 @@ public static class StartPostgres
                 .WithEnvironment("ENGINE_con1", "postgres@dbgate-plugin-postgres")
                 .WaitFor(server);
             }
-
-            // ReplaceLineEndings: raw string literals on Windows have CRLF; bash rejects \r.
-            var seedScript = """
-                set -eu
-                until pg_isready -q; do echo 'postgres-init: waiting for postgres'; sleep 1; done
-                for db in froststreamdb authentikdb openfgadb; do
-                  if [ "$(psql -tAc "SELECT 1 FROM pg_database WHERE datname = '$db'")" = '1' ]; then
-                    echo "postgres-init: database $db already exists"
-                  else
-                    echo "postgres-init: creating database $db"
-                    createdb "$db"
-                  fi
-                done
-                echo 'postgres-init: done'
-                """.ReplaceLineEndings("\n");
-
-            init = builder
-                .AddContainer("postgres-init", "docker.io/library/postgres", "18.3")
-                .WithEntrypoint("/bin/bash")
-                .WithArgs("-c", seedScript)
-                .WithEnvironment("PGHOST", "postgres")
-                .WithEnvironment("PGPORT", "5432")
-                .WithEnvironment("PGDATABASE", "postgres")
-                .WithEnvironment("PGUSER", user)
-                .WithEnvironment("PGPASSWORD", password)
-                .WaitFor(server)
-                .WithComposeDependencyCondition("postgres", "service_healthy");
         }
 
-        return new PostgresResources(
-            user,
-            password,
-            server,
-            server.AddDatabase("froststreamdb"),
-            server.AddDatabase("authentikdb"),
-            server.AddDatabase("openfgadb"),
-            init);
+        var appDb = server.AddDatabase("froststreamdb");
+        var identityDb = server.AddDatabase("rauthydb");
+        var fgaDb = server.AddDatabase("openfgadb");
+        var dbPassword = builder.AddParameter("rauthy-db-password", identityPassword,
+            publishValueAsDefault: false, secret: true);
+        var init = builder.AddContainer("postgres-init", "docker.io/library/postgres", "18.3")
+            .WithEntrypoint("/bin/bash")
+            .WithArgs("/initialize.sh")
+            .WithPortableBindMount(Path.Combine(builder.AppHostDirectory, "configs/postgres/initialize.sh"),
+                "../../AppHost/Full/AppHostFull/configs/postgres/initialize.sh", "/initialize.sh", true)
+            .WithEnvironment("PGHOST", "postgres")
+            .WithEnvironment("PGPORT", "5432")
+            .WithEnvironment("PGDATABASE", "postgres")
+            .WithEnvironment("PGUSER", user)
+            .WithEnvironment("PGPASSWORD", password)
+            .WithEnvironment("RAUTHY_DB_PASSWORD", dbPassword)
+            .WaitFor(server)
+            .WithComposeDependencyCondition("postgres", "service_healthy");
+        if (builder.ExecutionContext.IsRunMode)
+            init.WaitFor(appDb).WaitFor(identityDb).WaitFor(fgaDb);
+        return new PostgresResources(user, password, server, appDb, identityDb, fgaDb, init, dbPassword);
     }
 }

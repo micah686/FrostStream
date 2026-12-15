@@ -27,8 +27,14 @@ public static class WebApiHardening
             throw new InvalidOperationException("Auth:PublicOrigin must contain only scheme, host, and optional port.");
         }
 
+        var issuer = new Uri(options.Authority);
+        if (options.LoopbackBackchannel.Length > 0 &&
+            (isProduction || !issuer.IsLoopback || issuer.Scheme != "http" || options.RequireHttpsMetadata ||
+             options.LoopbackBackchannel != "http://rauthy:8080" || options.PublicAuthority != options.Authority))
+            throw new InvalidOperationException("Auth:LoopbackBackchannel is restricted to local HTTP Compose development.");
+
         var scopes = options.Scopes.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-        foreach (var required in new[] { "openid", "profile", "offline_access" })
+        foreach (var required in new[] { "openid", "profile", "email", "groups" })
         {
             if (!scopes.Contains(required, StringComparer.Ordinal))
             {
@@ -50,6 +56,9 @@ public static class WebApiHardening
         {
             Require(options.DataProtectionKeysPath, "Auth:DataProtectionKeysPath");
             RequireHttps(publicOrigin, "Auth:PublicOrigin");
+            RequireHttps(issuer, "Auth:Authority");
+            if (!options.RequireHttpsMetadata)
+                throw new InvalidOperationException("Auth:RequireHttpsMetadata must be enabled in production.");
 
             if (!options.SecureCookies)
             {

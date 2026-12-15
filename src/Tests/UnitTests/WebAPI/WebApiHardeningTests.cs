@@ -1,3 +1,5 @@
+using System.Net;
+using System.Net.Sockets;
 using Shouldly;
 using TUnit.Core;
 using WebAPI.Auth;
@@ -31,12 +33,12 @@ public sealed class WebApiHardeningTests
     {
         var options = new FrostStreamAuthOptions
         {
-            Authority = "http://authentik:9000/application/o/froststream/",
+            Authority = "http://localhost:25100/auth/v1/",
             PublicAuthority = "not-a-uri",
             PublicOrigin = "http://localhost:25000",
             ClientId = "froststream-bff",
             ClientSecret = "test-secret",
-            Scopes = "openid profile email groups offline_access"
+            Scopes = "openid profile email groups"
         };
 
         var exception = Should.Throw<InvalidOperationException>(() =>
@@ -50,12 +52,12 @@ public sealed class WebApiHardeningTests
     {
         var options = new FrostStreamAuthOptions
         {
-            Authority = "https://auth.example.test/application/o/froststream/",
-            PublicAuthority = "https://auth.example.test/application/o/froststream/",
+            Authority = "https://auth.example.test/auth/v1/",
+            PublicAuthority = "https://auth.example.test/auth/v1/",
             PublicOrigin = "https://froststream.example.test",
             ClientId = "froststream-bff",
             ClientSecret = "test-secret",
-            Scopes = "openid profile email groups offline_access",
+            Scopes = "openid profile email groups",
             DataProtectionKeysPath = "/keys"
         };
 
@@ -76,12 +78,52 @@ public sealed class WebApiHardeningTests
         LocalReturnPath.Normalize(value).ShouldBe(expected);
     }
 
+    [Test]
+    public void Compose_backchannel_is_only_allowed_for_local_development()
+    {
+        var options = new FrostStreamAuthOptions
+        {
+            Authority = "http://localhost:31500/auth/v1/",
+            PublicAuthority = "http://localhost:31500/auth/v1/",
+            PublicOrigin = "http://localhost:31501",
+            LoopbackBackchannel = "http://rauthy:8080",
+            RequireHttpsMetadata = false,
+            ClientSecret = "test"
+        };
+        WebApiHardening.ValidateStartup(options, false);
+        Should.Throw<InvalidOperationException>(() => WebApiHardening.ValidateStartup(options, true))
+            .Message.ShouldContain("LoopbackBackchannel");
+    }
+
+    [Test]
+    public async Task Transport_mapping_preserves_public_host_and_rejects_other_destinations()
+    {
+        using var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        var auth = new FrostStreamAuthOptions
+        {
+            Authority = "http://localhost:31500/auth/v1/",
+            LoopbackBackchannel = $"http://{listener.LocalEndpoint}"
+        };
+        using var client = new HttpClient(IssuerBackchannel.Create(auth));
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+        var response = client.GetStringAsync(auth.Authority + "oidc/certs", timeout.Token);
+        using var connection = await listener.AcceptTcpClientAsync(timeout.Token);
+        await using var stream = connection.GetStream();
+        using var reader = new StreamReader(stream);
+        (await reader.ReadLineAsync(timeout.Token)).ShouldBe("GET /auth/v1/oidc/certs HTTP/1.1");
+        (await reader.ReadLineAsync(timeout.Token)).ShouldBe("Host: localhost:31500");
+        await stream.WriteAsync("HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nOK"u8.ToArray(), timeout.Token);
+        (await response).ShouldBe("OK");
+        await Should.ThrowAsync<HttpRequestException>(() => client.GetStringAsync("http://localhost:31501/", timeout.Token));
+    }
+
     private static FrostStreamAuthOptions ValidMultiUserOptions() => new()
     {
-        Authority = "http://authentik:9000/application/o/froststream/",
+        Authority = "http://localhost:25100/auth/v1/",
         PublicOrigin = "http://localhost:25000",
         ClientId = "froststream-bff",
         ClientSecret = "test-secret",
-        Scopes = "openid profile email groups offline_access"
+        Scopes = "openid profile email groups"
     };
 }

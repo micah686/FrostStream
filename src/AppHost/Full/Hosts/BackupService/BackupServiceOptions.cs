@@ -25,7 +25,7 @@ public sealed class BackupServiceOptions
     public string? PostgresPassword { get; init; }
 
     /// <summary>Databases a deep verify requires to exist in the restored cluster.</summary>
-    public string[] ExpectedDatabases { get; init; } = ["froststreamdb", "authentikdb", "openfgadb"];
+    public string[] ExpectedDatabases { get; init; } = ["froststreamdb", "rauthydb", "openfgadb"];
 
     public string OpenBaoAddress { get; init; } = "http://127.0.0.1:25400";
     public string? OpenBaoToken { get; init; }

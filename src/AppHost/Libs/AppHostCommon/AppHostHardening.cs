@@ -9,7 +9,6 @@ public sealed record AppHostHardeningOptions(
     string OpenFgaImageTag,
     string BgUtilImageTag,
     string TypesenseImageTag,
-    string AuthentikImageTag,
     string OpenBaoToken,
     string TypesenseApiKey,
     string OpenFgaApiToken);
@@ -38,7 +37,6 @@ public static class AppHostHardening
             // provider server and the yt-dlp plugin to be the same version.
             BgUtilImageTag: Environment.GetEnvironmentVariable("BGUTIL_IMAGE_TAG") ?? "1.3.1",
             TypesenseImageTag: Environment.GetEnvironmentVariable("TYPESENSE_IMAGE_TAG") ?? "30.2",
-            AuthentikImageTag: Environment.GetEnvironmentVariable("AUTHENTIK_IMAGE_TAG") ?? "2026.5.3",
             OpenBaoToken: Helpers.GetEnv("OPENBAO_TOKEN"),
             TypesenseApiKey: Helpers.GetEnv("TYPESENSE_API_KEY"),
             OpenFgaApiToken: Helpers.GetEnv("OPENFGA_API_TOKEN"));
@@ -59,15 +57,15 @@ public static class AppHostHardening
         }
 
         if (!lite &&
-            string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("AUTHENTIK_AUTHORITY")))
+            string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("RAUTHY_AUTHORITY")))
         {
-            errors.Add("AUTHENTIK_AUTHORITY must be set to the external HTTPS issuer URL in production.");
+            errors.Add("RAUTHY_AUTHORITY must be set to the external HTTPS issuer URL in production.");
         }
 
         if (!lite &&
-            !IsHttps(Environment.GetEnvironmentVariable("AUTHENTIK_AUTHORITY")))
+            !IsHttps(Environment.GetEnvironmentVariable("RAUTHY_AUTHORITY")))
         {
-            errors.Add("AUTHENTIK_AUTHORITY must use https:// in production.");
+            errors.Add("RAUTHY_AUTHORITY must use https:// in production.");
         }
 
         if (!lite)
@@ -84,9 +82,9 @@ public static class AppHostHardening
 
         if (!lite)
         {
-            RequireStrongSecret(errors, "AUTHENTIK_SECRET_KEY", Environment.GetEnvironmentVariable("AUTHENTIK_SECRET_KEY"),  32);
-            RequireStrongSecret(errors, "AUTHENTIK_CLIENT_SECRET", Environment.GetEnvironmentVariable("AUTHENTIK_CLIENT_SECRET"), 32);
-            RequireStrongSecret(errors, "AUTHENTIK_BOOTSTRAP_PASSWORD", Environment.GetEnvironmentVariable("AUTHENTIK_BOOTSTRAP_PASSWORD"), 16);
+            if (!options.RequireHttpsMetadata || !ReadBool("AUTH_SECURE_COOKIES", true) ||
+                !IsHttps(Environment.GetEnvironmentVariable("FRONTEND_PUBLIC_ORIGIN")))
+                errors.Add("Production requires HTTPS metadata, a secure frontend origin and secure cookies.");
 
             if (options.EnableFgaAuthenticatedEndpoints)
             {

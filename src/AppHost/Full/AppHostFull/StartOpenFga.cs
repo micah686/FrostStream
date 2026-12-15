@@ -2,7 +2,8 @@ namespace AppHost;
 
 public sealed record OpenFgaResources(
     IResourceBuilder<ContainerResource> Server,
-    EndpointReference Endpoint);
+    EndpointReference Endpoint,
+    IResourceBuilder<ParameterResource>? ApiToken);
 
 public static class StartOpenFga
 {
@@ -45,13 +46,16 @@ public static class StartOpenFga
             .WaitFor(server);
         }
 
+        IResourceBuilder<ParameterResource>? apiToken = null;
         if (hardening.EnableFgaAuthenticatedEndpoints)
         {
+            apiToken = builder.AddParameter("openfga-api-token", hardening.OpenFgaApiToken,
+                publishValueAsDefault: false, secret: true);
             server = server
                 .WithEnvironment("OPENFGA_AUTHN_METHOD", "preshared")
-                .WithEnvironment("OPENFGA_AUTHN_PRESHARED_KEYS", Helpers.GetEnv("OPENFGA_API_TOKEN"));
+                .WithEnvironment("OPENFGA_AUTHN_PRESHARED_KEYS", apiToken);
         }
 
-        return new OpenFgaResources(server, server.GetEndpoint("http"));
+        return new OpenFgaResources(server, server.GetEndpoint("http"), apiToken);
     }
 }

@@ -1,0 +1,16 @@
+# Full .NET builds use the repository root to read the central build properties.
+**
+!Directory.Packages.props
+!Directory.Build.props
+!src/Shared/**
+!src/AppHost/Full/Hosts/**
+!src/AppHost/Full/Infrastructure/**
+!src/AppHost/Full/Security/**
+src/Shared/Hosting/AppHostCommon/
+**/bin/
+**/obj/
+**/node_modules/
+**/.env*
+**/*.pem
+**/TestResults/
+**/backups/

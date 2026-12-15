@@ -21,3 +21,11 @@ tooling/
 **/TestResults/
 data/
 .artifacts/
+AppHost/Full/AppHostFull/
+AppHost/Lite/AppHostLite/
+full-data/
+lite-data/
+**/installation.env
+**/.env
+**/.env.private
+**/.env.resolved

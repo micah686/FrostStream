@@ -94,25 +94,18 @@ public static class SecurityRegistration
             });
         var authority = authOptions.Authority;
         var audience = authOptions.Audience;
-        // Authentik defaults the token `aud` to the OIDC client_id. The froststream blueprint
-        // also ships a custom mapping that can emit `froststream-api`, so accept both: the
-        // configured API audience and the client_id when one is supplied.
-        var validAudiences = new[] { audience, authOptions.ClientId }
-            .Where(value => !string.IsNullOrWhiteSpace(value))
-            .Select(value => value!)
-            .Distinct(StringComparer.Ordinal)
-            .ToArray();
-
         authBuilder
             .AddJwtBearer(options =>
             {
                 options.Authority = authority;
+                if (authOptions.LoopbackBackchannel.Length > 0)
+                    options.BackchannelHttpHandler = IssuerBackchannel.Create(authOptions);
                 options.RequireHttpsMetadata = builder.Configuration.GetValue("Auth:RequireHttpsMetadata", true);
                 options.MapInboundClaims = false;
                 options.TokenValidationParameters = new TokenValidationParameters
                 {
                     ValidateAudience = true,
-                    ValidAudiences = validAudiences,
+                    ValidAudiences = [audience],
                     NameClaimType = AuthConstants.PreferredUsernameClaim,
                     RoleClaimType = AuthConstants.GroupsClaim
                 };
@@ -134,10 +127,14 @@ public static class SecurityRegistration
             .AddOpenIdConnect(BffAuthenticationDefaults.OpenIdConnectScheme, options =>
             {
                 options.Authority = authority;
+                if (authOptions.LoopbackBackchannel.Length > 0)
+                    options.BackchannelHttpHandler = IssuerBackchannel.Create(authOptions);
                 options.RequireHttpsMetadata = authOptions.RequireHttpsMetadata;
                 options.ClientId = authOptions.ClientId;
                 options.ClientSecret = authOptions.ClientSecret;
                 options.ResponseType = OpenIdConnectResponseType.Code;
+                options.ResponseMode = OpenIdConnectResponseMode.Query;
+                options.PushedAuthorizationBehavior = PushedAuthorizationBehavior.Disable;
                 options.UsePkce = true;
                 options.SaveTokens = true;
                 options.MapInboundClaims = false;
@@ -217,7 +214,9 @@ public static class SecurityRegistration
         builder.Services.AddScoped<BffCookieEvents>();
         builder.Services.AddSingleton<IAccessTokenValidator, AccessTokenValidator>();
         builder.Services.AddScoped<BffSessionRefreshService>();
-        builder.Services.AddHttpClient(BffAuthenticationDefaults.HttpClientName);
+        var refreshClient = builder.Services.AddHttpClient(BffAuthenticationDefaults.HttpClientName);
+        if (authOptions.LoopbackBackchannel.Length > 0)
+            refreshClient.ConfigurePrimaryHttpMessageHandler(() => IssuerBackchannel.Create(authOptions));
 
         builder.Services.AddSingleton(sp =>
         {

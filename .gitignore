@@ -23,3 +23,12 @@ src/Full/AppHost/configs/nats/certs/*
 *.DotSettings.user
 *.dataprotection
 
+
+# Installation inputs and conversion reports
+installation.env
+.env.private
+.env.resolved
+.env
+**/rauthy-*.json
+**/bootstrap/api_keys.json
+**/bootstrap/users.json

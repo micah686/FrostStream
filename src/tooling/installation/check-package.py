@@ -20,7 +20,7 @@ assert (args.package/'.env').is_file() and (args.package/'installation.env').is_
 assert (args.package/'.env').stat().st_mode & 0o077 == 0, 'Private .env permissions required'
 if args.edition == 'Lite':
     assert set(services) == {'lite', 'frontend', 'pot-provider'} | ({'clickhouse'} if args.live_chat else set())
-    assert 'typesense' not in json.dumps(spec).lower()
+    assert all(name not in json.dumps(spec).lower() for name in ("typesense", "rauthy", "authentik"))
     mounts = {v['target']: v['source'] for v in services['lite']['volumes']}
     assert mounts['/data'] != mounts['/search']
     assert not services['lite'].get('ports')
@@ -28,7 +28,9 @@ if args.edition == 'Lite':
     assert services['lite']['healthcheck']
     assert services['lite']['deploy']['resources']['limits']['memory'] == '4g'
 else:
-    assert {'postgres', 'postgres-init', 'backup-init', 'backupservice', 'openbao', 'openbao-bootstrap', 'authentik', 'openfga', 'nats', 'typesense', 'databridge', 'webapi'} <= set(services)
+    assert {'postgres', 'postgres-init', 'backup-init', 'backupservice', 'openbao', 'openbao-bootstrap', 'rauthy', 'rauthy-configure', 'rauthy-verify', 'openfga', 'nats', 'typesense', 'databridge', 'webapi'} <= set(services)
+    assert 'authentik' not in json.dumps(spec).lower()
+    assert services['webapi']['depends_on']['rauthy-verify']['condition'] == 'service_completed_successfully'
     for name in ['postgres', 'backupservice']:
         mounts = {v['target']: v['source'] for v in services[name]['volumes']}
         assert mounts['/var/lib/postgresql'] == 'froststream-postgres-data'

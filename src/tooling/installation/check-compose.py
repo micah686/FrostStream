@@ -12,7 +12,8 @@ for edition in sys.argv[1:] or ['Lite','Full']:
         build=service.get('build')
         if build:
             context=(path.parent/build['context']).resolve()
-            if context!=ROOT:sys.exit(f'{edition}/{name}: build context escapes standalone tree: {context}')
+            expected = ROOT.parent if build['dockerfile'].startswith('src/') else ROOT
+            if context!=expected:sys.exit(f'{edition}/{name}: build context escapes standalone tree: {context}')
             dockerfile=context/build['dockerfile']
             if not dockerfile.is_file():sys.exit(f'{edition}/{name}: missing Dockerfile {dockerfile}')
         for volume in service.get('volumes',[]):

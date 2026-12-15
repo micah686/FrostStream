@@ -19,7 +19,7 @@ public sealed record DeploymentOptions(DeploymentMode Mode)
         if (mode == DeploymentMode.Full)
             foreach (var key in new[] { "SINGLE_USER_MODE", "Auth:SingleUserMode", "AUTH_ALLOW_SINGLE_USER_MODE_IN_PRODUCTION", "Auth:AllowSingleUserModeInProduction" })
                 if (configuration[key] is not null)
-                    throw new InvalidOperationException($"{key} is obsolete and forbidden in Full. Full requires Authentik and OpenFGA.");
+                    throw new InvalidOperationException($"{key} is obsolete and forbidden in Full. Full requires an identity provider and OpenFGA.");
         return new(mode);
     }
 }

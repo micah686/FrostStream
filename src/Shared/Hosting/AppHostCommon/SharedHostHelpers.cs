@@ -12,7 +12,7 @@ public static partial class Helpers
     {
         foreach (var key in new[] { "SINGLE_USER_MODE", "Auth__SingleUserMode", "AUTH_ALLOW_SINGLE_USER_MODE_IN_PRODUCTION", "Auth__AllowSingleUserModeInProduction" })
             if (Environment.GetEnvironmentVariable(key) is not null)
-                throw new InvalidOperationException($"{key} is obsolete and forbidden in Full. Full requires Authentik and OpenFGA.");
+                throw new InvalidOperationException($"{key} is obsolete and forbidden in Full. Full requires an identity provider and OpenFGA.");
     }
 
     internal static bool LiveChatEnabled
@@ -62,7 +62,7 @@ public static partial class Helpers
             service.Restart = "unless-stopped";
             service.Build = new Aspire.Hosting.Docker.Resources.ServiceNodes.Build
             {
-                Context = "../..",
+                Context = dockerfile.StartsWith("src/", StringComparison.Ordinal) ? "../../.." : "../..",
                 Dockerfile = dockerfile
             };
         });

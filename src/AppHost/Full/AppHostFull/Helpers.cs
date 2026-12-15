@@ -6,19 +6,6 @@ namespace AppHost;
 
 public static partial class Helpers
 {
-    /// <summary>Configure the required Full identity authority.</summary>
-    internal static IResourceBuilder<T> WithAuthAuthority<T>(
-        this IResourceBuilder<T> resource,
-        string name,
-        AuthentikResources authentik)
-        where T : IResourceWithEnvironment
-    {
-        if (!string.IsNullOrWhiteSpace(authentik.ConfiguredAuthority))
-            return resource.WithEnvironment(name, authentik.ConfiguredAuthority);
-
-        return resource.WithEnvironment(name, authentik.Authority);
-    }
-
     internal static void EnsureNatsWebSocketTlsCertificates(string certificatePath, string keyPath)
     {
         if (File.Exists(certificatePath) && File.Exists(keyPath))

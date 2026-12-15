@@ -10,11 +10,11 @@ output="$root/$edition/docker-compose"
 [[ ! -e "$output" ]] || { echo 'Refusing to overwrite an existing Compose fixture.' >&2; exit 1; }
 command -v aspire >/dev/null
 mkdir -p "$output"
-cd "$root/$edition"
+cd "$root"
 FROSTSTREAM_ENV_FILE="$source_env" \
 FROSTSTREAM_PROFILE_ENV_OUTPUT="$output/.env.resolved" \
 FROSTSTREAM_COMPOSE_OUTPUT_KIND=profile \
-aspire publish --apphost "$root/$edition/AppHost/$project.csproj" -o "$output" --non-interactive --nologo
+aspire publish --apphost "$root/AppHost/$edition/$project/$project.csproj" -o "$output" --non-interactive --nologo
 mv "$output/.env.resolved" "$output/.env"
 chmod 600 "$output/.env"
 echo "Published $edition at $output; not started."
