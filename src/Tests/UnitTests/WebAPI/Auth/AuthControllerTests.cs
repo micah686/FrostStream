@@ -62,6 +62,23 @@ public sealed class AuthControllerTests
     }
 
     [Test]
+    public async Task Group_Sync_Failure_Blocks_The_Session()
+    {
+        var bus = Substitute.For<IMessageBus>();
+        bus.RequestAsync<UserSessionUpsertRequestMessage, UserSessionUpsertResponseMessage>(
+                UserSessionSubjects.Upsert, Arg.Any<UserSessionUpsertRequestMessage>(),
+                Arg.Any<TimeSpan>(), Arg.Any<CancellationToken>())
+            .Returns(new UserSessionUpsertResponseMessage { Success = true, UserId = Guid.NewGuid() });
+        var writer = Substitute.For<IOpenFgaTupleWriter>();
+        writer.SyncUserGroupsAsync("stable", Arg.Any<IReadOnlyCollection<string>>(), Arg.Any<CancellationToken>())
+            .Returns(Task.FromException(new HttpRequestException()));
+        var controller = BuildController(bus, writer,
+            new ClaimsPrincipal(new ClaimsIdentity([new Claim("sub", "stable")], "test")));
+        var result = await controller.SyncSession(default);
+        result.Result.ShouldBeOfType<ObjectResult>().StatusCode.ShouldBe(503);
+    }
+
+    [Test]
     public async Task SyncSession_Returns_Unauthorized_When_No_Subject()
     {
         var bus = Substitute.For<IMessageBus>();

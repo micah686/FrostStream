@@ -52,12 +52,14 @@ def main():
         "dotnet", PROJECT / "bin/Debug/net11.0/RauthyContract.dll"
     ) as host:
         public = dict(origin=origin, issuer=provider.issuer)
-        send(host, json.dumps(dict(public, clientSecret=provider.client_secret, nats=nats)))
+        send(host, json.dumps(dict(public, clientSecret=provider.client_secret, directoryKey=provider.directory_key, nats=nats)))
         expect(host, "ready")
         with child("node", HERE / "browser.mjs") as browser:
             send(browser, json.dumps(dict(public, users=provider.users)))
             expect(browser, "logged-in")
             provider.remove_groups("member")
+            send(browser, "demoted")
+            expect(browser, "demotion-verified")
             # 75-second tokens, 60-second BFF refresh lead. Cross the threshold
             # for the last login before making the parallel cookie requests.
             time.sleep(16)

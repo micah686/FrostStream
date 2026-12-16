@@ -21,7 +21,7 @@ async function profile(actor, groups) {
   assert.equal(response.status(), 200);
   const session = await response.json();
   assert.equal(session.authenticated, true);
-  assert.equal(session.profile.subject, actor.user.id);
+  assert.equal(session.profile.subject, 'local-' + actor.user.id);
   assert.deepEqual(session.profile.groups.toSorted(), groups.toSorted());
   const expires = Date.parse(session.expiresAt);
   assert.ok(expires > Date.now());
@@ -82,6 +82,13 @@ async function login(browser, config, label) {
   assert.equal(returned.get('state'), query.get('state'));
   assert.equal(returned.get('iss'), issuer);
   stage = `${label} session`;
+  if (omitGroups) {
+    const result = await callback.response();
+    assert.equal(result.status(), 401);
+    assert.equal((await context.request.get('/api/auth/me')).status(), 401);
+    await context.close();
+    return;
+  }
   await page.waitForURL(origin + '/');
   const session = (await context.cookies(origin)).find(c => c.name === 'fs_session');
   assert.ok(session?.httpOnly && session.sameSite === 'Lax');
@@ -96,6 +103,8 @@ async function logout({ context, page, user }, { origin, issuer }) {
   assert.equal(csrf.status(), 200);
   const { token } = await csrf.json();
   assert.ok(token);
+  stage = 'CSRF rejection';
+  assert.equal((await context.request.post('/auth/logout')).status(), 403);
   stage = 'local logout';
   const response = await context.request.post('/auth/logout', {
     headers: { 'X-CSRF-TOKEN': token }, maxRedirects: 0,
@@ -122,11 +131,17 @@ try {
   const config = JSON.parse((await lines.next()).value);
   browser = await chromium.launch();
   const actors = {};
-  for (const label of ['admin', 'member', 'none', 'noneNoScope']) {
+  for (const label of ['admin', 'member', 'none']) {
     actors[label] = await login(browser, config, label);
   }
 
-  await checkpoint('logged-in', 'refresh');
+  await login(browser, config, 'noneNoScope');
+  await checkpoint('logged-in', 'demoted');
+  stage = 'stale cookie after demotion';
+  assert.equal(await profile(actors.member, []), actors.member.expires);
+  await checkpoint('demotion-verified', 'refresh');
+  stage = 'transient refresh outage';
+  assert.equal(await profile(actors.admin, actors.admin.user.groups), actors.admin.expires);
   stage = 'concurrent refresh and group removal';
   await Promise.all(Object.entries(actors).map(async ([label, actor]) => {
     const groups = label === 'member' ? [] : actor.user.groups;
@@ -140,6 +155,16 @@ try {
   const revoked = await actors.member.context.request.get('/api/auth/me', { maxRedirects: 0 });
   assert.equal(revoked.status(), 401);
   await logout(actors.admin, config);
+  stage = 'offline logout and ticket replay';
+  const { context } = actors.none;
+  const saved = await context.cookies(config.origin);
+  const csrf = await (await context.request.get('/api/auth/csrf')).json();
+  const offline = await context.request.post('/auth/logout', {
+    headers: { 'X-CSRF-TOKEN': csrf.token, 'X-Test-Offline': 'true' },
+  });
+  assert.equal(offline.status(), 204);
+  await context.addCookies(saved);
+  assert.equal((await context.request.get('/api/auth/me')).status(), 401);
   console.log('done');
 } catch {
   // Playwright errors can include typed credentials, callback codes and logout URLs.

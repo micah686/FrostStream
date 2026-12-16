@@ -28,10 +28,16 @@ public sealed class SessionSynchronizationService(
 {
     private static readonly TimeSpan RequestTimeout = TimeSpan.FromSeconds(10);
 
+    // The authenticated /session action can request the same sync again within
+    // this request. Do not reapply an earlier group snapshot after reconciliation.
+    private ClaimsPrincipal? _synchronized;
+    private SessionSynchronizationResult? _result;
+
     public async Task<SessionSynchronizationResult> SynchronizeAsync(
         ClaimsPrincipal principal,
         CancellationToken cancellationToken)
     {
+        if (ReferenceEquals(principal, _synchronized) && _result is not null) return _result;
         var subject = AuthConstants.FindSubject(principal);
         if (subject is null)
         {
@@ -89,10 +95,13 @@ public sealed class SessionSynchronizationService(
         }
         catch (Exception ex)
         {
-            logger.LogWarning(ex, "Failed syncing OpenFGA group tuples for subject {Subject}", subject);
+            logger.LogError(ex, "Failed syncing OpenFGA group tuples for subject {Subject}", subject);
+            return new(false, userId, subject, displayName, groups,
+                "Membership reconciliation is unavailable.", ServiceUnavailable: true);
         }
 
-        return new(true, userId, subject, displayName, groups);
+        _synchronized = principal;
+        return _result = new(true, userId, subject, displayName, groups);
     }
 
     private static string? FirstNonBlank(params string?[] values)

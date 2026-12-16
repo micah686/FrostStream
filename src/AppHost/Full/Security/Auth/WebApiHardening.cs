@@ -28,19 +28,22 @@ public static class WebApiHardening
         }
 
         var issuer = new Uri(options.Authority);
+        if (issuer.GetLeftPart(UriPartial.Authority) + "/auth/v1/" != options.Authority ||
+            issuer.UserInfo.Length != 0 || (issuer.Scheme != "https" && !issuer.IsLoopback))
+            throw new InvalidOperationException("Auth:Authority must be the canonical Rauthy issuer ending in /auth/v1/.");
+        if (!string.IsNullOrEmpty(options.PublicAuthority) && options.PublicAuthority != options.Authority)
+            throw new InvalidOperationException("Auth:PublicAuthority must match Auth:Authority.");
+        Require(options.Audience, "Auth:Audience");
+        if (options.Audience == options.ClientId)
+            throw new InvalidOperationException("Auth:Audience must be distinct from Auth:ClientId.");
         if (options.LoopbackBackchannel.Length > 0 &&
             (isProduction || !issuer.IsLoopback || issuer.Scheme != "http" || options.RequireHttpsMetadata ||
              options.LoopbackBackchannel != "http://rauthy:8080" || options.PublicAuthority != options.Authority))
             throw new InvalidOperationException("Auth:LoopbackBackchannel is restricted to local HTTP Compose development.");
 
         var scopes = options.Scopes.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-        foreach (var required in new[] { "openid", "profile", "email", "groups" })
-        {
-            if (!scopes.Contains(required, StringComparer.Ordinal))
-            {
-                throw new InvalidOperationException($"Auth:Scopes must include '{required}'.");
-            }
-        }
+        if (!scopes.ToHashSet(StringComparer.Ordinal).SetEquals(FrostStreamAuthOptions.RequiredScopes.Split(' ')))
+            throw new InvalidOperationException("Auth:Scopes must contain openid profile email groups.");
 
         if (options.SessionLifetimeDays is < 1 or > 30)
         {

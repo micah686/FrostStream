@@ -19,6 +19,17 @@ public sealed class BffCookieEvents(
             return;
         }
 
+        // The unexpired, protected ticket suffices for CSRF-protected local sign-out.
+        // Never make logout depend on discovery, refresh or directory availability.
+        if ((HttpMethods.IsPost(context.Request.Method) &&
+             context.Request.Path.StartsWithSegments("/auth/logout", StringComparison.OrdinalIgnoreCase)) ||
+            (HttpMethods.IsGet(context.Request.Method) &&
+             context.Request.Path.Equals("/api/auth/csrf", StringComparison.OrdinalIgnoreCase)))
+        {
+            context.HttpContext.Items[BffAuthenticationDefaults.CookieScheme] = BffAuthenticationDefaults.CookieScheme;
+            return;
+        }
+
         var ticket = new AuthenticationTicket(
             context.Principal,
             context.Properties,

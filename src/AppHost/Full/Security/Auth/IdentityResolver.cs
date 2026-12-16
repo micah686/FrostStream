@@ -6,7 +6,14 @@ using Shared.Messaging;
 namespace WebAPI.Auth;
 
 /// <summary>Shared by validated sign-ins and verified directory grants, including before first login.</summary>
-public sealed class IdentityResolver(IMessageBus bus, IOptions<FrostStreamAuthOptions> options)
+public interface IIdentityResolver
+{
+    Task<string> ResolveSignInAsync(ClaimsIdentity validated, CancellationToken ct);
+    Task<string> ResolveAsync(string externalSubject, CancellationToken ct);
+    Task<string> ReverseAsync(string subjectId, CancellationToken ct);
+}
+
+public sealed class IdentityResolver(IMessageBus bus, IOptions<FrostStreamAuthOptions> options) : IIdentityResolver
 {
     private readonly string issuer = options.Value.Authority;
 

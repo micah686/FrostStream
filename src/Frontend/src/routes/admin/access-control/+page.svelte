@@ -310,8 +310,9 @@
     directoryLoading = true;
     error = null;
     try {
-      const results = await searchDirectory(assignmentType, query);
-      if (assignmentQuery.trim() === query) directoryResults = results;
+      const type = assignmentType;
+      const results = await searchDirectory(type, query);
+      if (assignmentType === type && assignmentQuery.trim() === query) directoryResults = results;
     } catch (err) {
       error = messageFor(err, 'Directory search failed. You can still add the exact identifier.');
     } finally {
@@ -403,7 +404,9 @@
     effectiveDirectoryLoading = true;
     error = null;
     try {
-      effectiveDirectoryResults = await searchDirectory(effectiveType, query);
+      const type = effectiveType;
+      const results = await searchDirectory(type, query);
+      if (effectiveType === type && effectivePrincipalQuery.trim() === query) effectiveDirectoryResults = results;
     } catch (err) {
       error = messageFor(err, 'Directory search failed. You can still use the exact identifier.');
     } finally {
@@ -958,7 +961,8 @@
               <input
                 class="input min-w-0 flex-1"
                 bind:value={assignmentQuery}
-                placeholder="Search Authentik users or groups"
+                maxlength="128"
+                placeholder={assignmentType === 'user' ? 'Search or enter a FrostStream subject' : 'Search or enter a group name'}
                 autocomplete="off"
                 oninput={queueAssignmentSearch}
                 onkeydown={(event) => {
@@ -974,7 +978,7 @@
             {#if directoryLoading || directoryResults.length > 0}
               <ul class="mt-2 max-h-44 w-full min-w-0 divide-y divide-base-300 overflow-x-hidden overflow-y-auto rounded-field border-[length:var(--border)] border-base-300 bg-base-100">
                 {#if directoryLoading}
-                  <li class="px-3 py-2 text-xs text-base-content/50">Searching Authentik…</li>
+                  <li class="px-3 py-2 text-xs text-base-content/50">Searching Rauthy…</li>
                 {:else}
                   {#each directoryResults as entry (entry.id)}
                   <li>
@@ -1053,7 +1057,8 @@
           <input
             class="input w-full"
             bind:value={effectivePrincipalQuery}
-            placeholder="Search users or groups"
+            maxlength="128"
+            placeholder={effectiveType === 'user' ? 'Search or enter a FrostStream subject' : 'Search or enter a group name'}
             autocomplete="off"
             role="combobox"
             aria-expanded={effectivePrincipalDropdownOpen}
@@ -1078,7 +1083,7 @@
           {#if effectivePrincipalDropdownOpen && (effectiveDirectoryLoading || effectiveDirectoryResults.length > 0)}
             <ul id="effective-principal-options" class="dropdown-content menu z-20 mt-1 max-h-48 w-full flex-nowrap overflow-y-auto rounded-field border-[length:var(--border)] border-base-300 bg-base-100 p-1 shadow-xl" role="listbox">
               {#if effectiveDirectoryLoading}
-                <li><span class="text-xs text-base-content/50">Searching Authentik…</span></li>
+                <li><span class="text-xs text-base-content/50">Searching Rauthy…</span></li>
               {:else}
                 {#each effectiveDirectoryResults as entry (`${entry.type}:${entry.id}`)}
                   <li>

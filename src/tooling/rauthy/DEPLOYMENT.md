@@ -1,6 +1,6 @@
 # Full deployment with Rauthy
 
-Use an isolated environment with synthetic users. The Full AppHost now starts Rauthy. Live subject mapping, directory lookups and grant reconciliation still need [phase 4](../../../RAUTHY_PLAN.md#4-connect-authentication-directory-and-authorization). Keep existing installations on their previous release.
+Use an isolated environment with synthetic users. The Full AppHost now starts Rauthy. The [Full security module](../../AppHost/Full/Security/README.md) verifies membership and maps subjects for browser and bearer requests. Keep existing installations on their previous release until restore and cutover checks pass.
 
 ## Fresh package
 

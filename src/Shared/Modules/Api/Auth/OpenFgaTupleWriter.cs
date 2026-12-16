@@ -7,7 +7,7 @@ using Microsoft.Extensions.Options;
 namespace WebAPI.Auth;
 
 /// <summary>
-/// Reconciles a user's Authentik group membership into OpenFGA <c>group:&lt;name&gt;#member</c> tuples.
+/// Reconciles a user's provider group membership into OpenFGA <c>group:&lt;name&gt;#member</c> tuples.
 /// Adding a user to a group writes a tuple; removing them from a group deletes the stale tuple so
 /// revoked memberships stop granting access.
 /// </summary>

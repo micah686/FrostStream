@@ -1,5 +1,5 @@
 using IntegrationTests.Auth;
-using Microsoft.AspNetCore.Authentication.JwtBearer;
+using WebAPI.Auth;
 using Microsoft.AspNetCore.TestHost;
 using System.Net.Http.Headers;
 using static Conduit.NATS.ServiceCollectionExtensions;
@@ -96,14 +96,13 @@ public sealed class StorageStackFixture(SaveChangesInterceptor? interceptor = nu
             await StartDataBridgeAsync();
 
             await _identity.InitializeAsync();
-            await _identity.TupleWriter.SyncUserGroupsAsync("storage-admin", [OpenFgaStackFixture.AdminGroup]);
             _webAppFactory = new StorageWebApplicationFactory(NatsUrl, SecretStore, _identity);
             _client = _webAppFactory.CreateClient(new WebApplicationFactoryClientOptions
             {
                 BaseAddress = new Uri("https://localhost")
             });
 
-            _client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", _webAppFactory.Tokens.Issue("storage-admin", OpenFgaStackFixture.AdminGroup));
+            _client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", _webAppFactory.Tokens.Issue("storageadmin", OpenFgaStackFixture.AdminGroup));
             _initialized = true;
         }
         finally
@@ -341,12 +340,12 @@ public sealed class StorageStackFixture(SaveChangesInterceptor? interceptor = nu
         protected override void ConfigureWebHost(Microsoft.AspNetCore.Hosting.IWebHostBuilder builder)
         {
             builder.UseEnvironment("Development");
-            builder.UseSetting("Auth:Authority", "https://authentik.test/application/o/froststream/");
+            builder.UseSetting("Auth:Authority", "https://identity.test/auth/v1/");
             builder.UseSetting("Auth:PublicOrigin", "https://frontend.test");
             builder.UseSetting("Auth:ClientId", "froststream-bff");
             builder.UseSetting("Auth:ClientSecret", "integration-test-secret");
             builder.UseSetting("MediaProcessorStorage:Token", "integration-test-storage-token");
-            builder.UseSetting("Auth:Scopes", "openid profile email groups offline_access");
+            builder.UseSetting("Auth:Scopes", "openid profile email groups");
             builder.UseSetting("Auth:Audience", TestTokenIssuer.Audience);
             builder.UseSetting("OpenFga:Endpoint", identity.Endpoint);
             builder.UseSetting("OpenFga:StoreId", identity.StoreId);
@@ -367,7 +366,14 @@ public sealed class StorageStackFixture(SaveChangesInterceptor? interceptor = nu
                 // This fixture exercises HTTP, NATS, PostgreSQL and real OpenFGA. Identity
                 // provisioning is owned by the fixture; JWT signing is controlled locally.
                 services.RemoveAll<IHostedService>();
-                services.PostConfigure<JwtBearerOptions>(JwtBearerDefaults.AuthenticationScheme, Tokens.Configure);
+                Tokens.Register(services);
+                // Storage tests intentionally stop DataBridge and inject database failures.
+                // Keep identity messages independent of that transport.
+                services.AddScoped<IIdentityResolver>(sp => new IdentityResolver(
+                    new MetadataStubBus(), sp.GetRequiredService<Microsoft.Extensions.Options.IOptions<FrostStreamAuthOptions>>()));
+                services.AddScoped<ISessionSynchronizationService>(sp => new SessionSynchronizationService(
+                    new MetadataStubBus(), sp.GetRequiredService<IOpenFgaTupleWriter>(),
+                    NullLogger<SessionSynchronizationService>.Instance));
                 services.RemoveAll<ISecretStore>();
                 services.AddSingleton(secretStore);
             });

@@ -4,6 +4,8 @@ public sealed class FrostStreamAuthOptions
 {
     public const string SectionName = "Auth";
 
+    public const string RequiredScopes = "openid profile email groups";
+
     public string Authority { get; init; } = "";
 
     public string LoopbackBackchannel { get; init; } = "";
@@ -16,7 +18,7 @@ public sealed class FrostStreamAuthOptions
 
     public string ClientSecret { get; init; } = "";
 
-    public string Scopes { get; init; } = "openid profile email groups";
+    public string Scopes { get; init; } = RequiredScopes;
 
     public string Audience { get; init; } = "froststream-api";
 

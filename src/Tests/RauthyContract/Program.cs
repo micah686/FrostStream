@@ -2,12 +2,10 @@ using System.Security.Claims;
 using System.Text.Json;
 using FrostStream.Full.Security;
 using Microsoft.AspNetCore.Authentication;
-using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authentication.OpenIdConnect;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Protocols.OpenIdConnect;
-using Microsoft.IdentityModel.Tokens;
 using NATS.Client.Core;
 using NATS.Client.JetStream;
 using NATS.Client.KeyValueStore;
@@ -45,6 +43,7 @@ static async Task RunAsync(Fixture fixture)
         ["Auth:Authority"] = fixture.Issuer,
         ["Auth:PublicOrigin"] = fixture.Origin,
         ["Auth:ClientSecret"] = fixture.ClientSecret,
+        ["Rauthy:DirectoryApiKey"] = fixture.DirectoryKey,
         ["Auth:RequireHttpsMetadata"] = "false",
         ["OpenFga:Endpoint"] = "http://127.0.0.1:1",
         ["MediaProcessorStorage:Token"] = Guid.NewGuid().ToString()
@@ -66,14 +65,12 @@ static async Task RunAsync(Fixture fixture)
     builder.Services.AddControllers().AddApplicationPart(typeof(AuthController).Assembly);
     builder.Services.PostConfigure<OpenIdConnectOptions>(BffAuthenticationDefaults.OpenIdConnectScheme, options =>
     {
-        options.TokenValidationParameters.ValidAlgorithms = [SecurityAlgorithms.RsaSha256];
         var original = options.Events.OnRedirectToIdentityProvider;
         options.Events.OnRedirectToIdentityProvider = async context =>
         {
             await original(context);
             if (context.Request.Query.ContainsKey("omitGroups"))
             {
-                context.Properties.Items["omitGroups"] = "1";
                 context.ProtocolMessage.Scope = "openid profile email";
             }
         };
@@ -86,21 +83,9 @@ static async Task RunAsync(Fixture fixture)
             return Task.CompletedTask;
         };
     });
-    builder.Services.PostConfigure<JwtBearerOptions>(JwtBearerDefaults.AuthenticationScheme, options =>
-    {
-        var validation = options.TokenValidationParameters;
-        validation.ValidIssuer = fixture.Issuer;
-        validation.ValidAlgorithms = [SecurityAlgorithms.RsaSha256];
-        validation.ClockSkew = TimeSpan.Zero;
-        options.Events.OnTokenValidated = context =>
-        {
-            if (context.Principal?.FindFirst("typ")?.Value != "Bearer" ||
-                context.Principal.FindFirst("azp")?.Value != "froststream-bff" ||
-                string.IsNullOrEmpty(context.Principal.FindFirst("sub")?.Value))
-                context.Fail("Unexpected access-token claims");
-            return Task.CompletedTask;
-        };
-    });
+    builder.Services.AddSingleton<IIdentityResolver, FixtureIdentities>();
+    builder.Services.AddHttpClient(BffAuthenticationDefaults.HttpClientName)
+        .AddHttpMessageHandler(() => new OneOutage());
 
     await using var app = builder.Build();
     var oidc = app.Services.GetRequiredService<IOptionsMonitor<OpenIdConnectOptions>>()
@@ -109,6 +94,15 @@ static async Task RunAsync(Fixture fixture)
     using var http = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false });
     var contract = new ProviderContract(fixture, discovery, http);
     contract.CheckDiscovery();
+    await using (var scope = app.Services.CreateAsyncScope())
+    {
+        var directory = scope.ServiceProvider.GetRequiredService<IDirectoryService>();
+        var member = (await directory.SearchAsync("user", "member@example.test", default)).Single();
+        var names = await directory.ResolveUserNamesAsync([member.Id], default);
+        if (names[member.Id] != "Member Fixture" ||
+            !(await directory.SearchAsync("group", "adm", default)).Any(g => g.Id == "admins"))
+            throw new ContractFailure("Directory lookup failed");
+    }
 
     app.Use(async (context, next) =>
     {
@@ -124,6 +118,19 @@ static async Task RunAsync(Fixture fixture)
             Report(ex);
             context.Response.StatusCode = 500;
         }
+    });
+    // Simulate unavailable discovery only for the final local logout test.
+    app.Use(async (context, next) =>
+    {
+        if (context.Request.Path == "/auth/logout" && context.Request.Headers.ContainsKey("X-Test-Offline"))
+        {
+            var manager = oidc.ConfigurationManager;
+            oidc.ConfigurationManager = null;
+            try { await next(); }
+            finally { oidc.ConfigurationManager = manager; }
+            return;
+        }
+        await next();
     });
     app.UseAuthentication();
     app.UseMiddleware<CsrfProtectionMiddleware>();
@@ -145,7 +152,7 @@ static async Task RunAsync(Fixture fixture)
     await contract.CheckExpiryAsync();
 }
 
-sealed record Fixture(string Origin, string Issuer, string ClientSecret, string Nats);
+sealed record Fixture(string Origin, string Issuer, string ClientSecret, string DirectoryKey, string Nats);
 
 sealed class NoUserWrites : ISessionSynchronizationService
 {
@@ -164,4 +171,22 @@ static class TestServices
                                                    s.ImplementationType == typeof(SessionSynchronizationService)).ToArray())
             services.Remove(service);
     }
+}
+
+sealed class FixtureIdentities : IIdentityResolver
+{
+    public Task<string> ResolveAsync(string id, CancellationToken ct) => Task.FromResult("local-" + id);
+    public Task<string> ResolveSignInAsync(ClaimsIdentity raw, CancellationToken ct) =>
+        ResolveAsync(raw.FindFirst("sub")!.Value, ct);
+    public Task<string> ReverseAsync(string subject, CancellationToken ct) => Task.FromResult(subject[6..]);
+}
+
+sealed class OneOutage : DelegatingHandler
+{
+    private int remaining = 1;
+    protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct) =>
+        Interlocked.Exchange(ref remaining, 0) == 1
+            ? Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.ServiceUnavailable)
+                { Content = new StringContent("{}") })
+            : base.SendAsync(request, ct);
 }

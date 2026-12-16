@@ -2,7 +2,7 @@
 
 Run this separately from the installer. Fresh Full databases automatically allocate UUIDs. On an existing supported baseline the new tables start with allocation **off**. Restarting DataBridge preserves the setting. Lite has no identity map.
 
-The [new Full deployment](DEPLOYMENT.md) starts Rauthy and bootstraps a fresh operator by default. This procedure prepares the map on an isolated copy with reviewed users. Keep production on its current provider until the authentication, recovery and cutover steps in [RAUTHY_PLAN.md](../../../RAUTHY_PLAN.md) are complete.
+The [new Full deployment](DEPLOYMENT.md) starts Rauthy and bootstraps a fresh operator by default. This procedure prepares the map on an isolated copy with reviewed users. Keep production on its current provider until the recovery and cutover steps in [RAUTHY_PLAN.md](../../../RAUTHY_PLAN.md) are complete.
 
 ## Rehearse with synthetic accounts
 

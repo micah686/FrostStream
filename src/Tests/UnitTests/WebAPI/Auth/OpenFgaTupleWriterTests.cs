@@ -45,14 +45,38 @@ public sealed class OpenFgaTupleWriterTests
     }
 
     [Test]
-    public async Task Does_Nothing_When_Store_Not_Resolved()
+    public async Task Fails_When_Store_Not_Resolved()
     {
         var handler = new StubHttpMessageHandler(_ => StubHttpMessageHandler.Json("{}"));
         var writer = Build(handler, storeId: null);
 
-        await writer.SyncUserGroupsAsync("abc", ["admins"]);
+        await Should.ThrowAsync<InvalidOperationException>(() => writer.SyncUserGroupsAsync("abc", ["admins"]));
 
         handler.Requests.ShouldBeEmpty();
+    }
+
+    [Test]
+    public async Task Removes_Revoked_Groups_From_Later_Pages()
+    {
+        var handler = new StubHttpMessageHandler(request => !request.Path.EndsWith("/read")
+            ? StubHttpMessageHandler.Json("{}")
+            : request.Body!.Contains("next")
+                ? StubHttpMessageHandler.Json("""{"tuples":[{"key":{"object":"group:admins"}}]}""")
+                : StubHttpMessageHandler.Json("""{"tuples":[],"continuation_token":"next"}"""));
+        await Build(handler, "store").SyncUserGroupsAsync("abc", []);
+        handler.Requests.Last().Body!.ShouldContain("group:admins");
+        handler.Requests.Last().Body!.ShouldContain("deletes");
+    }
+
+    [Test]
+    [Arguments("/read")]
+    [Arguments("/write")]
+    public async Task Propagates_Reconciliation_Failures(string path)
+    {
+        var handler = new StubHttpMessageHandler(r => r.Path.EndsWith(path)
+            ? StubHttpMessageHandler.Json("{}", System.Net.HttpStatusCode.ServiceUnavailable)
+            : StubHttpMessageHandler.Json("""{"tuples":[]}"""));
+        await Should.ThrowAsync<HttpRequestException>(() => Build(handler, "store").SyncUserGroupsAsync("abc", ["admins"]));
     }
 
     private static OpenFgaTupleWriter Build(StubHttpMessageHandler handler, string? storeId)

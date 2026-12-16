@@ -83,6 +83,14 @@ public class OpenFgaAxis1FlowTests
     }
 
     [Test]
+    public async Task Ordinary_Group_Names_Do_Not_Confer_Admin_Access()
+    {
+        const string subject = "axis1-ordinary";
+        await Fixture.TupleWriter.SyncUserGroupsAsync(subject, ["owner", "viewers", "users", "admin"]);
+        (await Fixture.CanInvokeAsync(subject, EndpointIds.AccessControlCatalog)).ShouldBeFalse();
+    }
+
+    [Test]
     public async Task Unprivileged_User_Is_Denied()
     {
         (await Fixture.CanInvokeAsync("axis1-nobody", EndpointIds.DownloadsCreate)).ShouldBeFalse();

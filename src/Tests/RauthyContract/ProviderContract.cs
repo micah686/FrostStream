@@ -74,7 +74,7 @@ sealed class ProviderContract(Fixture fixture, OpenIdConnectConfiguration metada
             var me = fixture.Origin + "/api/auth/me";
             var profile = (await GetAsync(me, access, HttpStatusCode.OK)).GetProperty("profile");
             await GetAsync(me, id, HttpStatusCode.Unauthorized);
-            CheckClaims(jwt, identity, userInfo, profile, !properties.Items.ContainsKey("omitGroups"));
+            CheckClaims(jwt, identity, userInfo, profile);
 
             if (first is null) _initial.Add(key, new Tokens(access, refresh!, jwt.Subject, jwt.ValidTo));
             else _refreshed.Add(key, access);
@@ -97,23 +97,24 @@ sealed class ProviderContract(Fixture fixture, OpenIdConnectConfiguration metada
     }
 
     private static void CheckClaims(JsonWebToken jwt, JsonWebToken identity, JsonElement userInfo,
-        JsonElement profile, bool scoped)
+        JsonElement profile)
     {
-        Require(profile.GetProperty("subject").GetString() == jwt.Subject &&
+        Require(profile.GetProperty("subject").GetString() == "local-" + jwt.Subject &&
                 userInfo.GetProperty("sub").GetString() == jwt.Subject &&
                 userInfo.GetProperty("id").GetString() == jwt.Subject, "UserInfo or bearer subject mismatch");
 
         var groups = Strings(profile.GetProperty("groups"));
         var scopes = jwt.GetPayloadValue<string>("scope").Split(' ');
-        Require(scopes.ToHashSet().SetEquals(scoped ? ["openid", "profile", "email", "groups"] :
-            ["openid", "profile", "email"]), "Unexpected granted scopes");
+        Require(scopes.ToHashSet().SetEquals(["openid", "profile", "email", "groups"]), "Unexpected granted scopes");
         var payload = Payload(jwt);
         var idPayload = Payload(identity);
         // In 0.38.3, groups_iter() splits an empty string for the access token.
         // The ID token and UserInfo use get_groups(), which returns an empty list.
-        CheckGroups(payload, scoped, groups.Length == 0 ? [""] : groups);
-        CheckGroups(idPayload, scoped, groups);
-        CheckGroups(userInfo, scoped, groups);
+        CheckGroups(payload, groups.Length == 0 ? [""] : groups);
+        CheckGroups(idPayload, groups);
+        CheckGroups(userInfo, groups);
+        Require(profile.GetProperty("username").GetString() == userInfo.GetProperty("preferred_username").GetString(),
+            "Profile enrichment failed");
         var email = profile.GetProperty("email").GetString();
         Require(!string.IsNullOrEmpty(email) && new[] { payload, idPayload, userInfo }
                 .All(claims => claims.GetProperty("email").GetString() == email), "Email mismatch");
@@ -127,15 +128,15 @@ sealed class ProviderContract(Fixture fixture, OpenIdConnectConfiguration metada
             "Unexpected profile claim mapping");
     }
 
-    private static void CheckGroups(JsonElement claims, bool scoped, string[] expected)
+    private static void CheckGroups(JsonElement claims, string[] expected)
     {
-        Require(claims.TryGetProperty("groups", out var values) == scoped, "Group claim presence differs from scope");
-        if (scoped) Require(Strings(values).SequenceEqual(expected), "Unexpected group array");
+        Require(claims.TryGetProperty("groups", out var values), "Group claim presence differs from scope");
+        Require(Strings(values).SequenceEqual(expected), "Unexpected group array");
     }
 
     public async Task CheckExpiryAsync()
     {
-        Require(_initial.Count == 4 && _refreshed.Count == 4, "Expected four independent logins and rotations");
+        Require(_initial.Count == 3 && _refreshed.Count == 3, "Expected three independent logins and rotations");
         var first = _initial.Values.MinBy(t => t.Expires)!;
         var wait = first.Expires.AddSeconds(1) - DateTime.UtcNow;
         if (wait > TimeSpan.Zero) await Task.Delay(wait);

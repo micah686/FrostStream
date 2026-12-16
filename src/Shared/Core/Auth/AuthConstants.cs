@@ -9,7 +9,7 @@ public static class AuthConstants
     public static readonly Guid SingleUserId = Guid.Parse("00000000-0000-0000-0000-000000000001");
 
     // Group membership: group:<name>#member@user:<sub>. The session-sync tuple writer keeps these
-    // in step with the caller's Authentik groups.
+    // in step with the caller's verified groups.
     public const string MemberRelation = "member";
 
     // API-surface authorization (Axis 1). Every route is an `endpoint` object; endpoints are bundled

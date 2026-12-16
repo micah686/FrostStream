@@ -12,6 +12,7 @@ internal static class IssuerBackchannel
         return new SocketsHttpHandler
         {
             UseProxy = false,
+            UseCookies = false,
             AllowAutoRedirect = false,
             ConnectCallback = async (context, ct) =>
             {

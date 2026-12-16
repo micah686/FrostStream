@@ -47,6 +47,7 @@ class Provider:
         self.issuer = f"http://{self.host}/auth/v1/"
         self.client_secret = secrets.token_hex(32)
         self._key = secrets.token_hex(32)
+        self.directory_key = "directory$" + secrets.token_hex(32)
         self.users = {
             name: dict(email=f"{name}@example.test", password=secrets.token_hex(16), groups=groups)
             for name, groups in (("admin", ["admins", "users"]), ("member", ["users"]), ("none", []))
@@ -152,7 +153,8 @@ rp_origin = 'http://{self.host}'
             access=[dict(group="Clients", access_rights=["read", "update"]),
                     dict(group="Users", access_rights=["read", "update"]),
                     dict(group="Sessions", access_rights=["delete"])],
-        )]))
+        ), dict(name="directory", secret={"Plain": self.directory_key.split("$")[1]},
+                access=[dict(group="Users", access_rights=["read"]), dict(group="Groups", access_rights=["read"])])]))
         # docker cp preserves modes. UID 10001 must be able to read the copies
         # even if the caller uses umask 077. The parent stays private (0700).
         bootstrap.chmod(0o755)

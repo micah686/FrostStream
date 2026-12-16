@@ -47,12 +47,12 @@ public sealed class OpenFgaProvisioner(
             var client = httpClientFactory.CreateClient(HttpClientName);
 
             var storeId = state.StoreId ?? await EnsureStoreAsync(client, stoppingToken);
-            state.StoreId = storeId;
 
             var modelId = state.AuthorizationModelId ?? await EnsureModelAsync(client, storeId, stoppingToken);
-            state.AuthorizationModelId = modelId;
 
             await WriteBootstrapTuplesAsync(client, storeId, modelId, stoppingToken);
+            state.AuthorizationModelId = modelId;
+            state.StoreId = storeId;
 
             logger.LogInformation("OpenFGA provisioned. Store {StoreId}, model {ModelId}.", storeId, modelId);
         }
@@ -68,9 +68,15 @@ public sealed class OpenFgaProvisioner(
 
     private async Task<string> EnsureStoreAsync(HttpClient client, CancellationToken cancellationToken)
     {
-        using (var listRequest = NewRequest(HttpMethod.Get, "/stores?page_size=100"))
-        using (var listResponse = await client.SendAsync(listRequest, cancellationToken))
+        string? cursor = null;
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        do
         {
+            var path = "/stores?page_size=100";
+            if (!string.IsNullOrEmpty(cursor))
+                path += "&continuation_token=" + Uri.EscapeDataString(cursor);
+            using var listRequest = NewRequest(HttpMethod.Get, path);
+            using var listResponse = await client.SendAsync(listRequest, cancellationToken);
             listResponse.EnsureSuccessStatusCode();
             await using var stream = await listResponse.Content.ReadAsStreamAsync(cancellationToken);
             using var doc = await JsonDocument.ParseAsync(stream, cancellationToken: cancellationToken);
@@ -88,7 +94,10 @@ public sealed class OpenFgaProvisioner(
                     }
                 }
             }
-        }
+            cursor = doc.RootElement.TryGetProperty("continuation_token", out var token) ? token.GetString() : null;
+            if (!string.IsNullOrEmpty(cursor) && !seen.Add(cursor))
+                throw new InvalidDataException("Repeated OpenFGA store cursor.");
+        } while (!string.IsNullOrEmpty(cursor));
 
         using var createRequest = NewRequest(HttpMethod.Post, "/stores");
         createRequest.Content = JsonContent.Create(new { name = _options.StoreName });
@@ -250,14 +259,10 @@ public sealed class OpenFgaProvisioner(
             return true;
         }
 
-        // OpenFGA returns 400 with code `write_failed_due_to_invalid_input` when the tuple already
-        // exists; that is the expected idempotent outcome on subsequent startups.
-        logger.LogDebug(
-            "Bootstrap tuple skipped ({StatusCode}): {Object}#{Relation}@{User}.",
-            (int)response.StatusCode,
-            @object,
-            relation,
-            user);
+        // Only an existing tuple is an idempotent success.
+        if (response.StatusCode != System.Net.HttpStatusCode.BadRequest ||
+            await ReadStringPropertyAsync(response, "code", cancellationToken) != "write_failed_due_to_invalid_input")
+            response.EnsureSuccessStatusCode();
         return false;
     }
 

@@ -20,6 +20,21 @@ public sealed class WebApiHardeningTests
     }
 
     [Test]
+    [Arguments("https://issuer.test/application/o/froststream/", "froststream-api", "openid profile email groups")]
+    [Arguments("https://issuer.test/auth/v1/", "froststream-bff", "openid profile email groups")]
+    [Arguments("https://issuer.test/auth/v1/", "froststream-api", "openid profile email")]
+    [Arguments("https://issuer.test/auth/v1/", "froststream-api", "openid profile email groups offline_access")]
+    public void Full_Rejects_Incompatible_Provider_Settings(string issuer, string audience, string scopes)
+    {
+        var options = new FrostStreamAuthOptions
+        {
+            Authority = issuer, PublicOrigin = "https://app.test", ClientSecret = "test",
+            Audience = audience, Scopes = scopes
+        };
+        Should.Throw<InvalidOperationException>(() => WebApiHardening.ValidateStartup(options, false));
+    }
+
+    [Test]
     public void Multi_User_Development_Settings_Are_Accepted()
     {
         Should.NotThrow(() =>
