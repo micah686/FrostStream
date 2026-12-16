@@ -31,6 +31,17 @@ try
         throw new Exception("Logical restore must disconnect existing database sessions.");
     if (Array.FindIndex(restoreCommands, c => c.Executable == "dropdb") < settings.ExpectedDatabases.Length)
         throw new Exception("Dump preflight must precede replacement.");
+    if (!restoreCommands.Any(c => c.Executable == "createdb" && c.Arguments.Contains("rauthy") && c.Arguments.Contains("rauthydb"))
+        || !restoreCommands.Any(c => c.Executable == "pg_restore" && c.Arguments.Contains("rauthy") && c.Arguments.Contains("rauthydb"))
+        || !restoreCommands.Any(c => c.Arguments.Contains("REVOKE ALL ON DATABASE rauthydb FROM PUBLIC")))
+        throw new Exception("Logical restore must preserve the private Rauthy database and object owner.");
+    var manifestPath = Path.Combine(root, backup.Label, "manifest.json");
+    var manifest = await File.ReadAllTextAsync(manifestPath);
+    await File.WriteAllTextAsync(manifestPath, manifest.Replace("\"rauthydb\"", "\"openfgadb\""));
+    var beforeInvalid = runner.Commands.Count;
+    await MustFail<InvalidDataException>(() => service.RestoreAsync(backup.Label, Guid.NewGuid(), progress, default));
+    if (runner.Commands.Count != beforeInvalid) throw new Exception("An incomplete database inventory must fail before invoking tools.");
+    await File.WriteAllTextAsync(manifestPath, manifest);
     await File.AppendAllTextAsync(Path.Combine(root, backup.Label, "postgres_logical", settings.ExpectedDatabases[0], "toc.dat"), "corrupt");
     await MustFail<InvalidDataException>(() => service.VerifyAsync(backup.Label, false, progress, default));
     await MustFail<ArgumentException>(() => service.VerifyAsync("../escape", false, progress, default));

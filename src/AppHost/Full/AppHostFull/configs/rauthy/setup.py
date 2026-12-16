@@ -57,9 +57,14 @@ def configure():
     bootstrap.mkdir(exist_ok=True)
     for path in (root, bootstrap):
         os.chown(path, 10001, 10001)
-    active, material = env["ENC_KEYS"].split("/", 1)
-    require(active == env["ENC_KEY_ACTIVE"] and re.fullmatch("[a-zA-Z0-9_-]{2,32}", active)
-            and len(base64.b64decode(material, validate=True)) == 32, "Invalid encryption key")
+    message = "Missing or invalid ENC_KEYS. Restore the original private installation settings and ENC_KEY_ACTIVE from escrow."
+    active, _, material = env.get("ENC_KEYS", "").partition("/")
+    try:
+        key_bytes = base64.b64decode(material, validate=True)
+    except ValueError:
+        raise RuntimeError(message) from None
+    require(active == env.get("ENC_KEY_ACTIVE") and re.fullmatch("[a-zA-Z0-9_-]{2,32}", active)
+            and len(key_bytes) == 32, message)
     proxies = [ipaddress.ip_network(c.strip()) for c in env.get("RAUTHY_TRUSTED_PROXIES", "").split(",") if c.strip()]
     secure = public.scheme == "https"
     require(secure == bool(proxies) and all(c.prefixlen > 0 for c in proxies), "Invalid proxy network configuration")

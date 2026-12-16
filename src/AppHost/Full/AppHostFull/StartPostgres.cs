@@ -103,7 +103,7 @@ public static class StartPostgres
                 endpoint.IsExternal = true;
             }, createIfNotExists: false);
 
-            // pg_isready only checks TCP; this healthcheck also verifies the auth flow works,
+            // Exercise the TCP credentials used by the initialization job,
             // so dependents using service_healthy don't start before postgres can serve queries.
             // Image/Build mirror WithLocalComposeBuild in StartServices: the compose deployment
             // builds the pgbackrest-enabled server image from the repo checkout.
@@ -118,7 +118,7 @@ public static class StartPostgres
                 };
                 svc.Healthcheck = new()
                 {
-                    Test = ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d postgres"],
+                    Test = ["CMD-SHELL", "PGPASSWORD=\"$$POSTGRES_PASSWORD\" psql -Xw -h 127.0.0.1 -U \"$$POSTGRES_USER\" -d postgres -c 'SELECT 1' >/dev/null"],
                     Interval = "5s",
                     Timeout = "5s",
                     Retries = 10,

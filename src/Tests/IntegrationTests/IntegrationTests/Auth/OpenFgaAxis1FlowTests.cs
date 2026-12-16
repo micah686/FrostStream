@@ -201,6 +201,19 @@ public class OpenFgaAxis1FlowTests
     }
 
     [Test]
+    public async Task Revoking_A_Direct_Grant_Denies_The_Next_Check()
+    {
+        const string subject = "axis1-direct";
+        (await Fixture.Management.GrantAsync(Bundles.Downloading, "user", subject, CancellationToken.None))
+            .Status.ShouldBe(BundleOpStatus.Ok);
+        (await Fixture.CanInvokeAsync(subject, EndpointIds.DownloadsCreate)).ShouldBeTrue();
+
+        (await Fixture.Management.RevokeAsync(Bundles.Downloading, "user", subject, CancellationToken.None))
+            .Status.ShouldBe(BundleOpStatus.Ok);
+        (await Fixture.CanInvokeAsync(subject, EndpointIds.DownloadsCreate)).ShouldBeFalse();
+    }
+
+    [Test]
     public async Task User_Composed_Bundle_Full_Lifecycle_And_Grant()
     {
         const string bundle = "user.axis1-mix";

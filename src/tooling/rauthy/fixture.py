@@ -62,7 +62,7 @@ class Provider:
             "Authorization": "API-Key probe$" + self._key,
             "Content-Type": "application/json",
         }, data=json.dumps(body).encode() if body is not None else None)
-        with _localhost.open(request, timeout=10) as response:
+        with _localhost.open(request, timeout=60 if path == "/oidc/rotate_jwk" else 10) as response:
             return json.loads(response.read() or "null")
 
     def _provision(self, origin):
@@ -152,6 +152,7 @@ rp_origin = 'http://{self.host}'
             name="probe", secret={"Plain": self._key}, exp=int(time.time()) + 900,
             access=[dict(group="Clients", access_rights=["read", "update"]),
                     dict(group="Users", access_rights=["read", "update"]),
+                    dict(group="Secrets", access_rights=["update"]),
                     dict(group="Sessions", access_rights=["delete"])],
         ), dict(name="directory", secret={"Plain": self.directory_key.split("$")[1]},
                 access=[dict(group="Users", access_rights=["read"]), dict(group="Groups", access_rights=["read"])])]))

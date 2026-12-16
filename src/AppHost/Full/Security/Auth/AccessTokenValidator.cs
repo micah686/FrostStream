@@ -37,21 +37,37 @@ public sealed class AccessTokenValidator(IOptionsMonitor<JwtBearerOptions> optio
         parameters.ValidAudience = audience;
         parameters.ValidAudiences = [audience];
 
-        if (options.ConfigurationManager is not null)
+        var manager = options.ConfigurationManager;
+        var configuration = manager is null ? null : await manager.GetConfigurationAsync(cancellationToken);
+        for (var attempt = 0; attempt < 2; attempt++)
         {
-            var configuration = await options.ConfigurationManager.GetConfigurationAsync(cancellationToken);
-            if (configuration.Issuer != auth.Value.Authority)
-                throw new SecurityTokenValidationException("Unexpected discovery issuer.");
-
-            parameters.IssuerSigningKeys = configuration.SigningKeys;
-        }
-
-        foreach (var handler in options.TokenHandlers)
-        {
-            var result = await handler.ValidateTokenAsync(token, parameters);
-            if (result.IsValid && result.ClaimsIdentity is not null)
+            if (configuration is not null)
             {
-                return result.ClaimsIdentity;
+                if (configuration.Issuer != auth.Value.Authority)
+                    throw new SecurityTokenValidationException("Unexpected discovery issuer.");
+                parameters.IssuerSigningKeys = configuration.SigningKeys;
+            }
+
+            var missingKey = false;
+            foreach (var handler in options.TokenHandlers)
+            {
+                var result = await handler.ValidateTokenAsync(token, parameters);
+                if (result.IsValid && result.ClaimsIdentity is not null)
+                    return result.ClaimsIdentity;
+                missingKey |= result.Exception is SecurityTokenSignatureKeyNotFoundException;
+            }
+
+            if (!missingKey || manager is null || attempt != 0) break;
+            // Discovery refresh runs in the background. Give it a bounded window
+            // before rejecting a newly rotated token and discarding the session.
+            manager.RequestRefresh();
+            for (var poll = 0; poll < 20; poll++)
+            {
+                await Task.Delay(100, cancellationToken);
+                var updated = await manager.GetConfigurationAsync(cancellationToken);
+                if (ReferenceEquals(configuration, updated)) continue;
+                configuration = updated;
+                break;
             }
         }
 

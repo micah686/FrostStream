@@ -1,20 +1,20 @@
-# Build from src/: docker build -f AppHost/Lite/Backend/Dockerfile -t froststream/lite .
+# Build from the repository root: docker build -f src/AppHost/Lite/Backend/Dockerfile -t froststream/lite .
 FROM mcr.microsoft.com/dotnet/sdk:11.0 AS build
 WORKDIR /src
 COPY Directory.Packages.props Directory.Build.props ./
-COPY Shared/Contracts/ Shared/Contracts/
-COPY Shared/Core/ Shared/Core/
-COPY Shared/Integrations/StorageExtensions/ Shared/Integrations/StorageExtensions/
-COPY Shared/Hosting/ServiceDefaults/ Shared/Hosting/ServiceDefaults/
-COPY Shared/Integrations/Vendor/YtDlpSharpLib/YtDlpSharpLib/ Shared/Integrations/Vendor/YtDlpSharpLib/YtDlpSharpLib/
-COPY Shared/Modules/DataBridge/ Shared/Modules/DataBridge/
-COPY Shared/Modules/MediaProcessor/ Shared/Modules/MediaProcessor/
-COPY Shared/Modules/Scheduler/ Shared/Modules/Scheduler/
-COPY Shared/Modules/Api/ Shared/Modules/Api/
-COPY Shared/Modules/Worker/ Shared/Modules/Worker/
-COPY Shared/Persistence/ Shared/Persistence/
-COPY AppHost/Lite/Infrastructure/ AppHost/Lite/Infrastructure/
-COPY AppHost/Lite/Backend/ AppHost/Lite/Backend/
+COPY src/Shared/Contracts/ Shared/Contracts/
+COPY src/Shared/Core/ Shared/Core/
+COPY src/Shared/Integrations/StorageExtensions/ Shared/Integrations/StorageExtensions/
+COPY src/Shared/Hosting/ServiceDefaults/ Shared/Hosting/ServiceDefaults/
+COPY src/Shared/Integrations/Vendor/YtDlpSharpLib/YtDlpSharpLib/ Shared/Integrations/Vendor/YtDlpSharpLib/YtDlpSharpLib/
+COPY src/Shared/Modules/DataBridge/ Shared/Modules/DataBridge/
+COPY src/Shared/Modules/MediaProcessor/ Shared/Modules/MediaProcessor/
+COPY src/Shared/Modules/Scheduler/ Shared/Modules/Scheduler/
+COPY src/Shared/Modules/Api/ Shared/Modules/Api/
+COPY src/Shared/Modules/Worker/ Shared/Modules/Worker/
+COPY src/Shared/Persistence/ Shared/Persistence/
+COPY src/AppHost/Lite/Infrastructure/ AppHost/Lite/Infrastructure/
+COPY src/AppHost/Lite/Backend/ AppHost/Lite/Backend/
 RUN dotnet publish AppHost/Lite/Backend/Lite.csproj -c Release -o /app
 
 FROM mcr.microsoft.com/dotnet/aspnet:11.0

@@ -49,6 +49,7 @@ def main():
     while True:
         try:
             report['checks'] = check(args.base_url.rstrip('/'))
+            report.pop('lastError', None)
             report['passed'] = True
             break
         except (OSError, ValueError, KeyError, TypeError) as error:

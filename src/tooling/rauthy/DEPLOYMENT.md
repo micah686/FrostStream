@@ -1,6 +1,6 @@
 # Full deployment with Rauthy
 
-Use an isolated environment with synthetic users. The Full AppHost now starts Rauthy. The [Full security module](../../AppHost/Full/Security/README.md) verifies membership and maps subjects for browser and bearer requests. Keep existing installations on their previous release until restore and cutover checks pass.
+Use an isolated environment with synthetic users. The Full AppHost now starts Rauthy. The [Full security module](../../AppHost/Full/Security/README.md) verifies membership and maps subjects for browser and bearer requests. Keep existing installations on their previous release until the installation-specific cutover checks pass.
 
 ## Fresh package
 
@@ -12,6 +12,7 @@ python3 src/tooling/installation/package.py Full "$package" \
   --admin-email id-admin@example.test --operator-email operator@example.test \
   --frontend-port 25000 --rauthy-port 25100 --groups moderators
 python3 src/tooling/installation/check-package.py Full "$package"
+python3 src/tooling/installation/check-compose.py Full --package "$package"
 cd "$package"
 docker compose up -d --build webapi frontend
 docker compose ps -a
@@ -68,3 +69,5 @@ If configuration runs again before verification, repeat the reviewed file copy b
 ## Automated checks
 
 From the repository root, run `python3 src/tooling/rauthy/check_deployment.py` with OpenSSL installed. It publishes two temporary packages and runs only the identity graph against disposable PostgreSQL. It tests custom ports, interrupted setup, API key permissions and interpolation, restart after a demotion, and HTTPS with trusted and untrusted certificate checks. Run `python3 src/tooling/rauthy/run.py` separately for the browser contract.
+
+Follow the [Full recovery rehearsal](../recovery/RAUTHY_RECOVERY.md) for the escrow inventory, deep verification, disposable restore and rollback checks.

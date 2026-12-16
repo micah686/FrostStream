@@ -24,6 +24,7 @@ checker = [sys.executable, str(ROOT/'tooling/installation/check-package.py'), ar
 if args.live_chat:
     checker.append('--live-chat')
 subprocess.run(checker, check=True)
+subprocess.run([sys.executable, ROOT/'tooling/installation/check-compose.py', args.edition, '--package', output], check=True)
 try:
     # Private build/start logs can contain deployment inputs; never upload them as CI artifacts.
     with (output/'compose.log').open('w') as log:

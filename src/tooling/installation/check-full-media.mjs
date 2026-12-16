@@ -1,4 +1,4 @@
-// Invoked with a real OIDC actor by check-authentik.mjs. No substituted handlers.
+// Invoked with a real OIDC actor by check-rauthy.mjs. No substituted handlers.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createHash, randomUUID } from 'node:crypto';

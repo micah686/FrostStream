@@ -520,7 +520,8 @@ internal sealed class BackupJobs(
                 if (job.Kind == "verify-deep")
                 {
                     canDeleteScratch = false;
-                    var result = await bundledClient.TestRestoreAsync(new ScratchRequest(Path.Combine(scratch, "restore"), job.Label, settings.ExpectedDatabases), progress, ct);
+                    // Keep the private socket below the Unix path limit. TestRestoreAsync creates a unique subdirectory.
+                    var result = await bundledClient.TestRestoreAsync(new ScratchRequest(Path.Combine(Path.GetTempPath(), "froststream-verify"), job.Label, settings.ExpectedDatabases), progress, ct);
                     canDeleteScratch = result.CleanedUp;
                     if (!result.CleanedUp) throw new InvalidOperationException("Temporary restore cleanup failed.");
                 }

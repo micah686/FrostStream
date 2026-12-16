@@ -65,6 +65,7 @@ sealed class ProviderContract(Fixture fixture, OpenIdConnectConfiguration metada
                     renewal.ValidTo > jwt.ValidTo, "Refresh window incompatible with the 60-second lead");
             if (first is not null)
             {
+                Require(jwt.Kid != new JsonWebToken(first.Access).Kid, "Refresh did not use the rotated signing key");
                 Require(jwt.Subject == first.Subject && jwt.ValidTo > first.Expires && jwt.IssuedAt < first.Expires &&
                         refresh != first.Refresh, "Refresh failed to rotate or changed identity");
             }
@@ -84,9 +85,15 @@ sealed class ProviderContract(Fixture fixture, OpenIdConnectConfiguration metada
 
     private async Task<JsonWebToken> ValidateIdAsync(string id, string subject)
     {
+        var keys = metadata.SigningKeys;
+        if (!keys.Any(k => k.KeyId == new JsonWebToken(id).Kid))
+        {
+            var jwks = new JsonWebKeySet(await http.GetStringAsync(metadata.JwksUri));
+            keys = jwks.GetSigningKeys();
+        }
         var idResult = await new JsonWebTokenHandler().ValidateTokenAsync(id, new TokenValidationParameters
         {
-            ValidIssuer = fixture.Issuer, ValidAudience = Client, IssuerSigningKeys = metadata.SigningKeys,
+            ValidIssuer = fixture.Issuer, ValidAudience = Client, IssuerSigningKeys = keys,
             ValidAlgorithms = [SecurityAlgorithms.RsaSha256], ClockSkew = TimeSpan.Zero
         });
         Require(idResult.IsValid, "Invalid ID token");

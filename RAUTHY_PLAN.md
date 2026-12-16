@@ -1,6 +1,6 @@
 # Replace Authentik with Rauthy in FrostStream Full
 
-**Status** — Phases 1–4 passed on disposable services with Rauthy 0.38.3. Full now deploys Rauthy. Keep existing installations on the previous release until the phase 5 restore checks and phase 6 cutover are complete.
+**Status** — Phases 1–5 passed on disposable services with Rauthy 0.38.3. Full now deploys Rauthy. Keep existing installations on the previous release until the phase 6 cutover is complete.
 
 **Target** — Full runs one Rauthy service against a dedicated `rauthydb` on its existing PostgreSQL cluster. The Full WebAPI remains the OpenID Connect (OIDC) client and owns browser sessions. OpenFGA continues to authorize requests. Lite keeps its local administrator, SQLite schema and current package graph.
 
@@ -93,10 +93,14 @@ dotnet run --project src/Tests/IntegrationTests/IntegrationTests -- --treenode-f
 
 ## 5. Package, restore and verify
 
-- [ ] Fix stale paths before relying on package checks. Under [src/tooling/installation](src/tooling/installation), point `package.py` at `src/AppHost/{Full/AppHostFull,Lite/AppHostLite}` projects and the relocated Lite template. Check Docker build contexts, bind sources and `check-compose.py` against generated output. Fix the Full path in `src/tooling/recovery/verify-baselines.py` without changing hashes. Update `src/tooling/architecture/verify.py` and `verify-provider-boundaries.py` to distinguish the actual Aspire hosts from other projects under `src/AppHost/` and inspect the relocated Lite assets and Full security references.
-- [ ] Update [BackupServiceOptions.ExpectedDatabases](src/AppHost/Full/Hosts/BackupService/BackupServiceOptions.cs) (also linked by BackupServiceNew) and [BackupsSection.svelte](src/Frontend/src/lib/components/admin/BackupsSection.svelte). Verify logical dumps, pgBackRest restore and deep checks for `froststreamdb`, `rauthydb` and `openfgadb`. Escrow all required encryption keys, private installation settings, OpenBao recovery material and Data Protection keys separately. Restore into isolation and prove login, existing ownership and grants.
-- [ ] Update `check-package.py` to require Rauthy in Full and reject Authentik services, images, mounts and environment variables. Verify Lite packages contain neither provider. Replace `check-authentik.mjs` with `check-rauthy.mjs` using disposable fixture credentials, Rauthy login selectors and cleanup. Keep `check-full-media.mjs` coverage.
-- [ ] Update `WebApiHardeningTests`, `ModuleCompositionTests`, `StorageStackFixture`, `MultiUserHttpAuthTests`, DataBridge, OpenFGA and persistence fixtures. Keep controlled JWT tests alongside real browser coverage. Add the following release checks.
+**Verified on December 15, 2026.** The [recovery rehearsal](src/tooling/recovery/RAUTHY_RECOVERY.md) uses disposable Compose projects. Both logical and pgBackRest deep verification passed. The isolated physical restore recovered the original user GUIDs, subjects, private playlists, OpenFGA grants and paired OpenBao secret. Missing encryption material failed before startup. The source retained its post-backup changes during rollback. A separate import rehearsal exercised the reviewed conversion twice. The browser contract verified live signing-key rotation. The packaged Lite frontend returned the local administrator and SQLite capabilities.
+
+The solution build, SQL fingerprints, provider boundaries, frontend tests, type check and production build passed. All 703 unit tests passed. Of 105 integration tests, 104 passed and the host-dependent NFS export test was skipped. The build reported NU1903 for Microsoft.Bcl.Cryptography 10.0.2. The optional distributed media workflow was outside this rehearsal.
+
+- [x] Fix stale paths before relying on package checks. Under [src/tooling/installation](src/tooling/installation), point `package.py` at `src/AppHost/{Full/AppHostFull,Lite/AppHostLite}` projects and the relocated Lite template. Check Docker build contexts, bind sources and `check-compose.py` against generated output. Fix the Full path in `src/tooling/recovery/verify-baselines.py` without changing hashes. Update `src/tooling/architecture/verify.py` and `verify-provider-boundaries.py` to distinguish the actual Aspire hosts from other projects under `src/AppHost/` and inspect the relocated Lite assets and Full security references.
+- [x] Update [BackupServiceOptions.ExpectedDatabases](src/AppHost/Full/Hosts/BackupService/BackupServiceOptions.cs) (also linked by BackupServiceNew) and [BackupsSection.svelte](src/Frontend/src/lib/components/admin/BackupsSection.svelte). Verify logical dumps, pgBackRest restore and deep checks for `froststreamdb`, `rauthydb` and `openfgadb`. Escrow all required encryption keys, private installation settings, OpenBao recovery material and Data Protection keys separately. Restore into isolation and prove login, existing ownership and grants.
+- [x] Update `check-package.py` to require Rauthy in Full and reject Authentik services, images, mounts and environment variables. Verify Lite packages contain neither provider. Replace `check-authentik.mjs` with `check-rauthy.mjs` using disposable fixture credentials, Rauthy login selectors and cleanup. Keep `check-full-media.mjs` coverage.
+- [x] Update `WebApiHardeningTests`, `ModuleCompositionTests`, `StorageStackFixture`, `MultiUserHttpAuthTests`, DataBridge, OpenFGA and persistence fixtures. Keep controlled JWT tests alongside real browser coverage. Add the following release checks.
 
 | Scenario | Required evidence |
 | --- | --- |
@@ -110,6 +114,9 @@ Run from the repository root after the path fixes. Use disposable infrastructure
 ```sh
 dotnet build FrostStream.slnx -m:1
 python3 src/tooling/recovery/verify-baselines.py
+python3 src/tooling/architecture/verify.py
+python3 -m unittest discover -s src/tooling/architecture
+python3 -m unittest discover -s src/tooling/installation
 python3 src/tooling/architecture/verify-provider-boundaries.py --require-restored
 dotnet run --no-build --project src/Tests/UnitTests/UnitTests.csproj -- --maximum-parallel-tests 4
 dotnet run --no-build --project src/Tests/IntegrationTests/IntegrationTests/IntegrationTests.csproj -- --maximum-parallel-tests 4
@@ -117,6 +124,11 @@ pnpm --dir src/Frontend test:access
 pnpm --dir src/Frontend test:backups
 pnpm --dir src/Frontend check
 pnpm --dir src/Frontend build
+dotnet run --project src/Tests/BackupBundleTests
+python3 src/tooling/rauthy/check_deployment.py
+python3 src/tooling/rauthy/check_import.py
+python3 src/tooling/rauthy/run.py
+python3 src/tooling/recovery/check-rauthy-recovery.py
 ```
 
 ## 6. Cut over existing installations and retire Authentik

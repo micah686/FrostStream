@@ -60,6 +60,8 @@ def main():
             provider.remove_groups("member")
             send(browser, "demoted")
             expect(browser, "demotion-verified")
+            # Existing sessions must refresh against the new signing key without a restart.
+            provider._api("/oidc/rotate_jwk", "POST")
             # 75-second tokens, 60-second BFF refresh lead. Cross the threshold
             # for the last login before making the parallel cookie requests.
             time.sleep(16)

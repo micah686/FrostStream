@@ -9,16 +9,21 @@ SKIP = {'bin', 'obj', 'node_modules', '.svelte-kit', '.artifacts', 'data'}
 def files(pattern):
     return sorted(p for p in ROOT.rglob(pattern) if not SKIP.intersection(p.relative_to(ROOT).parts))
 def inventory():
-    graph, errors = {}, []
+    graph, runtime_refs, errors = {}, {}, []
     for p in files('*.csproj'):
         doc = ET.parse(p).getroot()
+        key = p.relative_to(ROOT).as_posix()
         refs = []
+        runtime_refs[key] = []
         for el in doc.iter('ProjectReference'):
             dest = (p.parent / el.attrib['Include'].replace('\\', '/')).resolve()
             if not dest.is_relative_to(ROOT) or not dest.is_file():
                 errors.append(f'{p.relative_to(ROOT)}: missing/external reference {el.attrib["Include"]}')
             else:
-                refs.append(dest.relative_to(ROOT).as_posix())
+                ref = dest.relative_to(ROOT).as_posix()
+                refs.append(ref)
+                if el.attrib.get('ReferenceOutputAssembly') != 'false':
+                    runtime_refs[key].append(ref)
         for el in doc.iter('Compile'):
             value = el.attrib.get('Include', '')
             if value and '$' not in value and '@' not in value:
@@ -26,7 +31,7 @@ def inventory():
                 if not full.is_relative_to(ROOT): errors.append(f'{p}: external compile input {value}')
                 elif not list(full.parent.glob(full.name)): errors.append(f'{p}: missing compile input {value}')
         output = doc.findtext('.//OutputType')
-        graph[p.relative_to(ROOT).as_posix()] = {
+        graph[key] = {
             'executable': output in ('Exe', 'WinExe') or (output is None and 'Sdk.Web' in doc.attrib.get('Sdk', '')),
             'references': sorted(refs),
             'packages': sorted(e.attrib['Include'] for e in doc.iter('PackageReference')),
@@ -42,12 +47,11 @@ def inventory():
         for key in graph: visit(key)
     for key, project in graph.items():
         path = Path(key)
-        # Test harnesses deliberately exercise executable composition roots. Aspire
-        # references are orchestration metadata, never runtime assembly references.
-        if 'AppHost' in path.parts:
-            document = ET.parse(ROOT / key).getroot()
-            if any(ref.attrib.get('ReferenceOutputAssembly') != 'false' for ref in document.iter('ProjectReference')):
-                errors.append(f'{key}: AppHost project references must be metadata only')
+        # Aspire hosts reference runnable services as orchestration metadata.
+        # They may still consume shared libraries at runtime.
+        if key in {'AppHost/Full/AppHostFull/AppHostFull.csproj', 'AppHost/Lite/AppHostLite/AppHostLite.csproj'}:
+            if any(graph[ref]['executable'] for ref in runtime_refs[key]):
+                errors.append(f'{key}: AppHost references to executable projects must be metadata only')
             continue
         if path.parts[0] == 'Tests':
             continue
