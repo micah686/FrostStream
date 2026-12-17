@@ -1,4 +1,5 @@
-"""Disposable phase 2 rehearsal. Build the solution in Debug before running."""
+"""Disposable identity conversion and rollback rehearsal. Build the solution in Debug before running."""
+import argparse
 from contextlib import ExitStack
 import json
 import os
@@ -12,6 +13,7 @@ from uuid import uuid4
 
 from fixture import POSTGRES, Provider, _docker, _wait, free_port, rauthy
 import import_identities as migration
+import cutover
 
 SRC = Path(__file__).resolve().parents[2]
 OWNERS = [str(uuid4()) for _ in range(4)]
@@ -23,9 +25,10 @@ def check(phase):
                    env=dict(os.environ, FS_IMPORT_TEST_PHASE=phase), check=True)
 
 
-def seed():
+def seed(previous):
     # Recreate the previous release's supported baseline with no mapping tables.
-    migration.sql("DROP TABLE auth.external_identities, auth.identity_allocation; TRUNCATE auth.froststream_users;")
+    if not previous:
+        migration.sql("DROP TABLE auth.external_identities, auth.identity_allocation; TRUNCATE auth.froststream_users;")
     for i, sub in enumerate(OWNERS[:2]):
         migration.sql(f"""
             INSERT INTO auth.froststream_users(id,authentik_subject_id,display_name,preferences)
@@ -53,9 +56,15 @@ def fga_setup(url):
     migration.api(base + "/authorization-models", None, model)
     keys = [dict(user="user:" + sub, relation="grantee", object="capability_group:" + sub)
             for sub in OWNERS[:3]]
+    keys.append(dict(user="group:admins#member", relation="grantee", object="capability_group:all"))
+    # The former admin and disabled account still have stale tuples. One admin
+    # has never signed in. The cutover must repair both directions before login.
+    keys.extend(dict(user="user:" + sub, relation="member", object="group:admins")
+                for sub in (OWNERS[0], OWNERS[2], OWNERS[3]))
     migration.api(base + "/write", None, {"writes": {"tuple_keys": keys}})
     os.environ.update(OPENFGA_ENDPOINT=url, OPENFGA_STORE_ID=store, OPENFGA_BOOTSTRAP_OWNER_SUB=OWNERS[0])
     os.environ.pop("OPENFGA_API_TOKEN", None)
+    os.environ.pop("OPENFGA_AUTHORIZATION_MODEL_ID", None)
     return base
 
 
@@ -74,11 +83,11 @@ def synthetic_directory(url, authorization, body=None):
         return dict(results=[dict(name="admins")], pagination=dict(count=1, next=0))
     first = url.endswith("&page=1")
     users = []
-    for i in (range(2) if first else range(2, 4)):
+    for i in (range(2) if first else range(2, len(OWNERS))):
         groups = ["admins"] if i < 2 else []
         users.append(dict(uuid=OWNERS[i], type="internal", username=f"user{i}", is_active=i != 3,
                           email=f"user{i}@example.test", groups=groups, groups_obj=[dict(name=g) for g in groups]))
-    return dict(results=users, pagination=dict(count=4, next=2 if first else 0))
+    return dict(results=users, pagination=dict(count=len(OWNERS), next=2 if first else 0))
 
 
 real_api = migration.api
@@ -92,7 +101,31 @@ def must_reject(operation):
     raise AssertionError("Unsafe inventory or operation was accepted")
 
 
+def previous_release(binary, database="froststreamdb"):
+    connection = os.environ["FS_IMPORT_TEST_DB"].replace("Database=froststreamdb", "Database=" + database)
+    subprocess.run(["dotnet", binary], cwd=binary.parent, check=True, stdout=subprocess.DEVNULL,
+                   env=dict(os.environ, Deployment__Mode="Full", Persistence__InitializeOnly="true",
+                            ConnectionStrings__froststreamdb=connection))
+
+
+def restore_copy(db, binary, *, final=False):
+    # Retain both the old installation and rehearsal in this tmpfs fixture.
+    saved = "rehearsal" if final else "prior"
+    _docker("exec", db, "psql", "-U", "postgres", "-c", f"ALTER DATABASE froststreamdb RENAME TO {saved}")
+    _docker("exec", db, "createdb", "-U", "postgres", "froststreamdb")
+    _docker("exec", db, "pg_dump", "-U", "postgres", "-Fc", "-f", "/tmp/prior.dump", "prior")
+    _docker("exec", db, "pg_restore", "-U", "postgres", "-e", "-d", "froststreamdb", "/tmp/prior.dump")
+    previous_release(binary)
+    migration.require(migration.sql("SELECT to_regclass('auth.external_identities') IS NULL") == "t",
+                      "Expected an unconverted release")
+    print("PASS previous DataBridge initialized a restored pre-cutover copy")
+
+
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--previous-databridge", type=Path, help="Trusted pre-cutover DataBridge DLL")
+    args = parser.parse_args()
+    previous = args.previous_databridge.resolve() if args.previous_databridge else None
     with ExitStack() as stack:
         folder = Path(stack.enter_context(TemporaryDirectory())) / "review"
 
@@ -119,12 +152,17 @@ def main():
                           FS_IMPORT_TEST_OWNERS=",".join(OWNERS), FS_IMPORT_TEST_IDS="",
                           FS_IMPORT_TEST_BAO="http://" + vault, FS_IMPORT_TEST_TOKEN=bao_token,
                           AUTHENTIK_URL="https://authentik.invalid", AUTHENTIK_API_TOKEN="test")
-        check("fresh")
+        if previous:
+            previous_release(previous)
+        else:
+            check("fresh")
         migration.sql("UPDATE public.froststream_installation_baseline SET checksum='changed';")
         must_reject(migration.database)
         checksum = migration.BASELINE["sqlSha256"]
         migration.sql(f"UPDATE public.froststream_installation_baseline SET checksum='{checksum}';")
-        seed()
+        seed(previous)
+        if previous:
+            restore_copy(db, previous)
         base = fga_setup("http://" + url)
         grants(base, OWNERS[:3])
         check("before")
@@ -135,7 +173,24 @@ def main():
                 migration.main()
 
         run()
+        prior = folder
+        rehearsed = json.loads((prior / "review.json").read_text())
+        folder = prior.parent / "final"
+        # A new account and a private record appear after rehearsal, before the freeze.
+        OWNERS.append(str(uuid4()))
+        late = f"INSERT INTO playlists.user_playlists(playlist_id,owner_subject,name) VALUES (gen_random_uuid(),'{OWNERS[0]}','late')"
+        if previous:
+            _docker("exec", db, "psql", "-U", "postgres", "-d", "prior", "-v", "ON_ERROR_STOP=1", "-c", late)
+            restore_copy(db, previous, final=True)
+            check("before")
+        else:
+            migration.sql(late)
+        must_reject(lambda: run("--previous", str(prior), "--reviewed", "wrong"))
+        run("--previous", str(prior), "--reviewed", migration.digest(rehearsed))
         review = json.loads((folder / "review.json").read_text())
+        migration.require([r for r in review["mapping"] if r["subject_id"] != OWNERS[-1]] == rehearsed["mapping"]
+                          and len(review["mapping"]) == len(OWNERS)
+                          and review["source"]["ownership"] != rehearsed["source"]["ownership"], "Final delta was lost")
         approval = ["--reviewed", migration.digest(review)]
         require = migration.require
         db_state = migration.database()
@@ -159,10 +214,26 @@ def main():
         require(len(migration.database()["bindings"]) == 1, "Partial import")
         migration.sql("TRUNCATE auth.external_identities;")
         with rauthy("http://localhost:5000", provider=provider, import_folder=folder / "bootstrap"):
-            os.environ["RAUTHY_API_KEY"] = "probe$" + provider._key
+            os.environ["RAUTHY_API_KEY"] = provider.directory_key
             run("verify")
             run("apply", *approval)
             run("apply", *approval)
+            # Neither the source credentials nor the legacy API are available from here.
+            os.environ.pop("AUTHENTIK_URL")
+            os.environ.pop("AUTHENTIK_API_TOKEN")
+            os.environ["RAUTHY_ADMIN_EMAIL"] = "identity-admin@example.test"
+            def switch(*args):
+                with patch.object(sys, "argv", ["cutover.py", str(folder), *args, *approval]):
+                    cutover.main()
+            switch()
+            must_reject(lambda: switch("verify"))
+            must_reject(lambda: switch("accept", "--verified-admin", OWNERS[0]))
+            switch("reconcile")
+            switch("reconcile")
+            switch("verify")
+            require(cutover.split_tuples(migration.tuples())[0] ==
+                    {("user:" + s, "group:admins") for s in OWNERS[:2]}, "Wrong reconciled memberships")
+            must_reject(lambda: switch("accept", "--verified-admin", OWNERS[2]))
             by_subject = {r["subject_id"]: r["external_sub"] for r in review["mapping"]}
             os.environ["FS_IMPORT_TEST_IDS"] = ",".join(by_subject[sub] for sub in OWNERS)
             check("after")
@@ -172,6 +243,20 @@ def main():
             resolved = {r["external_sub"]: r["subject_id"] for r in bindings if r["enabled"]}
             grants(base, [resolved[by_subject[sub]] for sub in OWNERS[:3]])
             print("PASS import replay, owner isolation, secrets, disabled account and pre-login grants")
+            switch("accept", "--verified-admin", OWNERS[0])
+            must_reject(lambda: migration.freeze(review))
+            require(migration.database()["allocation"], "Accepted allocation is still disabled")
+            must_reject(lambda: switch("accept", "--verified-admin", OWNERS[0]))
+            print("PASS offline reconciliation, privilege removal and one-time acceptance")
+        if previous:
+            previous_release(previous, "prior")
+            original = _docker("exec", db, "psql", "-U", "postgres", "-d", "prior", "-Atc",
+                               "SELECT json_object_agg(authentik_subject_id,id) FROM auth.froststream_users")
+            require(json.loads(original) == source["local"], "Rollback lost original user GUIDs")
+            late_owner = _docker("exec", db, "psql", "-U", "postgres", "-d", "prior", "-Atc",
+                                 "SELECT owner_subject FROM playlists.user_playlists WHERE name='late'")
+            require(late_owner == OWNERS[0], "Rollback lost the final private record")
+            print("PASS rollback to previous DataBridge with original owners and final private record")
 
 
 if __name__ == "__main__":

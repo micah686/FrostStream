@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Exercise generated Full auth and paired recovery in two disposable Compose projects."""
 from contextlib import ExitStack
+from datetime import datetime, timezone
+import argparse
 import json
 import os
 from pathlib import Path
@@ -8,9 +10,11 @@ import secrets
 import shutil
 import socket
 import subprocess as sp
+import sys
 import tempfile
 import time
 from urllib.request import Request, urlopen
+from unittest.mock import patch
 from uuid import uuid4
 
 import yaml
@@ -31,7 +35,7 @@ def settings(path):
                 path.read_text().splitlines() if "=" in line and not line.startswith("#")))
 
 
-def prepare(folder, project, origin_port, auth_port):
+def prepare(folder, project, origin_port, auth_port, converted):
     sp.run(["python3", INSTALL / "package.py", "Full", folder, "--frontend-port", str(origin_port),
             "--rauthy-port", str(auth_port)], check=True)
     sp.run(["python3", INSTALL / "check-package.py", "Full", folder], check=True)
@@ -60,6 +64,8 @@ def prepare(folder, project, origin_port, auth_port):
                 mount["source"] = "./setup.py"
             elif mount["type"] == "bind":
                 assert mount.get("read_only"), target
+    if converted:
+        services["openfga"]["ports"] = ["127.0.0.1::8080"]
     path.write_text(yaml.safe_dump(spec))
 
 
@@ -90,16 +96,21 @@ class Stack:
         return self.compose(*args, stdout=sp.PIPE).stdout.decode().strip()
 
     def boot(self, origin):
+        since = datetime.now(timezone.utc).isoformat()
         self.compose("up", "-d", "--no-build", "frontend")
         for _ in range(120):
             try:
                 with urlopen(origin + "/readyz", timeout=3) as r:
-                    if r.read() == b"Healthy":
+                    # /readyz can succeed while OpenFGA's background provisioner
+                    # is still writing the endpoint catalog. Never inventory a
+                    # partially populated store or race first login against it.
+                    if r.read() == b"Healthy" and "OpenFGA provisioned." in self.read(
+                            "logs", "--since", since, "webapi"):
                         return
             except OSError:
                 pass
             time.sleep(1)
-        raise TimeoutError("Full API did not become ready")
+        raise TimeoutError("Full API or OpenFGA provisioning did not become ready")
 
     def sql(self, sql, database="froststreamdb"):
         return self.read("exec", "-T", "-u", "postgres", "postgres", "sh", "-ec",
@@ -133,7 +144,7 @@ class Stack:
         self.compose(*RUN, "--user", "0", "--entrypoint", "sh", "backupservice", "-ec", script, **kwargs)
 
 
-def provision(stack, users, key):
+def provision(stack, users, key, ids):
     stack.compose("build", *BUILDS)
     stack.compose("up", "-d", "rauthy-configure")
     stack.compose("wait", "rauthy-configure")
@@ -142,16 +153,22 @@ def provision(stack, users, key):
 import json, sys, time
 from contextlib import ExitStack
 from pathlib import Path
-users, key = json.load(sys.stdin)
+users, key, ids = json.load(sys.stdin)
 def append(name, item):
     p = Path('/identity/bootstrap', name+'.json')
     p.write_text(json.dumps(json.loads(p.read_text()) + [item]))
 for name, user in users.items():
     append('users', dict(email=user['email'], given_name=name.title(), roles=['user'], enabled=True,
            groups=['admins' if name=='bob' else 'users'], email_verified=True, password={'Plain':user['password']}))
+if ids:
+    path = Path('/identity/bootstrap/users.json')
+    rows = json.loads(path.read_text())
+    for name, row in zip(['alice', *users], rows, strict=True):
+        row['id'] = ids[name]
+    path.write_text(json.dumps(rows))
 append('api_keys', dict(name='probe', secret={'Plain':key}, exp=int(time.time())+1800,
        access=[dict(group='Secrets', access_rights=['update']), dict(group='Users', access_rights=['read','update'])]))
-""", input=json.dumps([users, key]).encode())
+""", input=json.dumps([users, key, ids]).encode())
     stack.compose("up", "-d", "--no-deps", "rauthy")
     stack.compose(*RUN, "rauthy-verify")
 
@@ -226,14 +243,63 @@ def recover(source, target, root, label, origin, browser, state, guid, legacy, p
     print("PASS isolated recovery and rollback", flush=True)
 
 
-def exercise(root):
+def convert(stack, users, ids, issuer, private, browser):
+    # Only the previous directory is synthetic. Pin the fixture IDs before
+    # first boot and verify them against the real provider before binding.
+    sys.path.insert(0, str(INSTALL.parent / "rauthy"))
+    import cutover
+    import import_identities as migration
+
+    endpoint = "http://" + stack.read("port", "openfga", "8080")
+    token = private["OPENFGA_API_TOKEN"]
+    store, = migration.api(endpoint + "/stores", "Bearer " + token)["stores"]
+    expected, people, proposed = {}, {}, {}
+    for name, user in users.items():
+        sub = str(uuid4())
+        proposed[sub] = ids[name]
+        people[sub] = dict(type="internal", username=name, enabled=True, email=user["email"],
+                           groups=["users" if name == "member" else "admins"])
+        expected[name] = dict(subject=sub)
+        if name != "member":
+            playlist = str(uuid4())
+            stack.sql(f"""INSERT INTO auth.froststream_users(id,authentik_subject_id,display_name,preferences)
+                        VALUES (gen_random_uuid(), '{sub}', '{name}', '{{}}');
+                        INSERT INTO playlists.user_playlists(playlist_id,owner_subject,name)
+                        VALUES ('{playlist}', '{sub}', 'Private');""")
+            expected[name]["playlist"] = playlist
+
+    with patch.dict(os.environ, PG_CONTAINER=stack.read("ps", "-q", "postgres"), PGUSER=private["POSTGRES_USER"],
+                    RAUTHY_AUTHORITY=issuer, RAUTHY_ADMIN_EMAIL=private["RAUTHY_ADMIN_EMAIL"],
+                    RAUTHY_API_KEY=private["RAUTHY_DIRECTORY_API_KEY"], OPENFGA_ENDPOINT=endpoint,
+                    OPENFGA_API_TOKEN=token, OPENFGA_STORE_ID=store["id"], OPENFGA_BOOTSTRAP_OWNER_SUB="",
+                    OPENFGA_AUTHORIZATION_MODEL_ID=""):
+        db = migration.database()
+        snapshot = dict(issuer=issuer, users=people, groups=["admins", "users"], owners=[], store=store["id"],
+                        tuples=migration.tuples(), local=db["local"], ownership=db["ownership"], policies=db["policies"])
+        review = migration.plan(snapshot, db["bindings"], proposed)
+        assert not review["errors"]
+        approved = migration.digest(review)
+        migration.freeze(review)
+        migration.verify(review)
+        migration.bind(review)
+        cutover.reconcile(*cutover.check_target(review, approved))
+        assert cutover.check_target(review, approved) == ([], [])
+        state = browser("seed", expected)
+        assert cutover.check_target(review, approved) == ([], [])
+        cutover.accept(review, approved, state["alice"]["subject"])
+        assert migration.database()["allocation"]
+        print("PASS reviewed conversion, pre-existing private playlists and admin acceptance", flush=True)
+        return state
+
+
+def exercise(root, converted):
     project = "fs-recovery-" + secrets.token_hex(6)
     api, auth = port(), port()
     while auth == api:
         auth = port()
     origin = f"http://localhost:{api}"
     folder = root / "full"
-    prepare(folder, project, api, auth)
+    prepare(folder, project, api, auth, converted)
     source = Stack(folder, project)
     target = Stack(root / "restore", project + "-restore")
     private = settings(folder / "installation.env")
@@ -250,25 +316,25 @@ def exercise(root):
 
     def browser(stage, previous=None):
         result = sp.run(["node", INSTALL / "check-rauthy.mjs"], check=True, text=True, stdout=sp.PIPE,
-                        input=json.dumps(dict(origin=origin, issuer=issuer, users=users, stage=stage, previous=previous)))
+                        input=json.dumps(dict(origin=origin, issuer=issuer, users=users, stage=stage, previous=previous, collectTicket=True)))
         return json.loads(result.stdout)
 
     with ExitStack() as cleanup:
         cleanup.callback(source.remove_builds)
         cleanup.callback(source.cleanup)
         cleanup.callback(target.cleanup)
-        provision(source, users, key)
+        ids = {name: secrets.token_hex(12) for name in ["alice", *users]} if converted else {}
+        provision(source, users, key, ids)
         users["alice"] = dict(email=private["RAUTHY_OPERATOR_EMAIL"], password=private["RAUTHY_OPERATOR_PASSWORD"])
         source.boot(origin)
         bob = provider("users/email/bob%40example.test")
-        legacy, guid = str(uuid4()), str(uuid4())
-        assert bob["id"].isalnum()
-        source.sql(f"""INSERT INTO auth.froststream_users(id,authentik_subject_id,display_name,preferences)
-                    VALUES ('{guid}', '{legacy}', 'Bob', '{{}}');
-                    INSERT INTO auth.external_identities(issuer,external_sub,subject_id,enabled)
-                    VALUES ('{issuer}', '{bob["id"]}', '{legacy}', true);""")
-        state = browser("seed")
-        assert state["bob"]["subject"] == legacy
+        if converted:
+            state = convert(source, users, ids, issuer, private, browser)
+        else:
+            state = browser("seed")
+        legacy = state["bob"]["subject"]
+        guid = source.sql(f"SELECT id FROM auth.froststream_users WHERE authentik_subject_id='{legacy}'")
+        assert guid
 
         def signing_keys():
             return {k["kid"] for k in provider("oidc/certs")["keys"] if k["alg"] == "RS256"}
@@ -278,8 +344,10 @@ def exercise(root):
         assert signing_keys() - before, "Signing key did not rotate"
         print("PASS signing key rotation", flush=True)
         source.compose("stop", "frontend", "webapi", "rauthy")
+        source.compose(*RUN, "webapi", "--invalidate-auth-sessions", "FROSTSTREAM_AUTH_SESSIONS")
         source.boot(origin)
         browser("restart", state)
+        del state["ticket"]
         source.bao("put", "secret/recovery", "value=before")
         source.sql("CREATE TABLE public.recovery_probe(value text); INSERT INTO public.recovery_probe VALUES ('before')")
         for mode in ("logical", "physical"):
@@ -291,6 +359,9 @@ def exercise(root):
 if __name__ == "__main__":
     if not __debug__:
         raise SystemExit("Recovery verification requires Python assertions")
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--converted", action="store_true", help="Apply a reviewed identity map before browser login")
+    args = parser.parse_args()
     os.umask(0o077)
     with tempfile.TemporaryDirectory(prefix="fs-recovery-") as directory:
-        exercise(Path(directory))
+        exercise(Path(directory), args.converted)

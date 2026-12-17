@@ -51,9 +51,21 @@ static async Task RunAsync(Fixture fixture)
 
     builder.WebHost.UseUrls(fixture.Origin);
     await using var connection = new NatsConnection(NatsOpts.Default with { Url = fixture.Nats });
-    var kv = new NatsKVContext(new NatsJSContext(connection));
-    await kv.CreateStoreAsync(new NatsKVConfig(AuthSessionsTopology.BucketNameValue)
+    var js = new NatsJSContext(connection);
+    var kv = new NatsKVContext(js);
+    var tickets = await kv.CreateStoreAsync(new NatsKVConfig(AuthSessionsTopology.BucketNameValue)
         { Storage = NatsKVStorageType.Memory });
+    var unrelated = await kv.CreateStoreAsync(new NatsKVConfig("OTHER_WORK")
+        { Storage = NatsKVStorageType.Memory });
+    await unrelated.PutAsync("job", new byte[] { 42 });
+    await tickets.PutAsync("s_legacy", new byte[] { 1 });
+    await tickets.PutAsync("l_legacy", new byte[] { 2 });
+    await BrowserSessionCutover.InvalidateAsync(js, default);
+    await BrowserSessionCutover.InvalidateAsync(js, default);
+    if ((await unrelated.GetEntryAsync<byte[]>("job")).Value is not [42] ||
+        (await tickets.TryGetEntryAsync<byte[]>("s_legacy")).Success ||
+        (await tickets.TryGetEntryAsync<byte[]>("l_legacy")).Success)
+        throw new ContractFailure("Session purge changed unrelated work or retained a ticket");
     builder.Services.AddSingleton<INatsKVContext>(kv);
 
     // Only the provider boundary is under test. Do not contact application services or

@@ -101,7 +101,7 @@ def tuples():
 def sql(statement):
     command = ["psql", "-XqAt", "-v", "ON_ERROR_STOP=1", "-d", "froststreamdb"]
     if container := os.getenv("PG_CONTAINER"):
-        command = ["docker", "exec", "-i", container, *command, "-U", os.environ["PGUSER"]]
+        command = ["docker", "exec", "-i", "-u", "postgres", container, *command, "-U", os.environ["PGUSER"]]
     result = subprocess.run(command, text=True, input=statement, capture_output=True)
     require(result.returncode == 0, "Database operation failed. Check permissions, baseline, "
             "schema initialization, allocation gate and conflicting bindings.")
@@ -130,6 +130,7 @@ def database():
           'policies', (SELECT coalesce(json_agg(p ORDER BY policy_id,principal_type,principal_id),'[]')
                        FROM auth.access_policy_assignments p),
           'bindings', (SELECT coalesce(json_agg(b ORDER BY subject_id),'[]') FROM auth.external_identities b),
+          'review', (SELECT review_sha256 FROM auth.identity_allocation WHERE singleton),
           'allocation', (SELECT allowed FROM auth.identity_allocation WHERE singleton)
         );
     """))
@@ -139,6 +140,7 @@ def inventory():
     issuer = endpoint("RAUTHY_AUTHORITY")
     require(issuer.endswith("/auth/v1/") and len(issuer) <= 512, "Expected exact Rauthy issuer")
     db = database()
+    db.pop("review")
     bindings, allocation = db.pop("bindings"), db.pop("allocation")
     require(type(allocation) is bool, "Missing allocation gate")
     owners = [v.strip() for v in os.environ["OPENFGA_BOOTSTRAP_OWNER_SUB"].split(",") if v.strip()]
@@ -165,7 +167,7 @@ def plan(snapshot, bindings, proposed):
     groups.update(t["user"][6:].split("#")[0] for t in snapshot["tuples"] if t["user"].startswith("group:"))
     groups.update(g for u in people.values() for g in u["groups"])
     for group in sorted(groups):
-        if group not in snapshot["groups"] or not re.fullmatch(r"[a-zA-Z0-9_/ -]{2,64}", group) or group.strip() != group:
+        if group not in snapshot["groups"] or not re.fullmatch(r"[a-zA-Z0-9_/-]{2,64}", group) or group.strip() != group:
             errors.append(f"Unresolved or unsupported group: {group}")
     ids, emails = set(), set()
     rows = []
@@ -217,6 +219,18 @@ def verify(review):
                 "Rauthy directory mismatch for " + row["subject_id"])
 
 
+def freeze(review):
+    staged = sql(f"""
+        BEGIN;
+        {CHECK}
+        UPDATE auth.identity_allocation SET allowed=false, review_sha256='{digest(review)}'
+        WHERE singleton AND (review_sha256 IS NULL OR (NOT allowed AND review_sha256='{digest(review)}'))
+        RETURNING 1;
+        COMMIT;
+    """)
+    require(staged == "1", "Another inventory was staged or this conversion has already been accepted")
+
+
 def bind(review):
     # Only hex enters the script. Reject any extra, changed or missing binding under the same lock.
     data = json.dumps(review["mapping"]).encode().hex()
@@ -243,13 +257,21 @@ def main():
     parser.add_argument("folder", type=Path)
     parser.add_argument("action", nargs="?", default="inventory",
                         choices=["inventory", "stage", "verify", "apply"])
+    parser.add_argument("--previous", type=Path, help="Prior review folder for final inventory on a newly restored copy")
     parser.add_argument("--reviewed", help="SHA-256 printed by the dry run")
     args = parser.parse_args()
     os.umask(0o077)
     path = args.folder / "review.json"
     snapshot, bindings, allocation = inventory()
     if args.action == "inventory":
-        review = plan(snapshot, bindings, {})
+        proposed = {}
+        if args.previous:
+            prior = json.loads((args.previous / "review.json").read_text())
+            require(digest(prior) == args.reviewed and not prior["errors"], "Prior review digest mismatch")
+            require(prior["source"]["issuer"] == snapshot["issuer"] and prior["source"]["store"] == snapshot["store"],
+                    "Prior review covers another issuer or store")
+            proposed = {r["subject_id"]: r["external_sub"] for r in prior["mapping"]}
+        review = plan(snapshot, bindings, proposed)
         args.folder.mkdir(mode=0o700)
         path.write_text(json.dumps(review, indent=2, sort_keys=True))
         print("Review SHA-256", digest(review))
@@ -263,14 +285,7 @@ def main():
     if args.action != "verify":
         require(args.reviewed == digest(review), "Review the inventory and supply its SHA-256")
     if args.action == "stage":
-        staged = sql(f"""
-            BEGIN;
-            {CHECK}
-            UPDATE auth.identity_allocation SET allowed=false, review_sha256='{digest(review)}'
-            WHERE singleton AND (review_sha256 IS NULL OR review_sha256='{digest(review)}') RETURNING 1;
-            COMMIT;
-        """)
-        require(staged == "1", "Another inventory was already staged")
+        freeze(review)
         bootstrap(review, args.folder / "bootstrap")
         print("Allocation disabled. Bootstrap the isolated provider and verify.")
         return

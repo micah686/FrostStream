@@ -13,6 +13,8 @@ public sealed class FrostStreamUserConfiguration : IEntityTypeConfiguration<Fros
 
         builder.HasKey(x => x.Id);
         builder.Property(x => x.Id).HasColumnName("id").ValueGeneratedNever();
+        // Both checksummed baselines retain the legacy column and index names.
+        // The value is the stable FrostStream subject, independent of the external issuer.
         builder.Property(x => x.SubjectId).HasColumnName("authentik_subject_id").HasMaxLength(255).IsRequired();
         builder.Property(x => x.DisplayName).HasColumnName("display_name").HasMaxLength(255).IsRequired();
         builder.Property(x => x.LastSeenAt).HasColumnName("last_seen_at").HasPersistenceType("timestamp with time zone");

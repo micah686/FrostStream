@@ -1,6 +1,6 @@
 # Full deployment with Rauthy
 
-Use an isolated environment with synthetic users. The Full AppHost now starts Rauthy. The [Full security module](../../AppHost/Full/Security/README.md) verifies membership and maps subjects for browser and bearer requests. Keep existing installations on their previous release until the installation-specific cutover checks pass.
+Use an isolated environment with synthetic users for rehearsal. The Full AppHost starts Rauthy. The [Full security module](../../AppHost/Full/Security/README.md) verifies membership and maps subjects for browser and bearer requests. Existing installations must follow the [cutover and rollback procedure](CUTOVER.md) before reopening.
 
 ## Fresh package
 

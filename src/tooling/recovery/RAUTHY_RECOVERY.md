@@ -8,9 +8,12 @@ dotnet run --project src/Tests/BackupBundleTests
 python3 src/tooling/rauthy/check_import.py
 python3 src/tooling/rauthy/run.py
 python3 src/tooling/recovery/check-rauthy-recovery.py
+python3 src/tooling/recovery/check-rauthy-recovery.py --converted
 ```
 
-The [import rehearsal](../rauthy/IMPORT.md) tests the reviewed conversion twice with a synthetic source, including disabled users, existing secrets and grants before first login. The live browser contract rotates signing keys during active sessions. The package rehearsal uses real WebAPI, NATS, DataBridge, OpenFGA, Rauthy, PostgreSQL and OpenBao. It routes requests through the packaged frontend and shortens the test client's token lifetime to 75 seconds. It injects two additional test accounts and an expiring management key during the disposable first boot. It seeds one pre-existing local identity and binding before login. These fixture changes apply only to temporary projects.
+The [import rehearsal](../rauthy/IMPORT.md) tests the reviewed conversion twice with a synthetic source, including disabled users, existing secrets and grants before first login. The live browser contract rotates signing keys during active sessions. The package rehearsal uses real WebAPI, NATS, DataBridge, OpenFGA, Rauthy, PostgreSQL and OpenBao. It routes requests through the packaged frontend and shortens the test client's token lifetime to 75 seconds. It injects two additional test accounts and an expiring management key during the disposable first boot. The default run starts with no local identities. The converted run creates two existing owners and private playlists, builds a reviewed map from a synthetic prior directory, freezes allocation and reconciles real OpenFGA memberships. It pins the test provider IDs before boot. It compares every browser subject with that map, checks playlist isolation and verifies the administrator before accepting. Only the converted fixture publishes OpenFGA on a random loopback port. Both runs invalidate the browser ticket bucket with WebAPI stopped and verify rejection of a previously working cookie after restart. These changes apply only to temporary projects.
+
+Use the [cutover runbook](../rauthy/CUTOVER.md) for live deployments. This rollback check returns to the original Rauthy project. The separate import rehearsal accepts a previous DataBridge executable to check a pre-switch application database.
 
 ## Material to preserve
 

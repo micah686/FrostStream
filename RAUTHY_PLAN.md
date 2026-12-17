@@ -1,6 +1,6 @@
 # Replace Authentik with Rauthy in FrostStream Full
 
-**Status** — Phases 1–5 passed on disposable services with Rauthy 0.38.3. Full now deploys Rauthy. Keep existing installations on the previous release until the phase 6 cutover is complete.
+**Status** — Phases 1–6 are implemented for Rauthy 0.38.3. The [cutover runbook](src/tooling/rauthy/CUTOVER.md) and [validation notes](src/docs/verification/current-validation.md) distinguish disposable rehearsals from the sign-off required for each existing installation.
 
 **Target** — Full runs one Rauthy service against a dedicated `rauthydb` on its existing PostgreSQL cluster. The Full WebAPI remains the OpenID Connect (OIDC) client and owns browser sessions. OpenFGA continues to authorize requests. Lite keeps its local administrator, SQLite schema and current package graph.
 
@@ -132,6 +132,8 @@ python3 src/tooling/recovery/check-rauthy-recovery.py
 ```
 
 ## 6. Cut over existing installations and retire Authentik
+
+**Implemented December 16, 2026.** The [operator procedure](src/tooling/rauthy/CUTOVER.md) covers the maintenance window, final reviewed inventory, isolated provider bootstrap and [offline reconciliation](src/tooling/rauthy/cutover.py). The Full WebAPI supplies scoped browser-session invalidation and versions its browser and media credentials. Run the [recovery checks](src/tooling/recovery/RAUTHY_RECOVERY.md) for both fresh and converted packages. Installation-specific notification, switch, acceptance and eventual retirement remain operator decisions.
 
 1. **Rehearse.** Restore a copy with the old release. Run the import and all acceptance checks. Arrange password setup, MFA/passkey re-enrollment, account recovery and an independently verified administrator login. Communicate downtime, client reauthorization and the need to replace podcast subscription URLs and reconnect cast clients.
 2. **Freeze writes.** Stop application writers and identity changes. Capture a final consistent recovery point for PostgreSQL, OpenBao, configuration and keys. Retain the exact old images and private inputs. Apply the final identity delta and reconcile all group memberships against the reviewed inventory.

@@ -19,7 +19,8 @@ spec = yaml.safe_load((args.package/'docker-compose.yaml').read_text())
 services = spec['services']
 # Ignore the name of the checkout when looking for provider paths in bind mounts.
 graph = json.dumps(spec).replace(str(Path(__file__).resolve().parents[3]), "").lower()
-assert all(old not in graph for old in ('authentik', '/application/o/', '/api/v3/core/')), 'Obsolete identity provider in Compose'
+legacy = ('authentik', 'akadmin', '/application/o/', '/api/v3/core/')
+assert all(old not in graph for old in legacy), 'Obsolete identity provider in Compose'
 private = {}
 assert ('clickhouse' in services) == args.live_chat
 assert all(not item.get('external') and not item.get('name') for item in spec.get('volumes', {}).values()), 'Volumes must be installation/project scoped'
@@ -29,8 +30,8 @@ for name in ('.env', 'installation.env'):
     entries = dict(line.split('=', 1) for line in path.read_text().splitlines()
                    if '=' in line and not line.lstrip().startswith('#'))
     private[name] = {k: v.strip("'\"") for k, v in entries.items()}
-    assert not any('authentik' in k.lower() or '/application/o/' in v or '/api/v3/core/' in v
-                   for k, v in entries.items()), f'Obsolete identity settings in {name}'
+    assert not any(old in f'{key}={value}'.lower() for key, value in entries.items()
+                   for old in legacy), f'Obsolete identity settings in {name}'
     if args.edition == 'Lite':
         assert not any('rauthy' in key.lower() or key in ('ENC_KEYS', 'ENC_KEY_ACTIVE') for key in entries)
     else:

@@ -16,7 +16,8 @@ def check(graph, root=ROOT, require_restored=False):
     provider_check(graph, root, require_restored)
     errors = []
     for key, project in graph.items():
-        if key.startswith('Tests/') or '/AppHost/' in key:
+        if key.startswith('Tests/') or key in (
+                'AppHost/Full/AppHostFull/AppHostFull.csproj', 'AppHost/Lite/AppHostLite/AppHostLite.csproj'):
             continue
         seen = set()
         def visit(name):
@@ -27,15 +28,15 @@ def check(graph, root=ROOT, require_restored=False):
                 visit(ref)
         visit(key)
         for dependency in seen - {key}:
-            if key.startswith(('Shared/Core/', 'Shared/Contracts/', 'Shared/Persistence/', 'Shared/Modules/')) and dependency.startswith(('Lite/', 'Full/')):
+            if key.startswith(('Shared/Core/', 'Shared/Contracts/', 'Shared/Persistence/', 'Shared/Modules/')) and dependency.startswith(('AppHost/Lite/', 'AppHost/Full/')):
                 errors.append(f'{key}: shared code depends on edition {dependency}')
-            if key.startswith('Full/') and dependency.startswith('Lite/'):
+            if key.startswith('AppHost/Full/') and dependency.startswith('AppHost/Lite/'):
                 errors.append(f'{key}: Full depends on Lite {dependency}')
             if key.startswith(('Shared/Core/', 'Shared/Persistence/')) and dependency.startswith('Shared/Modules/'):
                 errors.append(f'{key}: lower layer depends on application module {dependency}')
-            if dependency == 'Full/Security/Security.csproj' and key != 'Full/Hosts/WebAPI/WebAPIHost.csproj':
+            if dependency == 'AppHost/Full/Security/Security.csproj' and key != 'AppHost/Full/Hosts/WebAPI/WebAPIHost.csproj':
                 errors.append(f'{key}: Full security is owned by the WebAPI host')
-            if dependency.startswith('Shared/Integrations/Typesense/') and key != 'Full/Hosts/DataBridge/DataBridgeHost.csproj':
+            if dependency.startswith('Shared/Integrations/Typesense/') and key != 'AppHost/Full/Hosts/DataBridge/DataBridgeHost.csproj':
                 errors.append(f'{key}: Typesense is owned by the Full DataBridge host')
         if key.startswith('Shared/Contracts/') and project['references']:
             errors.append(f'{key}: contracts must not reference implementation projects')
@@ -49,7 +50,7 @@ def check(graph, root=ROOT, require_restored=False):
             code = re.sub(r'"(?:[^"\\]|\\.)*"', '""', code)
             if re.search(r'\b(?:Lucene\.|Typesense\b|ITypesense\w*\b|Typesense\w*\b|SearchParameters\b|FilterBy\b|\w+CollectionSchema\b|FrostStream\.(?:Lite|Full)\.)', code):
                 errors.append(f'{source.relative_to(root)}: edition/provider implementation in shared code')
-    if (root / 'Full/Infrastructure/Postgres/Migrations').exists():
+    if (root / 'AppHost/Full/Infrastructure/Postgres/Migrations').exists():
         errors.append('Historical PostgreSQL migrations must not be shipped')
     if errors:
         raise ValueError('\n'.join(sorted(set(errors))))

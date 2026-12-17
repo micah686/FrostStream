@@ -23,4 +23,12 @@ The pinned Rauthy 0.38.3 OpenAPI schema exposes these paths relative to the issu
 
 Autocomplete accepts 2–128 characters, visits at most ten pages, checks at most twenty matching users and returns up to ten suggestions. On a lookup failure, enter the exact **FrostStream subject** or group name manually. A successful search can establish the same stable binding used on first login. Never link a user by email.
 
-The configured administrator group and explicit bootstrap owner subjects receive the all-endpoints bundle. Other groups require grants. A failed membership read or write blocks the request. Revocations are applied before additions. Existing cast and podcast credentials have separate lifetimes and are covered by the [cutover plan](../../../../RAUTHY_PLAN.md#6-cut-over-existing-installations-and-retire-authentik).
+The configured administrator group and explicit bootstrap owner subjects receive the all-endpoints bundle. Other groups require grants. A failed membership read or write blocks the request. Revocations are applied before additions.
+
+## Existing Full installations
+
+Use the [cutover runbook](../../../tooling/rauthy/CUTOVER.md) with an isolated restore. Keep new identity allocation disabled through the ownership, membership and independent login checks. The offline acceptance command checks the final digest, exact bindings and effective administrator grant before enabling allocation. The legacy column and index in the two checksummed baselines store a stable application subject. External IDs belong in `auth.external_identities` in Full.
+
+Stop all WebAPI writers before invoking `--invalidate-auth-sessions FROSTSTREAM_AUTH_SESSIONS` against the installation's NATS connection. The command checks and purges only the matching KV stream, including refresh leases. It leaves other streams and Data Protection keys in place. Full uses version 2 of the BFF ticket protector and separate version 2 cast and podcast purposes. Previous authorization snapshots fail even if key material is retained. Lite preserves its existing media token formats.
+
+Sign in again to issue a channel feed link with `POST /api/media/channels/{accountId}/audio/podcast-token` or reconnect a receiver with `POST /api/media/watch/{mediaGuid}/cast-token`. Use the normal authenticated, CSRF-protected clients. Treat the URLs as credentials. Full generates a process-local cast secret by default. Set a strong private `Cast__TokenSecret` consistently on WebAPI replicas if cast credentials must survive restarts or cross replicas.

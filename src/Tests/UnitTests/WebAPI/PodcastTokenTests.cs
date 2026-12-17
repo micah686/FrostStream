@@ -5,6 +5,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using NSubstitute;
 using Shared.Auth;
+using Shared.Deployment;
 using Shouldly;
 using System.Security.Claims;
 using System.Text.Encodings.Web;
@@ -74,10 +75,37 @@ public sealed class PodcastTokenTests
         AuthConstants.FindSubject(result.Principal).ShouldBe("user-123");
     }
 
+    [Test]
+    public void Full_Rejects_Pre_Cutover_Media_Links_With_The_Same_Keys()
+    {
+        var keys = new EphemeralDataProtectionProvider();
+        var castOptions = Options.Create(new CastTokenOptions { TokenSecret = Guid.NewGuid().ToString("N") });
+        var logger = Substitute.For<ILogger<CastTokenService>>();
+        CastTokenService Cast(DeploymentMode mode) => new(castOptions, logger, new DeploymentOptions(mode));
+        PodcastTokenService Podcast(DeploymentMode mode) => new(Options.Create(new PodcastTokenOptions()), keys, new DeploymentOptions(mode));
+
+        var user = CreatePrincipal();
+        var media = Guid.NewGuid();
+        // Lite retains the original unversioned HMAC and v1 Data Protection purpose.
+        var oldCast = Cast(DeploymentMode.Lite).Issue(user, media).Token;
+        var oldFeed = Podcast(DeploymentMode.Lite).Issue(user, 42).Token;
+        Cast(DeploymentMode.Lite).Validate(oldCast)!.MediaGuid.ShouldBe(media);
+        Podcast(DeploymentMode.Lite).Validate(oldFeed)!.AccountId.ShouldBe(42);
+        Cast(DeploymentMode.Full).Validate(oldCast).ShouldBeNull();
+        Podcast(DeploymentMode.Full).Validate(oldFeed).ShouldBeNull();
+
+        var newCast = Cast(DeploymentMode.Full).Issue(user, media).Token;
+        var newFeed = Podcast(DeploymentMode.Full).Issue(user, 42).Token;
+        Cast(DeploymentMode.Full).Validate(newCast)!.MediaGuid.ShouldBe(media);
+        Podcast(DeploymentMode.Full).Validate(newFeed)!.AccountId.ShouldBe(42);
+        Cast(DeploymentMode.Lite).Validate(newCast).ShouldBeNull();
+        Podcast(DeploymentMode.Lite).Validate(newFeed).ShouldBeNull();
+    }
+
     private static PodcastTokenService CreateService()
         => new(
             Options.Create(new PodcastTokenOptions()),
-            new EphemeralDataProtectionProvider());
+            new EphemeralDataProtectionProvider(), new DeploymentOptions(DeploymentMode.Full));
 
     private static PodcastTokenAuthenticationHandler CreateHandler(PodcastTokenService service)
     {

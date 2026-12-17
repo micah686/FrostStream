@@ -104,6 +104,7 @@ class Provider:
 [access]
 cookie_mode = 'danger-insecure'
 [bootstrap]
+admin_email = "identity-admin@example.test"
 password_plain = '{secrets.token_hex(32)}'
 [cluster]
 node_id = 1

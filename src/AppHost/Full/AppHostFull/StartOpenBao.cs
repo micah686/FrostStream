@@ -83,6 +83,17 @@ public static class StartOpenBao
             else
               bao operator unseal "$UNSEAL_KEY" >/dev/null
             fi
+            # Unseal can return before Raft elects a leader. A failed lookup
+            # during that window does not mean the application token is absent.
+            attempts=0
+            until BAO_TOKEN="$ROOT_TOKEN" bao token lookup >/dev/null 2>&1; do
+              attempts=$((attempts + 1))
+              if [ "$attempts" -ge 60 ]; then
+                echo 'openbao-bootstrap: verify Raft leadership and the matching bootstrap credentials' >&2
+                exit 1
+              fi
+              sleep 1
+            done
             if ! BAO_TOKEN="$OPENBAO_APP_TOKEN" bao token lookup >/dev/null 2>&1; then
               BAO_TOKEN="$ROOT_TOKEN" bao token create -id="$OPENBAO_APP_TOKEN" -policy=root -no-default-policy >/dev/null
             fi

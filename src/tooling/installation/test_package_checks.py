@@ -46,6 +46,12 @@ class PackageChecks(unittest.TestCase):
         (self.package / "installation.env").chmod(0o644)
         self.check(accepted=False)
 
+    def test_leftover_provider_values_are_rejected_for_generic_keys(self):
+        for value in ("akadmin", "https://identity.example/api/v3/core/users/", "https://authentik.example"):
+            with self.subTest(value=value):
+                self.env.write_text("IDENTITY=" + value + "\n")
+                self.check(accepted=False)
+
     def test_provider_mount_image_and_environment_are_rejected(self):
         for item in ({"image": "ghcr.io/sebadob/rauthy"}, {"volumes": [{"source": "authentik-data"}]},
                      {"environment": {"Issuer": "https://example.test/application/o/test/"}}):

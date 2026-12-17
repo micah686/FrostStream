@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.Extensions.Options;
 using Shared.Auth;
+using Shared.Deployment;
 using System.Security.Claims;
 using System.Security.Cryptography;
 using System.Text.Encodings.Web;
@@ -56,7 +57,8 @@ public sealed class CastTokenService
     private readonly TimeSpan _lifetime;
     private readonly ILogger<CastTokenService> _logger;
 
-    public CastTokenService(IOptions<CastTokenOptions> options, ILogger<CastTokenService> logger)
+    public CastTokenService(IOptions<CastTokenOptions> options, ILogger<CastTokenService> logger,
+        DeploymentOptions deployment)
     {
         _logger = logger;
         _lifetime = TimeSpan.FromMinutes(Math.Max(1, options.Value.TokenLifetimeMinutes));
@@ -71,6 +73,11 @@ public sealed class CastTokenService
         {
             _secret = System.Text.Encoding.UTF8.GetBytes(options.Value.TokenSecret);
         }
+
+        // Separate the Full signing key even when an installation keeps its original
+        // Cast:TokenSecret. Old receivers must request a fresh authorization snapshot.
+        if (deployment.Mode == DeploymentMode.Full)
+            _secret = HMACSHA256.HashData(_secret, "FrostStream.Full.CastToken.v2"u8);
     }
 
     public (string Token, DateTimeOffset ExpiresAt) Issue(ClaimsPrincipal user, Guid mediaGuid)

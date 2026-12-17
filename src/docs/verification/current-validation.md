@@ -1,4 +1,34 @@
-# Phase 0 gate verification — 2026-10-11
+# Rauthy cutover verification — December 16, 2026
+
+The [operator runbook](../../tooling/rauthy/CUTOVER.md) describes the per-installation gates. This evidence comes from disposable services. No live issuer, user credentials, backups or retention settings were changed.
+
+| Gate | Evidence and scope |
+| --- | --- |
+| Previous release | The [conversion rehearsal](../../tooling/rauthy/check_import.py) used DataBridge from `b2e0052a` to initialize and reopen a restored copy. The directory supplied synthetic paginated responses. The current importer retained stable IDs across a new account, a late playlist addition, a fresh final restore and repeated apply. Two obsolete memberships were removed, one was added, and reconciliation on retry had no work. The old executable reopened the original database with the original GUIDs and the final playlist under the correct owner. |
+| Ownership and authorization | Real PostgreSQL, OpenBao and OpenFGA checks covered two private owners, secret isolation, an account with a grant before login and disabled access. The frozen acceptance step rejected an ordinary subject and a repeated acceptance. The [browser contract](../../tooling/rauthy/run.py) exercised real Rauthy 0.38.3, token rotation, refresh, expiry, demotion and logout. The NATS test preserved an unrelated KV entry across two purges. |
+| Packaged Full | The [fresh and converted runs](../../tooling/recovery/RAUTHY_RECOVERY.md) use the 20-service manifest and start the services needed for the browser and recovery checks. Neither starts a legacy identity service. The converted run compares three reviewed UUIDs and two pre-existing private playlists through the frontend. Both runs check catalog access, directory lookup, cross-owner denial, stale cookie rejection after the maintenance command, refresh and logout. |
+| Restore | Deep verification covers logical dumps and a physical PostgreSQL restore. The separate recovery project checks the paired OpenBao snapshot, original keys, user GUIDs, grants, login and demotion. It rejects missing encryption keys. Rollback to the source Rauthy project preserves post-backup changes. A full legacy browser rollback still needs an installation rehearsal. |
+| Deployment and Lite | Disposable HTTP and HTTPS identity deployments checked restart, credential handling and certificate trust. A separate three-service Lite package served the frontend, local Admin session and SQLite capabilities with no identity provider. The smoke test used a disposable data volume. |
+| Automated tests | .NET 11 build passed with NU1903 warnings for `Microsoft.Bcl.Cryptography` 10.0.2. All 704 unit tests passed. Of 105 integration tests, 104 passed and the real NFS export test was skipped. Backup bundle checks, 29 architecture tests, 14 installation tests, eight offline conversion tests, SQL fingerprints and provider and composition boundary checks passed. Full rejects prior cast and podcast tokens with unchanged keys. Lite retains the old formats. |
+
+The rehearsal waits for OpenFGA provisioning before recording grants. The packaged OpenBao bootstrap waits for authenticated access after unseal because the Raft leader may still be unavailable. An isolated reproduction failed twice in six attempts before that change and passed all six attempts afterward.
+
+## Remaining provider references
+
+Run `git grep -ilE 'authentik|akadmin|/application/o/|/api/v3/core/'` from the root. The remaining categories are intentional.
+
+- The immutable PostgreSQL and SQLite baselines, captured SQLite manifest and EF mapping retain `authentik_subject_id` and its indexes. The recovery checks read the same compatibility column. It stores the stable application subject.
+- The implementation plan, conversion tooling and operating procedures document the source provider and rollback.
+- Package validation, deployment checks and negative tests reject obsolete services, configuration, invalid groups or the previous issuer.
+- Historical implementation reports, the earlier verification below, evidence files and `src/tooling/performance/current-resource-measurement.json` describe previous releases. They are preserved as recorded.
+
+Actual maintenance notices, user recovery and MFA enrollment, public HTTPS routing, client reauthorization, rollback timing, credential revocation and eventual resource removal require the installation owner. Keep the prior release recoverable until the agreed deadline and a successful restore of a new backup.
+
+---
+
+# Historical Phase 0 gate verification — 2026-10-11
+
+The following observations and commands describe the earlier release. Use the current [installation and recovery guide](../implementation-history/installation-recovery.md) for operations.
 
 These checks exercise the current implementation after Phases 1–7, not the historical Phase 0 binaries. Phase 0 acceptance remains open.
 
