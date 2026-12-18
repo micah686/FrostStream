@@ -207,7 +207,7 @@ public static class StartServices
             .WithEnvironment("Auth__Authority", rauthy.Authority)
             .WithEnvironment("Rauthy__DirectoryApiKey", rauthy.DirectoryKey)
             .WaitForCompletion(rauthy.Verifier)
-            .WithComposeDependencyCondition("rauthy-verify", "service_completed_successfully")
+            .WithComposeDependencyCondition(rauthy.Verifier.Resource.Name, "service_completed_successfully")
             .WaitFor(openFga.Server);
 
         if (isPublishMode && rauthy.Loopback)

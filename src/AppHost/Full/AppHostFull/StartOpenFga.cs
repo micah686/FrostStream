@@ -12,22 +12,14 @@ public static class StartOpenFga
         PostgresResources postgres,
         AppHostHardeningOptions hardening)
     {
-
-        var migrate = builder
-            .AddContainer("openfga-migrate", "openfga/openfga", "v1.18.0")
-            .WithArgs("migrate")
-            .WithEnvironment("OPENFGA_DATASTORE_ENGINE", "postgres")
-            .WithEnvironment("OPENFGA_DATASTORE_URI", $"postgres://{postgres.User}:{postgres.Password}@postgres:5432/openfgadb?sslmode=disable")
-            .WaitFor(postgres.OpenFgaDb)
-            .WaitForDatabases(postgres);
+        var migrate = builder.AddOpenFgaMigration(postgres);
 
         var server = builder
-            .AddContainer("openfga", "openfga/openfga", "v1.18.0")
+            .AddContainer("openfga", ContainerImages.OpenFga, ContainerImages.OpenFgaTag)
             .WithArgs("run")
             // Internal-only: the compose export keeps this off the host network.
             .WithHttpEndpoint(port: Ports.OpenFga, targetPort: 8080, name: "http")
-            .WithEnvironment("OPENFGA_DATASTORE_ENGINE", "postgres")
-            .WithEnvironment("OPENFGA_DATASTORE_URI", $"postgres://{postgres.User}:{postgres.Password}@postgres:5432/openfgadb?sslmode=disable")
+            .WithOpenFgaDatastore(postgres)
             .WaitForCompletion(migrate)
             .WaitFor(postgres.OpenFgaDb);
         

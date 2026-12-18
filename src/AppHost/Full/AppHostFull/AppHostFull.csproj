@@ -28,9 +28,11 @@
       <Folder Include="backups\pgbackrest\archive\main\18-1\0000000100000000\" />
       <Folder Include="backups\pgbackrest\backup\main\20261120-061013F\pg_data\base\1\" />
       <Folder Include="configs/nats/certs" />
+      <Folder Include="scripts\" />
     </ItemGroup>
 
     <ItemGroup>
+      <ProjectReference Include="../AppHostConfigure/AppHostConfigure.csproj" IsAspireProjectResource="false" />
       <ProjectReference Include="../Hosts/BackupServiceNew/BackupServiceNew.csproj" ReferenceOutputAssembly="false" />
       <ProjectReference Include="../Hosts/DataBridge/DataBridgeHost.csproj" ReferenceOutputAssembly="false" />
       <ProjectReference Include="../Hosts/MediaProcessor/MediaProcessorHost.csproj" ReferenceOutputAssembly="false" />

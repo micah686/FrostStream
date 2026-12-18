@@ -33,7 +33,7 @@ def settings(path):
                 path.read_text().splitlines() if "=" in line and not line.startswith("#")))
 
 
-def prepare(folder, project, origin_port, auth_port):
+def prepare(folder, project, origin_port, auth_port, *, shorten_tokens=True):
     sp.run(["python3", INSTALL / "package.py", "Full", folder, "--frontend-port", str(origin_port),
             "--rauthy-port", str(auth_port)], check=True)
     sp.run(["python3", INSTALL / "check-package.py", "Full", folder], check=True)
@@ -54,7 +54,7 @@ def prepare(folder, project, origin_port, auth_port):
                 spec["volumes"][volume] = {}
                 mount.update(type="volume", source=volume)
                 mount.pop("bind", None)
-            elif target == "/setup.py":
+            elif target == "/setup.py" and shorten_tokens:
                 # Shorten only the test client's lifetime for a real refresh after restart.
                 source = Path(mount["source"]).read_text()
                 (folder / "setup.py").write_text(source.replace("access_token_lifetime=300", "access_token_lifetime=75"))
@@ -81,10 +81,10 @@ class Stack:
         if (self.folder / "docker-compose.yaml").exists():
             self.compose("down", "-v", "--timeout", "4")
 
-    def remove_builds(self):
+    def remove_builds(self, builds=BUILDS):
         # Only explicitly tagged images built for this random project. Never
         # remove the pulled dependencies or other installations' images.
-        tags = [f"localhost/{self.project}-{name}:test" for name in BUILDS]
+        tags = [f"localhost/{self.project}-{name}:test" for name in builds]
         sp.run(["docker", "image", "rm", *tags], stdout=sp.DEVNULL, check=False)
 
     def read(self, *args):
@@ -244,6 +244,50 @@ def recover(source, target, root, label, origin, browser, state, guid, subject, 
     print("PASS isolated recovery", flush=True)
 
 
+def check_startup(root):
+    project = "fs-startup-" + secrets.token_hex(6)
+    stack = Stack(root / "full", project)
+    prepare(stack.folder, project, port(), port(), shorten_tokens=False)
+    jobs = ("backup-init", "postgres-init", "rauthy-configure", "rauthy-verify",
+            "openbao-bootstrap", "openfga-migrate")
+
+    def states():
+        lines = stack.read("ps", "-a", "--format", "{{.Service}} {{.State}} {{.ExitCode}}")
+        return {name: (state, int(code)) for name, state, code in map(str.split, lines.splitlines())}
+
+    with ExitStack() as cleanup:
+        cleanup.callback(stack.remove_builds, ("postgres",))
+        cleanup.callback(stack.cleanup)
+        stack.compose("build", "postgres")
+        override = stack.folder / "failure.yaml"
+        override.write_text(yaml.safe_dump({"services": {"backup-init": {"command": ["-c", "exit 42"]}}}))
+        try:
+            stack.compose("-f", override.name, "up", "-d", "--no-build", "postgres", timeout=120)
+        except sp.CalledProcessError:
+            status = states()
+            assert status["backup-init"] == ("exited", 42), status
+            assert status["postgres"][0] == "created", status
+        else:
+            raise AssertionError("Postgres started despite backup-init failure")
+        print("PASS failed backup-init blocks Postgres", flush=True)
+        stack.cleanup()
+
+        for stage in ("fresh", "restart"):
+            stack.compose("up", "-d", "--no-build", "openfga", "rauthy-verify", "openbao-bootstrap", timeout=240)
+            stack.compose("wait", "rauthy-verify", "openbao-bootstrap", timeout=180)
+            status = states()
+            assert all(status[job] == ("exited", 0) for job in jobs), status
+            assert all(status[name][0] == "running" for name in ("postgres", "openfga", "rauthy", "openbao")), status
+            if stage == "fresh":
+                stack.sql("CREATE TABLE startup_probe(id integer)")
+                stack.bao("put", "secret/startup", "value=retained")
+                stack.compose("down", "--timeout", "10")
+            else:
+                assert stack.sql("SELECT count(*) FROM startup_probe") == "0"
+                assert stack.bao("get", "-field=value", "secret/startup") == "retained"
+            print(f"PASS all six setup jobs on {stage} startup", flush=True)
+
+
 def exercise(root):
     project = "fs-recovery-" + secrets.token_hex(6)
     api, auth = port(), port()
@@ -306,7 +350,12 @@ if __name__ == "__main__":
     if not __debug__:
         raise SystemExit("Recovery verification requires Python assertions")
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.parse_args()
+    parser.add_argument("--startup-only", action="store_true",
+                        help="Check failure gating and all six setup jobs on fresh and retained volumes")
+    args = parser.parse_args()
     os.umask(0o077)
     with tempfile.TemporaryDirectory(prefix="fs-recovery-") as directory:
-        exercise(Path(directory))
+        if args.startup_only:
+            check_startup(Path(directory))
+        else:
+            exercise(Path(directory))

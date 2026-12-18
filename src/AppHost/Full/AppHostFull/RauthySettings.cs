@@ -102,7 +102,7 @@ internal static class RauthySettings
             UseShellExecute = false, CreateNoWindow = true
         };
         foreach (var arg in new[] { "run", "--rm", "--mount", $"type=volume,source={volume},target=/state",
-                     "python:3.13-alpine@sha256:b47659d21a60135f52f162f9a9234784dcef99bdbaf6cd57c8486bfd0eddb29d", "python", "-c", script, JsonSerializer.Serialize(Secrets), keyId })
+                     $"{ContainerImages.Python}:{ContainerImages.PythonTag}@sha256:{ContainerImages.PythonDigest}", "python", "-c", script, JsonSerializer.Serialize(Secrets), keyId })
             start.ArgumentList.Add(arg);
         using var process = Process.Start(start) ?? throw new InvalidOperationException("Could not start Docker.");
         var output = process.StandardOutput.ReadToEnd();

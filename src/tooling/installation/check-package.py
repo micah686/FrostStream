@@ -114,6 +114,21 @@ def main():
         assert services['lite']['deploy']['resources']['limits']['memory'] == '4g'
     else:
         assert {'postgres', 'postgres-init', 'backup-init', 'backupservice', 'openbao', 'openbao-bootstrap', 'rauthy', 'rauthy-configure', 'rauthy-verify', 'openfga', 'nats', 'typesense', 'databridge', 'webapi'} <= set(services)
+        scripts = ROOT / 'AppHost/Full/AppHostFull/scripts'
+        for name, script in {
+            'backup-init': 'backup/initialize.sh',
+            'postgres-init': 'postgres/initialize.sh',
+            'openbao-bootstrap': 'openbao/bootstrap.sh',
+            'rauthy-configure': 'rauthy/setup.py',
+            'rauthy-verify': 'rauthy/setup.py',
+        }.items():
+            expected = scripts / script
+            assert expected.is_file() and any(
+                mount.get('type') == 'bind' and mount.get('read_only')
+                and mount['target'] == '/' + expected.name
+                and (args.package / mount['source']).resolve() == expected
+                for mount in services[name]['volumes']
+            ), f'{name} requires a read-only mount of {script}'
         active = services['rauthy-configure']['environment']['ENC_KEY_ACTIVE']
         assert private['ENC_KEYS'].startswith(active + '/'), 'Missing active encryption key'
         assert re.fullmatch(r'ghcr.io/sebadob/rauthy(?::[^@]+)?@sha256:[0-9a-f]{64}', services['rauthy']['image'])
@@ -123,7 +138,25 @@ def main():
         assert web['Rauthy__DirectoryApiKey'] == '${RAUTHY_DIRECTORY_API_KEY}'
         assert not any(secret in json.dumps(web) for secret in
                        ('ENC_KEYS', 'RAUTHY_ADMIN_PASSWORD', 'RAUTHY_DB_PASSWORD', 'RAUTHY_PROVISION_API_KEY', 'RAUTHY_VERIFY_API_KEY'))
-        assert services['webapi']['depends_on']['rauthy-verify']['condition'] == 'service_completed_successfully'
+        for job, consumers in {
+            'backup-init': ('postgres', 'backupservice'),
+            'postgres-init': ('rauthy-configure', 'openfga-migrate', 'databridge'),
+            'openbao-bootstrap': ('databridge', 'webapi', 'worker'),
+            'openfga-migrate': ('openfga',),
+            'rauthy-configure': ('rauthy',),
+            'rauthy-verify': ('webapi',),
+        }.items():
+            for consumer in consumers:
+                condition = services[consumer]['depends_on'][job]['condition']
+                assert condition == 'service_completed_successfully', (consumer, job, condition)
+        assert services['postgres-init']['depends_on']['postgres']['condition'] == 'service_healthy'
+        for job, server in [('openbao-bootstrap', 'openbao'), ('rauthy-verify', 'rauthy')]:
+            assert services[job]['depends_on'][server]['condition'] == 'service_started'
+        for first, second in [('openbao-bootstrap', 'openbao'), ('openfga-migrate', 'openfga'),
+                              ('backup-init', 'postgres-init'), ('rauthy-configure', 'rauthy-verify')]:
+            assert services[first]['image'] == services[second]['image'], (first, second)
+        dockerfile = ROOT / 'AppHost/Full/Infrastructure/PostgresServer/Dockerfile'
+        assert f"FROM {services['postgres-init']['image']}" in dockerfile.read_text().splitlines()
         for name in ['postgres', 'backupservice']:
             mounts = {v['target']: v['source'] for v in services[name]['volumes']}
             assert mounts['/var/lib/postgresql'] == 'froststream-postgres-data'

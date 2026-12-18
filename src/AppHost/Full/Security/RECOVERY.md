@@ -6,8 +6,11 @@ Run from the repository root after building the solution and installing the fron
 python3 src/tooling/recovery/verify-baselines.py
 dotnet run --project src/Tests/BackupBundleTests
 python3 src/Tests/RauthyContract/run.py
+python3 src/tooling/recovery/check-rauthy-recovery.py --startup-only
 python3 src/tooling/recovery/check-rauthy-recovery.py
 ```
+
+The `--startup-only` check publishes a fresh Full package and uses a disposable Compose project. It forces `backup-init` to exit with code 42 and checks that Postgres stays stopped. It then starts Postgres, OpenBao, OpenFGA and Rauthy with the original scripts, checks all six setup jobs for exit code zero, and recreates the containers with the same volumes. A database table and an OpenBao secret confirm that state survived. The check removes its test volumes and locally built Postgres image on exit.
 
 ## Material to preserve
 

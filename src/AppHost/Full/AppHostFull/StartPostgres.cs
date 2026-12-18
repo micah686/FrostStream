@@ -1,27 +1,5 @@
 namespace AppHost;
 
-public sealed record PostgresResources(
-    IResourceBuilder<ParameterResource> User,
-    IResourceBuilder<ParameterResource> Password,
-    IResourceBuilder<PostgresServerResource> Server,
-    IResourceBuilder<PostgresDatabaseResource> FrostStreamDb,
-    IResourceBuilder<PostgresDatabaseResource> RauthyDb,
-    IResourceBuilder<PostgresDatabaseResource> OpenFgaDb,
-    IResourceBuilder<ContainerResource> Init,
-    IResourceBuilder<ParameterResource> RauthyPassword);
-
-public static class PostgresInitExtensions
-{
-    /// <summary>
-    /// Wait for database creation and dedicated role setup in both deployment modes.
-    /// </summary>
-    public static IResourceBuilder<T> WaitForDatabases<T>(
-        this IResourceBuilder<T> resource,
-        PostgresResources postgres)
-        where T : IResourceWithWaitSupport
-        => resource.WaitForCompletion(postgres.Init);
-}
-
 public static class StartPostgres
 {
     public static PostgresResources Start(
@@ -41,20 +19,7 @@ public static class StartPostgres
         var backupRoot = BackupPaths.BackupRoot(sharedStorageRoot);
         Directory.CreateDirectory(backupRoot);
 
-        // Set ownership inside the container so archive-push and BackupService share access
-        // under the runtime's UID mapping, including existing development repositories.
-        var backupInit = builder
-            .AddContainer("backup-init", "docker.io/library/postgres", "18.3")
-            .WithEntrypoint("/bin/bash")
-            .WithArgs("-ec", """
-                umask 077
-                cd /backups
-                mkdir -p pgbackrest openbao wrapper-state/pgbackrest-lock
-                chown postgres:postgres .
-                chown -R postgres:postgres pgbackrest openbao wrapper-state
-                chmod 700 . pgbackrest openbao wrapper-state wrapper-state/pgbackrest-lock
-                """.ReplaceLineEndings("\n"))
-            .WithPortableBindMount(backupRoot, "${FROSTSTREAM_BACKUP_ROOT:-./backups}", "/backups");
+        var backupInit = builder.AddBackupInitialization(backupRoot);
 
         var postgresConf = Path.Combine(builder.AppHostDirectory, "configs", "postgres", "postgresql.conf");
         var postgresHba = Path.Combine(builder.AppHostDirectory, "configs", "postgres", "pg_hba.conf");
@@ -126,7 +91,7 @@ public static class StartPostgres
                 };
             });
 
-            server.WithComposeDependencyCondition("backup-init", "service_completed_successfully");
+            server.WithComposeDependencyCondition(backupInit.Resource.Name, "service_completed_successfully");
 
             // WithDbGate (run mode, above) is excluded from the compose publish by the community
             // toolkit, so publish a plain dbgate container with the same connection wiring.
@@ -152,21 +117,8 @@ public static class StartPostgres
         var fgaDb = server.AddDatabase("openfgadb");
         var dbPassword = builder.AddParameter("rauthy-db-password", identityPassword,
             publishValueAsDefault: false, secret: true);
-        var init = builder.AddContainer("postgres-init", "docker.io/library/postgres", "18.3")
-            .WithEntrypoint("/bin/bash")
-            .WithArgs("/initialize.sh")
-            .WithPortableBindMount(Path.Combine(builder.AppHostDirectory, "configs/postgres/initialize.sh"),
-                "../../AppHost/Full/AppHostFull/configs/postgres/initialize.sh", "/initialize.sh", true)
-            .WithEnvironment("PGHOST", "postgres")
-            .WithEnvironment("PGPORT", "5432")
-            .WithEnvironment("PGDATABASE", "postgres")
-            .WithEnvironment("PGUSER", user)
-            .WithEnvironment("PGPASSWORD", password)
-            .WithEnvironment("RAUTHY_DB_PASSWORD", dbPassword)
-            .WaitFor(server)
-            .WithComposeDependencyCondition("postgres", "service_healthy");
-        if (builder.ExecutionContext.IsRunMode)
-            init.WaitFor(appDb).WaitFor(identityDb).WaitFor(fgaDb);
-        return new PostgresResources(user, password, server, appDb, identityDb, fgaDb, init, dbPassword);
+        var init = builder.AddPostgresInitialization(server, user, password, dbPassword, appDb, identityDb, fgaDb)
+            .WithComposeDependencyCondition(server.Resource.Name, "service_healthy");
+        return new PostgresResources(user, password, server, appDb, identityDb, fgaDb, backupInit, init, dbPassword);
     }
 }
