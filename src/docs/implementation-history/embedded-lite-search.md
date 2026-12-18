@@ -1,3 +1,5 @@
+> Historical report. Commands and file paths reflect the original release. See [maintainer tooling](../../tooling/README.md) for current checks.
+
 # Phase 5: embedded Lite search
 
 Lite uses Lucene.Net 4.8.0-beta00018 inside the backend. Full retains its isolated Typesense adapter. The default generated Lite profile has exactly backend, frontend and POT provider; enabling live chat adds ClickHouse. Lite has no Typesense package, project, environment or container dependency. The frontend binds loopback unless `LITE_TRUSTED_LAN=true`; all reachable Lite clients receive local Admin access.

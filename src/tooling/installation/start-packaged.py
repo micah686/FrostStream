@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Ordered Phase 0 package startup for Podman Compose's one-shot dependency issue.
+"""Ordered package startup for Podman Compose's one-shot dependency issue.
 
-Build first with `docker compose ... build`. Existing Phase 0 containers are
+Build first with `docker compose ... build`. Existing containers are
 recreated, retaining their volumes. No volumes or bind contents are deleted.
 """
 import argparse
@@ -52,10 +52,11 @@ def ordered_services(services):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('edition', choices=['Lite', 'Full'])
+    parser.add_argument('--package', type=Path, required=True)
     parser.add_argument('--project', required=True)
     parser.add_argument('--timeout', type=float, default=300)
     parser.add_argument('--output', type=Path, required=True)
-    parser.add_argument('--verify-only', action='store_true', help='Inspect an existing Phase 0 stack without recreating containers')
+    parser.add_argument('--verify-only', action='store_true', help='Inspect an existing stack without recreating containers')
     parser.add_argument('--fresh', action='store_true', help='Require unused project/volumes and create isolated backup/bootstrap bind roots')
     args = parser.parse_args()
     if not re.fullmatch(r'froststream-install-[a-z0-9-]+', args.project):
@@ -64,7 +65,7 @@ def main():
         parser.error('--timeout must be positive')
     if args.fresh and args.verify_only:
         parser.error('--fresh and --verify-only are mutually exclusive')
-    compose = ROOT / args.edition / 'docker-compose/docker-compose.yaml'
+    compose = args.package.resolve() / 'docker-compose.yaml'
     definition = yaml.safe_load(compose.read_text())
     services = definition['services']
     order = ordered_services(services)

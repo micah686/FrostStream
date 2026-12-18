@@ -341,7 +341,8 @@ public sealed class MediaWatchControllerTests
             new AudioRenditionResolver(bus, Substitute.For<ILogger<AudioRenditionResolver>>()),
             new CastTokenService(
                 Options.Create(new CastTokenOptions()),
-                Substitute.For<ILogger<CastTokenService>>()),
+                Substitute.For<ILogger<CastTokenService>>(),
+                new Shared.Deployment.DeploymentOptions(Shared.Deployment.DeploymentMode.Full)),
             Substitute.For<ILogger<MediaWatchController>>())
         {
             ControllerContext = new ControllerContext

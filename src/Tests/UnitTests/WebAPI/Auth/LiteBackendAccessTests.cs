@@ -79,7 +79,7 @@ public sealed class LiteBackendAccessTests
     {
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions { EnvironmentName = Environments.Development });
         builder.Configuration["OpenFga:Endpoint"] = "http://localhost:8080";
-        builder.Configuration["Auth:Authority"] = "https://identity.example";
+        builder.Configuration["Auth:Authority"] = "https://identity.example/auth/v1/";
         builder.Configuration["Auth:PublicOrigin"] = "http://localhost";
         builder.Configuration["Auth:ClientSecret"] = "test-secret";
         builder.Configuration["MediaProcessorStorage:Token"] = "test-storage-token";

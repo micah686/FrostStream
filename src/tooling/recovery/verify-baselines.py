@@ -9,7 +9,7 @@ def check(path,expected):
  data=(ROOT/path).read_bytes()
  assert b'\r\n' not in data, f'{path}: checksummed resources require LF endings'
  assert hashlib.sha256(data).hexdigest().upper()==expected, f'{path}: baseline changed; review the release boundary and fingerprint explicitly'
-check('Full/Infrastructure/Postgres/Baseline/001-baseline.sql',manifest['full']['sqlSha256'])
+check('AppHost/Full/Infrastructure/Postgres/Baseline/001-baseline.sql',manifest['full']['sqlSha256'])
 check('Shared/Persistence/Persistence/Sqlite/Schema/001-baseline.sql',manifest['lite']['baselineSqlSha256'])
 check('Shared/Persistence/Persistence/Sqlite/Schema/postgres-v97-manifest.json',manifest['lite']['seedManifestSha256'])
 print(json.dumps({'freshInstallBaselines':'passed','fullVersion':manifest['full']['baselineVersion'],'liteApplicationVersions':manifest['lite']['applicationVersions']}))

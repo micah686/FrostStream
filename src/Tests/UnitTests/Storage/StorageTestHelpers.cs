@@ -215,7 +215,7 @@ internal sealed class FakeMessageBus : IMessageBus
         TimeSpan timeout,
         CancellationToken cancellationToken = default)
     {
-        throw new NotSupportedException("Use InvokeAsync in unit tests.");
+        return InvokeAsync<TRequest, TResponse>(subject, request);
     }
 
     public async Task<TResponse?> InvokeAsync<TRequest, TResponse>(string subject, TRequest request)

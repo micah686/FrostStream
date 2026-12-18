@@ -21,7 +21,7 @@ public sealed class AccessControlController(
     [HttpGet("directory")]
     [Endpoint(EndpointIds.AccessControlDirectorySearch)]
     [EndpointSummary("Search the identity provider directory")]
-    [EndpointDescription("Searches Authentik for users or groups matching the query so policy assignments can use friendly names while preserving stable user subjects and group identifiers.")]
+    [EndpointDescription("Searches Rauthy for users or groups matching the query so policy assignments can use friendly names while preserving stable user subjects and group identifiers.")]
     public async Task<ActionResult<IReadOnlyList<DirectoryEntry>>> SearchDirectory(
         [FromQuery] string type,
         [FromQuery] string q,

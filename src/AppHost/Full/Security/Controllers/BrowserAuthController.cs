@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.OpenIdConnect;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.HttpLogging;
 using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.Extensions.Options;
 using Shared.Auth;
@@ -30,13 +31,13 @@ public sealed class BrowserAuthController(
     }
 
     [HttpPost("logout")]
+    [HttpLogging(HttpLoggingFields.None)] // The response carries an ID token hint.
     [Authorize(AuthenticationSchemes = BffAuthenticationDefaults.CookieScheme)]
     [EndpointSummary("Sign out the browser session")]
     [EndpointDescription("Revokes the server-side NATS KV authentication ticket and clears the opaque browser session cookie. Cookie-authenticated callers must provide a valid CSRF token.")]
     public async Task<IActionResult> Logout()
     {
         var authentication = await HttpContext.AuthenticateAsync(BffAuthenticationDefaults.CookieScheme);
-        var providerLogoutUrl = await BuildProviderLogoutUrlAsync(authentication.Properties);
         string? sessionKey = null;
         authentication.Properties?.Items.TryGetValue(
             BffAuthenticationDefaults.SessionKeyProperty,
@@ -45,7 +46,7 @@ public sealed class BrowserAuthController(
         {
             await HttpContext.SignOutAsync(BffAuthenticationDefaults.CookieScheme);
             ClearBrowserCookies();
-            return LogoutResult(providerLogoutUrl);
+            return LogoutResult(await BuildProviderLogoutUrlAsync(authentication.Properties));
         }
 
         var ticketStore = HttpContext.RequestServices.GetRequiredService<NatsBffTicketStore>();
@@ -55,7 +56,7 @@ public sealed class BrowserAuthController(
         await ticketStore.RemoveAsync(sessionKey, HttpContext.RequestAborted);
         await HttpContext.SignOutAsync(BffAuthenticationDefaults.CookieScheme);
         ClearBrowserCookies();
-        return LogoutResult(providerLogoutUrl);
+        return LogoutResult(await BuildProviderLogoutUrlAsync(authentication.Properties));
     }
 
     private IActionResult LogoutResult(string? providerLogoutUrl)
@@ -65,22 +66,22 @@ public sealed class BrowserAuthController(
 
     private async Task<string?> BuildProviderLogoutUrlAsync(AuthenticationProperties? properties)
     {
-
         try
         {
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(HttpContext.RequestAborted);
+            timeout.CancelAfter(TimeSpan.FromSeconds(3));
             var options = oidcOptions.Get(BffAuthenticationDefaults.OpenIdConnectScheme);
             var discovery = options.ConfigurationManager is null
                 ? options.Configuration
-                : await options.ConfigurationManager.GetConfigurationAsync(HttpContext.RequestAborted);
+                : await options.ConfigurationManager.GetConfigurationAsync(timeout.Token);
             if (string.IsNullOrWhiteSpace(discovery?.EndSessionEndpoint))
             {
                 return null;
             }
 
             var configured = authOptions.Value;
-            var endpoint = RewriteBrowserEndpoint(
-                discovery.EndSessionEndpoint,
-                string.IsNullOrWhiteSpace(configured.PublicAuthority) ? configured.Authority : configured.PublicAuthority);
+            var endpoint = discovery.EndSessionEndpoint;
+            if (endpoint != configured.Authority + "oidc/logout") return null;
             var parameters = new Dictionary<string, string?>
             {
                 ["post_logout_redirect_uri"] = $"{configured.PublicOrigin.TrimEnd('/')}/",
@@ -99,21 +100,5 @@ public sealed class BrowserAuthController(
     {
         Response.Cookies.Delete(BffAuthenticationDefaults.CookieName, new CookieOptions { Path = "/" });
         Response.Cookies.Delete(BffAuthenticationDefaults.AntiforgeryCookieName, new CookieOptions { Path = "/" });
-    }
-
-    private static string RewriteBrowserEndpoint(string endpoint, string publicAuthority)
-    {
-        if (!Uri.TryCreate(endpoint, UriKind.Absolute, out var source) ||
-            !Uri.TryCreate(publicAuthority, UriKind.Absolute, out var browser))
-        {
-            return endpoint;
-        }
-
-        return new UriBuilder(source)
-        {
-            Scheme = browser.Scheme,
-            Host = browser.Host,
-            Port = browser.IsDefaultPort ? -1 : browser.Port
-        }.Uri.ToString();
     }
 }

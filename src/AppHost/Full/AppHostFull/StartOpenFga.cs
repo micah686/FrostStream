@@ -2,7 +2,8 @@ namespace AppHost;
 
 public sealed record OpenFgaResources(
     IResourceBuilder<ContainerResource> Server,
-    EndpointReference Endpoint);
+    EndpointReference Endpoint,
+    IResourceBuilder<ParameterResource>? ApiToken);
 
 public static class StartOpenFga
 {
@@ -11,22 +12,14 @@ public static class StartOpenFga
         PostgresResources postgres,
         AppHostHardeningOptions hardening)
     {
-
-        var migrate = builder
-            .AddContainer("openfga-migrate", "openfga/openfga", "v1.18.0")
-            .WithArgs("migrate")
-            .WithEnvironment("OPENFGA_DATASTORE_ENGINE", "postgres")
-            .WithEnvironment("OPENFGA_DATASTORE_URI", $"postgres://{postgres.User}:{postgres.Password}@postgres:5432/openfgadb?sslmode=disable")
-            .WaitFor(postgres.OpenFgaDb)
-            .WaitForDatabases(postgres);
+        var migrate = builder.AddOpenFgaMigration(postgres);
 
         var server = builder
-            .AddContainer("openfga", "openfga/openfga", "v1.18.0")
+            .AddContainer("openfga", ContainerImages.OpenFga, ContainerImages.OpenFgaTag)
             .WithArgs("run")
             // Internal-only: the compose export keeps this off the host network.
             .WithHttpEndpoint(port: Ports.OpenFga, targetPort: 8080, name: "http")
-            .WithEnvironment("OPENFGA_DATASTORE_ENGINE", "postgres")
-            .WithEnvironment("OPENFGA_DATASTORE_URI", $"postgres://{postgres.User}:{postgres.Password}@postgres:5432/openfgadb?sslmode=disable")
+            .WithOpenFgaDatastore(postgres)
             .WaitForCompletion(migrate)
             .WaitFor(postgres.OpenFgaDb);
         
@@ -45,13 +38,16 @@ public static class StartOpenFga
             .WaitFor(server);
         }
 
+        IResourceBuilder<ParameterResource>? apiToken = null;
         if (hardening.EnableFgaAuthenticatedEndpoints)
         {
+            apiToken = builder.AddParameter("openfga-api-token", hardening.OpenFgaApiToken,
+                publishValueAsDefault: false, secret: true);
             server = server
                 .WithEnvironment("OPENFGA_AUTHN_METHOD", "preshared")
-                .WithEnvironment("OPENFGA_AUTHN_PRESHARED_KEYS", Helpers.GetEnv("OPENFGA_API_TOKEN"));
+                .WithEnvironment("OPENFGA_AUTHN_PRESHARED_KEYS", apiToken);
         }
 
-        return new OpenFgaResources(server, server.GetEndpoint("http"));
+        return new OpenFgaResources(server, server.GetEndpoint("http"), apiToken);
     }
 }

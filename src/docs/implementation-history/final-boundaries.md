@@ -1,18 +1,16 @@
-# Final architecture checks
+# Architecture and installation checks
 
-`verify-boundaries.py` enforces final composition ownership, transitive edition isolation, lower-layer direction, implementation-independent contracts, provider-neutral shared source, removed migration runners and the restored Lite package graph. `tooling/architecture/verify.py` separately enforces acyclic, contained project references, library/host separation, host-owned settings and a reviewed dependency/API inventory. `tooling/recovery/verify-baselines.py` pins the immutable fresh-install resources.
+[Maintainer tooling](../../tooling/README.md) lists the current commands. The architecture verifier checks the reviewed project and API inventory, host ownership, transitive edition dependencies, shared source and the restored Lite package graph. The tests in `test_boundaries.py` and `test_verify.py` exercise invalid graphs and source files.
 
-`test_boundaries.py`, `tooling/architecture/test_provider_boundaries.py` and `tooling/architecture/test_verify.py` introduce deliberate violations and assert rejection. A new violation fails the `Refactor boundaries and installations` GitHub workflow. Inventory updates require explicit review; CI never captures a new baseline automatically.
-
-The workflow builds the solution, enables real PostgreSQL/Typesense contracts, runs all backend integration tests and frontend suites, then builds and probes fresh Lite/Full packages with live chat disabled and enabled. Each installation uses a new private output directory and random Compose project name. Verification removes its containers while retaining volumes; it never resets shared state or uploads deployment secrets.
+Use a unique Compose project and fresh private directory for each installation. The installation verifier removes its containers and retains volumes.
 
 ```sh
-python3 tooling/installation/verify-install.py Lite
-python3 tooling/installation/verify-install.py Full
-python3 tooling/installation/verify-install.py Lite --live-chat
-python3 tooling/installation/verify-install.py Full --live-chat
+python3 src/tooling/installation/verify-install.py Lite
+python3 src/tooling/installation/verify-install.py Full
+python3 src/tooling/installation/verify-install.py Lite --live-chat
+python3 src/tooling/installation/verify-install.py Full --live-chat
 # Standalone Compose against a Podman API socket:
-python3 tooling/installation/verify-install.py Full --compose-executable /path/to/docker-compose
+python3 src/tooling/installation/verify-install.py Full --compose-executable /path/to/docker-compose
 ```
 
 The cleanup removes the PostgreSQL historical migration code/SDK/runner, SQLite opt-in selector, backup/Typesense configuration aliases, legacy OpenBao bootstrap adoption, Full single-user branches, compatibility auth helper, stale assembly naming and temporary Typesense documentation. Storage HTTP fixtures now use explicit Full identity configuration, controlled signed JWTs and real OpenFGA. Lite administrator seeding is a synchronous initialization step with no Full/no-op background-service mode. Legitimate idempotent module markers and frozen schema capture metadata remain.

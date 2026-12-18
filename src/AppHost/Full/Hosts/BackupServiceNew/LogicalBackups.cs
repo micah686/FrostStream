@@ -81,6 +81,8 @@ internal sealed class LogicalBackups(BackupServiceOptions settings, ICommandRunn
         RejectLink(manifestPath);
         var manifest = JsonSerializer.Deserialize<Manifest>(await File.ReadAllTextAsync(manifestPath, ct)) ?? throw new InvalidDataException("Missing manifest.");
         if (manifest.Sha256.Count == 0) throw new InvalidDataException("Invalid logical manifest.");
+        if (manifest.Backup.Mode == "logical" && !manifest.Databases.Order().SequenceEqual(settings.ExpectedDatabases.Order()))
+            throw new InvalidDataException($"Expected logical dumps for {string.Join(", ", settings.ExpectedDatabases)}.");
         foreach (var entry in manifest.Sha256)
         {
             var file = Path.GetFullPath(Path.Combine(directory, entry.Key));
@@ -154,12 +156,19 @@ internal sealed class LogicalBackups(BackupServiceOptions settings, ICommandRunn
         foreach (var database in manifest.Databases)
             await Run("pg_restore", ["--list", Path.Combine(directory, "postgres_logical", database)], progress, ct);
         await ProbeRestoreAsync(ct);
+        string[] connection = ["-h", settings.PostgresSocketDirectory, "-p", settings.PostgresPort.ToString(), "-U", settings.PostgresUser, "-w"];
+        if (manifest.Databases.Contains("rauthydb"))
+            await Run("psql", [.. connection, "-X", "-d", "postgres", "-v", "ON_ERROR_STOP=1", "-c", "SET ROLE rauthy"], progress, ct);
         foreach (var database in manifest.Databases)
         {
-            await Run("dropdb", ["-h", settings.PostgresSocketDirectory, "-p", settings.PostgresPort.ToString(), "-U", settings.PostgresUser, "-w", "--if-exists", "--force", "--", database], progress, ct);
-            await Run("createdb", ["-h", settings.PostgresSocketDirectory, "-p", settings.PostgresPort.ToString(), "-U", settings.PostgresUser, "-w", "--", database], progress, ct);
-            await Run("pg_restore", ["-h", settings.PostgresSocketDirectory, "-p", settings.PostgresPort.ToString(), "-U", settings.PostgresUser, "-w", "--exit-on-error", "--no-owner", "--no-privileges", "-d", database, Path.Combine(directory, "postgres_logical", database)], progress, ct);
-            await Run("psql", ["-h", settings.PostgresSocketDirectory, "-p", settings.PostgresPort.ToString(), "-U", settings.PostgresUser, "-w", "-d", database, "-v", "ON_ERROR_STOP=1", "-c", "SELECT count(*) FROM pg_catalog.pg_class"], progress, ct);
+            var identity = database == "rauthydb";
+            await Run("dropdb", [.. connection, "--if-exists", "--force", "--", database], progress, ct);
+            await Run("createdb", [.. connection, "--owner", identity ? "rauthy" : settings.PostgresUser, "--", database], progress, ct);
+            if (identity)
+                await Run("psql", [.. connection, "-X", "-d", "postgres", "-v", "ON_ERROR_STOP=1", "-c", "REVOKE ALL ON DATABASE rauthydb FROM PUBLIC"], progress, ct);
+            await Run("pg_restore", [.. connection, "--exit-on-error", "--no-owner", "--no-privileges", "--role",
+                identity ? "rauthy" : settings.PostgresUser, "-d", database, Path.Combine(directory, "postgres_logical", database)], progress, ct);
+            await Run("psql", [.. connection, "-X", "-d", database, "-v", "ON_ERROR_STOP=1", "-c", "SELECT count(*) FROM pg_catalog.pg_class"], progress, ct);
         }
     }
 

@@ -8,7 +8,7 @@ public static class UserSessionSubjects
 
 /// <summary>
 /// Sent by WebAPI after it validates an access token (BFF session sync). DataBridge upserts the
-/// local <c>auth.froststream_users</c> row keyed by the Authentik subject. Group names are carried
+/// local <c>auth.froststream_users</c> row keyed by the stable FrostStream subject. Group names are carried
 /// for audit/diagnostics; OpenFGA tuple sync happens in WebAPI, not DataBridge.
 /// </summary>
 public sealed record UserSessionUpsertRequestMessage

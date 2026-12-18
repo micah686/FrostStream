@@ -1,3 +1,5 @@
+> Historical report. Commands and file paths reflect the original release. See [maintainer tooling](../../tooling/README.md) for current checks.
+
 # Packaged Phase 0 verification — 2026-10-10
 
 Current-code re-verification on 2026-10-11: standard Docker Compose 5.6.0 startup passes against the Podman API; podman-compose still fails. Distributed download/fresh import and original/range playback pass, but both HLS paths fail on internal storage HTTP 401. See [../verification/current-validation.md](../verification/current-validation.md) for scope, measurements and reproduction. The sections below retain the earlier baseline evidence.

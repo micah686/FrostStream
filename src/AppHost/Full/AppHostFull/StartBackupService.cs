@@ -83,11 +83,8 @@ public static class StartBackupService
                 : string.IsNullOrWhiteSpace(restoreToken) ? "" : restoreToken);
         }
 
-        if (builder.Resources.OfType<ContainerResource>().FirstOrDefault(resource => resource.Name == "backup-init") is { } backupInit)
-        {
-            service.WaitForCompletion(builder.CreateResourceBuilder(backupInit));
-            service.WithComposeDependencyCondition("backup-init", "service_completed_successfully");
-        }
+        service.WaitForCompletion(postgres.BackupInit)
+            .WithComposeDependencyCondition(postgres.BackupInit.Resource.Name, "service_completed_successfully");
 
         service.WithEndpoint("restore-ui", endpoint =>
         {

@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.OpenIdConnect;
 using Microsoft.Extensions.Options;
 using Shared.Auth;
+using Microsoft.IdentityModel.Tokens;
 
 namespace WebAPI.Auth;
 
@@ -18,7 +19,7 @@ public sealed record BffSessionValidationResult(
 public sealed class BffSessionRefreshService(
     NatsBffTicketStore ticketStore,
     IAccessTokenValidator tokenValidator,
-    ISessionSynchronizationService sessionSynchronization,
+    RauthyPrincipalFactory principals,
     IOptionsMonitor<OpenIdConnectOptions> oidcOptions,
     IOptions<FrostStreamAuthOptions> authOptions,
     IHttpClientFactory httpClientFactory,
@@ -72,31 +73,26 @@ public sealed class BffSessionRefreshService(
             }
 
             var refreshed = await RefreshTokensAsync(latestRefreshToken, cancellationToken);
-            var principal = await tokenValidator.ValidateAsync(refreshed.AccessToken, cancellationToken);
+            var raw = await tokenValidator.ValidateAsync(refreshed.AccessToken, ExternalSubject(latest),
+                cancellationToken, refreshed.IdToken);
+            // Save the rotation under the lease before contacting UserInfo or DataBridge.
+            // The protected ticket retains the original binding and absolute expiration.
             UpdateTokens(latest.Properties, refreshed, latestRefreshToken);
-            var renewed = new AuthenticationTicket(
-                principal,
-                latest.Properties,
-                BffAuthenticationDefaults.CookieScheme);
-            await ticketStore.RenewAsync(sessionKey, renewed, cancellationToken);
-
-            var sync = await sessionSynchronization.SynchronizeAsync(principal, cancellationToken);
-            if (!sync.Success)
-            {
-                logger.LogWarning("Session synchronization after refresh failed for subject {Subject}: {Error}",
-                    AuthConstants.FindSubject(principal), sync.ErrorMessage);
-            }
-
-            return new(true, principal, latest.Properties);
+            await ticketStore.RenewAsync(sessionKey, latest, cancellationToken);
+            return await MapAsync(latest, raw, refreshed.AccessToken, cancellationToken);
+        }
+        catch (SecurityTokenException)
+        {
+            return new(false, Revoke: true);
         }
         catch (TerminalRefreshException ex)
         {
             logger.LogInformation("Revoking browser session after terminal OAuth refresh failure {Error}.", ex.Error);
             return new(false, Revoke: true);
         }
-        catch (Exception ex)
+        catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
         {
-            logger.LogWarning(ex, "Transient browser-session refresh failure.");
+            logger.LogWarning("Transient browser-session refresh failure ({Error}).", ex.GetType().Name);
             if (expiresAt > DateTimeOffset.UtcNow)
             {
                 return await ValidateTicketAsync(currentTicket, cancellationToken);
@@ -118,14 +114,31 @@ public sealed class BffSessionRefreshService(
 
         try
         {
-            var principal = await tokenValidator.ValidateAsync(accessToken, cancellationToken);
-            return new(true, principal, ticket.Properties);
+            var raw = await tokenValidator.ValidateAsync(accessToken, ExternalSubject(ticket), cancellationToken);
+            return await MapAsync(ticket, raw, accessToken, cancellationToken);
         }
-        catch (Exception ex)
+        catch (SecurityTokenException)
         {
-            logger.LogInformation(ex, "Revoking a browser session whose stored access token is invalid.");
             return new(false, Revoke: true);
         }
+        catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
+        {
+            logger.LogWarning("Ticket verification unavailable ({Error}).", ex.GetType().Name);
+            return new(false);
+        }
+    }
+
+    private static string ExternalSubject(AuthenticationTicket ticket) =>
+        ticket.Principal.FindFirst(RauthyPrincipalFactory.ExternalSubject)?.Value
+            ?? throw new SecurityTokenValidationException("Unbound session.");
+
+    private async Task<BffSessionValidationResult> MapAsync(AuthenticationTicket ticket, ClaimsIdentity raw,
+        string token, CancellationToken ct)
+    {
+        var subject = ticket.Principal.FindFirst(AuthConstants.SubjectClaim)?.Value
+            ?? throw new SecurityTokenValidationException("Unbound session.");
+        var principal = await principals.CreateAsync(raw, token, ct, subject);
+        return new(true, principal, ticket.Properties);
     }
 
     private async Task<RefreshedTokens> RefreshTokensAsync(string refreshToken, CancellationToken cancellationToken)
@@ -135,9 +148,9 @@ public sealed class BffSessionRefreshService(
             ? options.Configuration
             : await options.ConfigurationManager.GetConfigurationAsync(cancellationToken);
         var tokenEndpoint = configuration?.TokenEndpoint;
-        if (string.IsNullOrWhiteSpace(tokenEndpoint))
+        if (tokenEndpoint != _authOptions.Authority + "oidc/token")
         {
-            throw new InvalidOperationException("OIDC discovery did not provide a token endpoint.");
+            throw new InvalidOperationException("Unexpected OIDC token endpoint.");
         }
 
         using var request = new HttpRequestMessage(HttpMethod.Post, tokenEndpoint)
@@ -160,7 +173,7 @@ public sealed class BffSessionRefreshService(
             var error = json.RootElement.TryGetProperty("error", out var errorElement)
                 ? errorElement.GetString() ?? "unknown_error"
                 : "unknown_error";
-            if (response.StatusCode == HttpStatusCode.BadRequest &&
+            if (response.StatusCode is HttpStatusCode.BadRequest or HttpStatusCode.Unauthorized &&
                 error is "invalid_grant" or "invalid_client" or "unauthorized_client")
             {
                 throw new TerminalRefreshException(error);

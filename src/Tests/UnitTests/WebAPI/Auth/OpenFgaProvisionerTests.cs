@@ -49,7 +49,8 @@ public sealed class OpenFgaProvisionerTests
         var provisioner = Build(handler, state, new OpenFgaOptions
         {
             Endpoint = "http://openfga.test",
-            BootstrapAdminGroup = "admins"
+            BootstrapAdminGroup = "operators",
+            BootstrapOwnerSubjects = "owner-one,owner-two"
         });
 
         await RunAsync(provisioner);
@@ -68,7 +69,11 @@ public sealed class OpenFgaProvisionerTests
         writes.ShouldNotBeEmpty();
         // The lock-out guard tuple grants the bootstrap admin group the :all bundle.
         var allBundle = AuthConstants.CapabilityGroupObject(AuthConstants.AllBundle);
-        writes.ShouldContain(r => r.Body!.Contains("group:admins#member") && r.Body.Contains(allBundle));
+        var grants = writes.Where(r => r.Body!.Contains(allBundle) && r.Body.Contains("grantee")).ToList();
+        grants.Count.ShouldBe(3);
+        grants.ShouldContain(r => r.Body!.Contains("group:operators#member"));
+        grants.ShouldContain(r => r.Body!.Contains("user:owner-one"));
+        grants.ShouldContain(r => r.Body!.Contains("user:owner-two"));
     }
 
     [Test]
@@ -227,7 +232,6 @@ public sealed class OpenFgaProvisionerTests
     private static async Task RunAsync(OpenFgaProvisioner provisioner)
     {
         await ((IHostedService)provisioner).StartAsync(CancellationToken.None);
-        // Model ids are available before the final bootstrap write has completed.
         await provisioner.ExecuteTask!.WaitAsync(TimeSpan.FromSeconds(5));
     }
 

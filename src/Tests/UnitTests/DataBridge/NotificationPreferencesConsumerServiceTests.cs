@@ -105,7 +105,7 @@ public sealed class NotificationPreferencesConsumerServiceTests
         db.FrostStreamUsers.Add(new FrostStreamUserEntity
         {
             Id = Guid.NewGuid(),
-            AuthentikSubjectId = subject,
+            SubjectId = subject,
             DisplayName = subject,
             CreatedAt = DataBridgeTestHelpers.Now
         });

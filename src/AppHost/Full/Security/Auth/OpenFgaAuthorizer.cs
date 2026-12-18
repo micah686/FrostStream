@@ -69,6 +69,9 @@ public sealed class OpenFgaAuthorizer(
 
     private sealed class OpenFgaCheckRequest
     {
+        [JsonPropertyName("consistency")]
+        public string Consistency => "HIGHER_CONSISTENCY";
+
         [JsonPropertyName("authorization_model_id")]
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public string? AuthorizationModelId { get; init; }

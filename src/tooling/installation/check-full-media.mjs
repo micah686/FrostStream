@@ -1,4 +1,4 @@
-// Invoked with a real OIDC actor by check-authentik.mjs. No substituted handlers.
+// Invoked with a real OIDC actor by check-rauthy.mjs. No substituted handlers.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createHash, randomUUID } from 'node:crypto';
@@ -6,10 +6,10 @@ import { performance } from 'node:perf_hooks';
 
 export async function verifyMedia(actor, origin, sourceUrl, fixtureFile, importFixtureFile) {
   const checks = [], failures = [], timings = {};
-  const storageKey = 'phase0-' + randomUUID();
+  const storageKey = 'media-test-' + randomUUID();
   const expected = readFileSync(fixtureFile);
   const importExpected = readFileSync(importFixtureFile ?? fixtureFile);
-  const importTitle = 'Phase 0 Full import ' + storageKey;
+  const importTitle = 'Full media import ' + storageKey;
   const digest = bytes => createHash('sha256').update(bytes).digest('hex');
   async function call(method, path, data) {
     const response = await actor.context.request.fetch(origin + path, { method, data, headers: actor.headers });
@@ -26,7 +26,7 @@ export async function verifyMedia(actor, origin, sourceUrl, fixtureFile, importF
     }
     throw new Error(`Timed out: ${label}`);
   }
-  await json('POST', '/api/storage/local/create', { key: storageKey, protocol: 'Local', path: '/data/phase0-media', description: 'Disposable distributed media verification' });
+  await json('POST', '/api/storage/local/create', { key: storageKey, protocol: 'Local', path: '/data/media-test', description: 'Disposable distributed media verification' });
   let start = performance.now();
   const job = await json('POST', '/api/downloads/video', { sourceUrl, storageKey, forceDownload: true });
   assert(job.jobId, 'Download did not return a job');

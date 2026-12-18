@@ -52,6 +52,6 @@ public sealed class CsrfProtectionMiddleware(RequestDelegate next, ILogger<CsrfP
         }
 
         return context.Request.Path.StartsWithSegments("/api") ||
-               context.Request.Path.Equals("/auth/logout", StringComparison.OrdinalIgnoreCase);
+               context.Request.Path.StartsWithSegments("/auth/logout", StringComparison.OrdinalIgnoreCase);
     }
 }

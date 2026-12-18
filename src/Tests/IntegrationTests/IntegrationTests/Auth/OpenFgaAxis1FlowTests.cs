@@ -83,6 +83,14 @@ public class OpenFgaAxis1FlowTests
     }
 
     [Test]
+    public async Task Ordinary_Group_Names_Do_Not_Confer_Admin_Access()
+    {
+        const string subject = "axis1-ordinary";
+        await Fixture.TupleWriter.SyncUserGroupsAsync(subject, ["owner", "viewers", "users", "admin"]);
+        (await Fixture.CanInvokeAsync(subject, EndpointIds.AccessControlCatalog)).ShouldBeFalse();
+    }
+
+    [Test]
     public async Task Unprivileged_User_Is_Denied()
     {
         (await Fixture.CanInvokeAsync("axis1-nobody", EndpointIds.DownloadsCreate)).ShouldBeFalse();
@@ -190,6 +198,19 @@ public class OpenFgaAxis1FlowTests
 
         (await Fixture.Management.DeleteBundleAsync(bundle, CancellationToken.None))
             .Status.ShouldBe(BundleOpStatus.Ok);
+    }
+
+    [Test]
+    public async Task Revoking_A_Direct_Grant_Denies_The_Next_Check()
+    {
+        const string subject = "axis1-direct";
+        (await Fixture.Management.GrantAsync(Bundles.Downloading, "user", subject, CancellationToken.None))
+            .Status.ShouldBe(BundleOpStatus.Ok);
+        (await Fixture.CanInvokeAsync(subject, EndpointIds.DownloadsCreate)).ShouldBeTrue();
+
+        (await Fixture.Management.RevokeAsync(Bundles.Downloading, "user", subject, CancellationToken.None))
+            .Status.ShouldBe(BundleOpStatus.Ok);
+        (await Fixture.CanInvokeAsync(subject, EndpointIds.DownloadsCreate)).ShouldBeFalse();
     }
 
     [Test]

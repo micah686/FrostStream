@@ -63,7 +63,7 @@ public sealed class EditionInitializationTests
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions { EnvironmentName = "Development" });
         Should.Throw<InvalidOperationException>(() => builder.AddFullSecurity()).Message.ShouldContain("Auth:Authority");
         var configured = WebApplication.CreateBuilder(new WebApplicationOptions { EnvironmentName = "Development" });
-        configured.Configuration["Auth:Authority"] = "https://identity.example";
+        configured.Configuration["Auth:Authority"] = "https://identity.example/auth/v1/";
         configured.Configuration["Auth:PublicOrigin"] = "https://app.example";
         configured.Configuration["Auth:ClientSecret"] = "test";
         Should.Throw<InvalidOperationException>(() => configured.AddFullSecurity()).Message.ShouldContain("OpenFga:Endpoint");

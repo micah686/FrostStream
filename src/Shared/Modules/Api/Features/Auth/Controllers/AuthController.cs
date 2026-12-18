@@ -88,13 +88,13 @@ public sealed class AuthController(
 
     /// <summary>
     /// Called by the SvelteKit BFF after a successful login/refresh. Upserts the local FrostStream
-    /// user from the validated token and reconciles the caller's Authentik groups into OpenFGA
+    /// user from the validated token and reconciles the caller's verified groups into OpenFGA
     /// membership tuples so authorization reflects the current group set.
     /// </summary>
     [HttpPost("session")]
     [Authorize(Policy = AuthPolicies.Authenticated)]
     [EndpointSummary("Synchronize the authenticated session")]
-    [EndpointDescription("Upserts the local user record keyed by the Authentik subject and refreshes the user's OpenFGA group membership tuples. Intended to be called server-side by the frontend BFF immediately after the OIDC code exchange and on token refresh.")]
+    [EndpointDescription("Upserts the local user record keyed by the stable FrostStream subject and refreshes the user's OpenFGA group membership tuples. Intended to be called server-side by the frontend BFF immediately after the OIDC code exchange and on token refresh.")]
     public async Task<ActionResult<AuthSessionResponse>> SyncSession(CancellationToken cancellationToken)
     {
         var result = await sessionSynchronization.SynchronizeAsync(User, cancellationToken);

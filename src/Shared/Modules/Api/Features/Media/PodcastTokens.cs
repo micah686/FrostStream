@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.Extensions.Options;
 using Shared.Auth;
+using Shared.Deployment;
 using System.Security.Claims;
 using System.Security.Cryptography;
 using System.Text.Encodings.Web;
@@ -36,11 +37,14 @@ public sealed class PodcastTokenService
 
     public PodcastTokenService(
         IOptions<PodcastTokenOptions> options,
-        IDataProtectionProvider dataProtectionProvider)
+        IDataProtectionProvider dataProtectionProvider,
+        DeploymentOptions deployment)
     {
         _lifetime = TimeSpan.FromDays(Math.Max(1, options.Value.TokenLifetimeDays));
         _protector = dataProtectionProvider
-            .CreateProtector("FrostStream.PodcastToken.v1")
+            .CreateProtector(deployment.Mode == DeploymentMode.Full
+                ? "FrostStream.Full.PodcastToken.v2"
+                : "FrostStream.PodcastToken.v1")
             .ToTimeLimitedDataProtector();
     }
 

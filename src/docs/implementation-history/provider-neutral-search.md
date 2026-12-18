@@ -1,3 +1,5 @@
+> Historical report. Commands and file paths reflect the original release. See [maintainer tooling](../../tooling/README.md) for current checks.
+
 # Phase 4: complete search boundary, retaining Typesense
 
 All implementation is in `new_refactor_src`. Lite and Full still register the isolated Typesense integration; Phase 5 will replace Lite's registration and remove its Typesense deployment dependency.

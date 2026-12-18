@@ -675,7 +675,7 @@
         <label class="flex items-center gap-2"><input class="radio radio-sm" type="radio" bind:group={backupMode} value="physical" />Whole server (physical)</label>
       </fieldset>
       {#if backupMode === 'logical'}
-        <p class="text-sm text-base-content/70">Directory-format pg_dump backups of froststreamdb, authentikdb, and openfgadb.</p>
+        <p class="text-sm text-base-content/70">Directory-format pg_dump backups of froststreamdb, rauthydb, and openfgadb.</p>
       {:else}
       <fieldset class="space-y-3">
         <legend class="mb-2 text-sm font-semibold">Physical backup · PostgreSQL server</legend>

@@ -48,9 +48,8 @@ public sealed record CatalogEntry(string Id, string Bundle);
 public sealed record DirectoryEntry(string Type, string Id, string Name, string? Description = null);
 
 /// <summary>
-/// Grantee lookup against the identity provider so admins can pick users/groups by name instead of
-/// pasting opaque ids. User results return the Authentik user UUID (the OIDC <c>sub</c> under
-/// <c>sub_mode: user_uuid</c>); group results return the group name, matching the tuple writer.
+/// User entries expose stable FrostStream subjects. Group entries expose the
+/// exact group names used by the authorization store.
 /// </summary>
 public interface IDirectoryService
 {
@@ -100,7 +99,7 @@ public interface IBundleManagementService
 public static partial class BundleManagementValidation
 {
     // OpenFGA object-id-safe: no whitespace and no `:`/`#` separators. `.` is allowed so `user.` ids work.
-    [GeneratedRegex(@"^[A-Za-z0-9_.@/+=,|-]+$")]
+    [GeneratedRegex(@"^[A-Za-z0-9_.@/+=,|-]+\z")]
     public static partial Regex ValidIdRegex();
 
     public const string GranteeTypeUser = "user";

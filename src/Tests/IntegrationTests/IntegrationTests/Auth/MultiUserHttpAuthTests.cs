@@ -31,7 +31,7 @@ namespace IntegrationTests.Auth;
 /// OpenFGA <c>invoke</c> check) end-to-end through <see cref="WebApplicationFactory{TEntryPoint}"/>.
 ///
 /// Tokens are self-issued RS256 JWTs validated against a test signing key the factory injects into
-/// <see cref="JwtBearerOptions"/> — no Authentik instance is required. Authorization runs against a
+/// <see cref="JwtBearerOptions"/> — no Rauthy instance is required. Authorization runs against a
 /// real OpenFGA testcontainer (provisioned by the production <see cref="OpenFgaProvisioner"/> via the
 /// shared <see cref="OpenFgaStackFixture"/>); deny/allow is driven by writing real group tuples.
 /// </summary>
@@ -76,7 +76,7 @@ public class MultiUserHttpAuthTests
     {
         using var client = _factory!.CreateClient();
         // A valid token whose subject has no OpenFGA grant of any kind.
-        Authorize(client, _factory.Tokens.Issue($"nobody-{Guid.NewGuid():N}"));
+        Authorize(client, _factory.Tokens.Issue($"nobody{Guid.NewGuid():N}"));
 
         var response = await client.GetAsync("/api/metadata");
 
@@ -86,9 +86,7 @@ public class MultiUserHttpAuthTests
     [Test]
     public async Task Subject_In_The_Admins_Group_Is_200()
     {
-        var subject = $"admin-{Guid.NewGuid():N}";
-        // Reconcile the subject into the seeded `admins` group, which is granted the :all bundle.
-        await Fixture.TupleWriter.SyncUserGroupsAsync(subject, [OpenFgaStackFixture.AdminGroup]);
+        var subject = $"admin{Guid.NewGuid():N}";
 
         using var client = _factory!.CreateClient();
         Authorize(client, _factory.Tokens.Issue(subject, OpenFgaStackFixture.AdminGroup));
@@ -101,8 +99,7 @@ public class MultiUserHttpAuthTests
     [Test]
     public async Task Explicit_Bearer_Token_Wins_Over_A_Stale_Browser_Cookie()
     {
-        var subject = $"admin-{Guid.NewGuid():N}";
-        await Fixture.TupleWriter.SyncUserGroupsAsync(subject, [OpenFgaStackFixture.AdminGroup]);
+        var subject = $"admin{Guid.NewGuid():N}";
 
         using var client = _factory!.CreateClient();
         client.DefaultRequestHeaders.Add("Cookie", $"{BffAuthenticationDefaults.CookieName}=stale-session");
@@ -136,6 +133,38 @@ public class MultiUserHttpAuthTests
         response.StatusCode.ShouldBe(HttpStatusCode.OK);
     }
 
+    [Test]
+    public async Task Same_Bearer_Loses_Access_After_Demotion()
+    {
+        var subject = Guid.NewGuid().ToString("N");
+        using var client = _factory!.CreateClient();
+        Authorize(client, _factory.Tokens.Issue(subject, "admins"));
+        (await client.GetAsync("/api/metadata")).StatusCode.ShouldBe(HttpStatusCode.OK);
+        (await Fixture.CanInvokeAsync("local-" + subject, EndpointIds.AccessControlCatalog)).ShouldBeTrue();
+        _factory.Tokens.Demote(subject);
+        (await client.GetAsync("/api/metadata")).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+        (await Fixture.CanInvokeAsync("local-" + subject, EndpointIds.AccessControlCatalog)).ShouldBeFalse();
+    }
+
+    [Test]
+    [Arguments("issuer")]
+    [Arguments("audience")]
+    [Arguments("signature")]
+    [Arguments("subject")]
+    [Arguments("expired")]
+    [Arguments("purpose")]
+    [Arguments("client")]
+    [Arguments("userinfo")]
+    [Arguments("membership")]
+    [Arguments("disabled")]
+    public async Task Rejects_Invalid_Identity_Before_Granting_Access(string fault)
+    {
+        using var client = _factory!.CreateClient();
+        Authorize(client, _factory.Tokens.IssueInvalid(fault));
+        (await client.GetAsync("/api/metadata")).StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+        (await Fixture.CanInvokeAsync("local-" + fault, EndpointIds.AccessControlCatalog)).ShouldBeFalse();
+    }
+
     private static void Authorize(HttpClient client, string token)
         => client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
 }
@@ -155,13 +184,13 @@ internal sealed class MultiUserWebApiFactory(string openFgaEndpoint, string stor
 
         // A non-blank authority is required by Program; the test token issuer overrides JwtBearer so
         // the authority is never actually contacted.
-        builder.UseSetting("Auth:Authority", "https://authentik.test/application/o/froststream/");
+        builder.UseSetting("Auth:Authority", "https://identity.test/auth/v1/");
         builder.UseSetting("Auth:PublicOrigin", "https://frontend.test");
-        builder.UseSetting("Auth:PublicAuthority", "https://authentik.test/application/o/froststream/");
+        builder.UseSetting("Auth:PublicAuthority", "https://identity.test/auth/v1/");
         builder.UseSetting("Auth:ClientId", "froststream-bff");
         builder.UseSetting("Auth:ClientSecret", "integration-test-secret");
         builder.UseSetting("MediaProcessorStorage:Token", "integration-test-storage-token");
-        builder.UseSetting("Auth:Scopes", "openid profile email groups offline_access");
+        builder.UseSetting("Auth:Scopes", "openid profile email groups");
         builder.UseSetting("Auth:Audience", TestTokenIssuer.Audience);
         builder.UseSetting("Auth:RequireHttpsMetadata", "false");
 
@@ -181,8 +210,8 @@ internal sealed class MultiUserWebApiFactory(string openFgaEndpoint, string stor
             services.AddSingleton<IMessageBus>(new MetadataStubBus());
             services.AddSingleton<ISecretStore>(new InMemorySecretStore());
 
-            // Validate tokens against the test signing key instead of fetching Authentik's JWKS.
-            services.PostConfigure<JwtBearerOptions>(JwtBearerDefaults.AuthenticationScheme, Tokens.Configure);
+            // Validate tokens against the test signing key instead of fetching Rauthy's JWKS.
+            Tokens.Register(services);
         });
     }
 }
@@ -194,7 +223,40 @@ internal sealed class TestTokenIssuer
 
     private readonly RsaSecurityKey _key = new(RSA.Create(2048)) { KeyId = "froststream-test-key" };
 
-    public void Configure(JwtBearerOptions options)
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, string[]> _groups = new();
+    public void Demote(string subject) => _groups[subject] = [];
+
+    public void Register(IServiceCollection services)
+    {
+        services.PostConfigure<JwtBearerOptions>(JwtBearerDefaults.AuthenticationScheme, Configure);
+        services.AddSingleton(Microsoft.Extensions.Options.Options.Create(new RauthyOptions { DirectoryApiKey = "test$key" }));
+        services.AddHttpClient(RauthyDirectoryService.ClientName)
+            .ConfigurePrimaryHttpMessageHandler(() => new ProviderHandler(_groups));
+    }
+
+    private sealed class ProviderHandler(IReadOnlyDictionary<string, string[]> memberships) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+        {
+            var info = request.RequestUri!.AbsolutePath.EndsWith("/userinfo", StringComparison.Ordinal);
+            var subject = info
+                ? new JwtSecurityTokenHandler().ReadJwtToken(request.Headers.Authorization!.Parameter).Subject
+                : request.RequestUri.Segments.Last();
+            if (!info && request.Headers.Authorization?.ToString() != "API-Key test$key")
+                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.Forbidden));
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = JsonContent.Create(new
+                {
+                    id = subject, sub = subject == "userinfo" ? "another" : subject, enabled = subject != "disabled",
+                    groups = subject == "membership" ? null : memberships[subject],
+                    name = "Test", email = "test@example.test"
+                })
+            });
+        }
+    }
+
+    private void Configure(JwtBearerOptions options)
     {
         options.RequireHttpsMetadata = false;
         // A static configuration short-circuits the metadata/JWKS fetch entirely.
@@ -202,32 +264,45 @@ internal sealed class TestTokenIssuer
         options.Configuration.SigningKeys.Add(_key);
 
         var parameters = options.TokenValidationParameters;
-        parameters.ValidateIssuer = false;
+        parameters.ValidateIssuer = true;
         parameters.ValidateIssuerSigningKey = true;
         parameters.IssuerSigningKey = _key;
         // Audience validation (ValidAudiences) is configured by Program and left intact.
     }
 
-    public string Issue(string subject, params string[] groups)
+    public string Issue(string subject, params string[] groups) => Sign(subject, groups, null);
+
+    public string IssueInvalid(string fault) => Sign(fault, ["admins"], fault);
+
+    private string Sign(string subject, string[] groups, string? fault)
     {
-        var claims = new List<Claim> { new(AuthConstants.SubjectClaim, subject) };
+        _groups[subject] = groups;
+        var claims = new List<Claim>
+        {
+            new("typ", fault == "purpose" ? "Id" : "Bearer"),
+            new("azp", fault == "client" ? "other-client" : "froststream-bff"),
+            new("roles", "admins") // Even the ungranted fixture user has this provider role.
+        };
+        if (fault != "subject") claims.Add(new(AuthConstants.SubjectClaim, subject));
         claims.AddRange(groups.Select(group => new Claim(AuthConstants.GroupsClaim, group)));
 
         var token = new JwtSecurityToken(
-            issuer: "https://authentik.test/application/o/froststream/",
-            audience: Audience,
+            issuer: fault == "issuer" ? "https://identity.test/application/o/froststream/" : "https://identity.test/auth/v1/",
+            audience: fault == "audience" ? "froststream-bff" : Audience,
             claims: claims,
             notBefore: DateTime.UtcNow.AddMinutes(-1),
-            expires: DateTime.UtcNow.AddMinutes(10),
+            expires: fault == "expired" ? DateTime.UtcNow.AddSeconds(-1) : DateTime.UtcNow.AddMinutes(10),
             signingCredentials: new SigningCredentials(_key, SecurityAlgorithms.RsaSha256));
 
-        return new JwtSecurityTokenHandler().WriteToken(token);
+        var encoded = new JwtSecurityTokenHandler().WriteToken(token);
+        if (fault != "signature") return encoded;
+        var index = encoded.LastIndexOf('.') + 1;
+        return encoded[..index] + (encoded[index] == 'A' ? 'B' : 'A') + encoded[(index + 1)..];
     }
 }
 
 /// <summary>
-/// Minimal in-process bus: answers the metadata-list query so the authorized (200) path returns a
-/// real result, and no-ops everything else.
+/// In-process responses for identity binding, local user upsert and metadata queries.
 /// </summary>
 internal sealed class MetadataStubBus : IMessageBus
 {
@@ -250,6 +325,10 @@ internal sealed class MetadataStubBus : IMessageBus
         TimeSpan timeout,
         CancellationToken cancellationToken = default)
     {
+        if (request is ResolveIdentityRequest identity)
+            return Task.FromResult((TResponse?)(object)new IdentityResponse("local-" + identity.ExternalSubject));
+        if (request is UserSessionUpsertRequestMessage)
+            return Task.FromResult((TResponse?)(object)new UserSessionUpsertResponseMessage { Success = true, UserId = Guid.NewGuid() });
         if (subject == MetadataSubjects.List)
         {
             return Task.FromResult((TResponse?)(object)new MetadataListResponseMessage

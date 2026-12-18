@@ -18,7 +18,7 @@ public static class Ports
 {
     // ~~~~~ External (25xy0) ~~~~~
     public static int Frontend => External("PORT_FRONTEND", 25000);
-    public static int Authentik => External("PORT_AUTHENTIK", 25100);
+    public static int Rauthy => External("PORT_RAUTHY", 25100);
     public static int WebApiHttp => External("PORT_WEBAPI_HTTP", 25200);
     public static int WebApiHttps => External("PORT_WEBAPI_HTTPS", 25210);
     public static int Scheduler => External("PORT_SCHEDULER", 25300);
@@ -28,7 +28,7 @@ public static class Ports
     public static int NatsUi => External("PORT_NATS_UI", 25700);
     public static int OpenFgaStudio => External("PORT_OPENFGA_STUDIO", 25800);
     // Host-published so the break-glass restore wizard stays reachable when the rest of the
-    // stack (frontend, Authentik) is down. The service's internal API stays on 24050.
+    // stack (frontend, Rauthy) is down. The service's internal API stays on 24050.
     public static int BackupRestoreUi => External("PORT_BACKUP_RESTORE_UI", 25900);
 
     // ~~~~~ Internal (240xy) ~~~~~

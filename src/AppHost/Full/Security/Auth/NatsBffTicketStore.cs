@@ -21,7 +21,7 @@ public sealed class NatsBffTicketStore(
 {
     private static readonly INatsSerializer<byte[]> Serializer = NatsDefaultSerializer<byte[]>.Default;
     private readonly IDataProtector _protector = dataProtectionProvider.CreateProtector(
-        "FrostStream", "BffAuthenticationTicket", "v1");
+        "FrostStream", "BffAuthenticationTicket", "v2");
     private readonly SemaphoreSlim _storeLock = new(1, 1);
     private INatsKVStore? _store;
 

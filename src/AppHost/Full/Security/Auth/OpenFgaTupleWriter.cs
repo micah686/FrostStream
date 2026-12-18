@@ -1,12 +1,11 @@
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
-using System.Text.RegularExpressions;
 using Microsoft.Extensions.Options;
 
 namespace WebAPI.Auth;
 
-public sealed partial class OpenFgaTupleWriter(
+public sealed class OpenFgaTupleWriter(
     HttpClient httpClient,
     IOptions<OpenFgaOptions> options,
     OpenFgaRuntimeState state,
@@ -17,13 +16,6 @@ public sealed partial class OpenFgaTupleWriter(
         PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower
     };
 
-    // OpenFGA object ids may not contain whitespace or the `:`/`#` separators. Authentik's default
-    // groups (e.g. `authentik Admins`) carry spaces, so they can never become a `group:<name>` tuple;
-    // we skip them here with a log line rather than letting the write fail server-side. Access requires
-    // membership in canonically named groups (admins / users / viewers / owner) — see the blueprint.
-    [GeneratedRegex(@"^[A-Za-z0-9_.@/+=,|-]+$")]
-    private static partial Regex ValidGroupIdRegex();
-
     private readonly OpenFgaOptions _options = options.Value;
 
     public async Task SyncUserGroupsAsync(string subject, IReadOnlyCollection<string> groups, CancellationToken cancellationToken = default)
@@ -31,17 +23,15 @@ public sealed partial class OpenFgaTupleWriter(
         var storeId = state.StoreId;
         if (string.IsNullOrWhiteSpace(_options.Endpoint) || string.IsNullOrWhiteSpace(storeId))
         {
-            logger.LogWarning("OpenFGA is not configured; skipping group tuple sync for {Subject}.", subject);
-            return;
+            throw new InvalidOperationException("OpenFGA is unavailable.");
         }
 
         var user = $"user:{subject}";
         var desired = groups
             .Where(group => !string.IsNullOrWhiteSpace(group))
-            .Select(group => group.Trim())
             .Where(group =>
             {
-                if (ValidGroupIdRegex().IsMatch(group))
+                if (BundleManagementValidation.ValidIdRegex().IsMatch(group))
                 {
                     return true;
                 }
@@ -55,29 +45,13 @@ public sealed partial class OpenFgaTupleWriter(
             .Select(group => $"group:{group}")
             .ToHashSet(StringComparer.Ordinal);
 
-        IReadOnlySet<string> existing;
-        try
-        {
-            existing = await ReadExistingGroupObjectsAsync(storeId, user, cancellationToken);
-        }
-        catch (Exception ex)
-        {
-            logger.LogWarning(ex, "Failed reading existing OpenFGA group tuples for {Subject}; writing desired tuples without reconciliation.", subject);
-            existing = new HashSet<string>(StringComparer.Ordinal);
-        }
-
+        var existing = await ReadExistingGroupObjectsAsync(storeId, user, cancellationToken);
         var toAdd = desired.Except(existing).ToArray();
         var toDelete = existing.Except(desired).ToArray();
-
-        if (toAdd.Length > 0)
-        {
-            await WriteAsync(storeId, "writes", toAdd.Select(obj => Tuple(user, obj)), cancellationToken);
-        }
-
-        if (toDelete.Length > 0)
-        {
-            await WriteAsync(storeId, "deletes", toDelete.Select(obj => Tuple(user, obj)), cancellationToken);
-        }
+        foreach (var batch in toDelete.Chunk(100))
+            await WriteAsync(storeId, "deletes", batch.Select(obj => Tuple(user, obj)), cancellationToken);
+        foreach (var batch in toAdd.Chunk(100))
+            await WriteAsync(storeId, "writes", batch.Select(obj => Tuple(user, obj)), cancellationToken);
 
         logger.LogInformation(
             "Synced OpenFGA group tuples for {Subject}: +{Added} -{Removed}.",
@@ -88,31 +62,35 @@ public sealed partial class OpenFgaTupleWriter(
 
     private async Task<IReadOnlySet<string>> ReadExistingGroupObjectsAsync(string storeId, string user, CancellationToken cancellationToken)
     {
-        using var request = NewRequest(HttpMethod.Post, $"/stores/{Uri.EscapeDataString(storeId)}/read");
-        request.Content = JsonContent.Create(new
-        {
-            tuple_key = Tuple(user, "group:")
-        }, options: JsonOptions);
-
-        using var response = await httpClient.SendAsync(request, cancellationToken);
-        response.EnsureSuccessStatusCode();
-
-        await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken);
-        using var doc = await JsonDocument.ParseAsync(stream, cancellationToken: cancellationToken);
-
         var result = new HashSet<string>(StringComparer.Ordinal);
-        if (doc.RootElement.TryGetProperty("tuples", out var tuples) && tuples.ValueKind == JsonValueKind.Array)
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        string? cursor = null;
+        do
         {
-            foreach (var tuple in tuples.EnumerateArray())
+            using var request = NewRequest(HttpMethod.Post, $"/stores/{Uri.EscapeDataString(storeId)}/read");
+            var payload = new Dictionary<string, object>
             {
-                if (tuple.TryGetProperty("key", out var key) &&
-                    key.TryGetProperty("object", out var obj) &&
-                    obj.GetString() is { Length: > 0 } objectValue)
-                {
-                    result.Add(objectValue);
-                }
+                ["tuple_key"] = Tuple(user, "group:"),
+                ["consistency"] = "HIGHER_CONSISTENCY",
+                ["page_size"] = 100
+            };
+            if (!string.IsNullOrEmpty(cursor)) payload["continuation_token"] = cursor;
+            request.Content = JsonContent.Create(payload, options: JsonOptions);
+            using var response = await httpClient.SendAsync(request, cancellationToken);
+            response.EnsureSuccessStatusCode();
+            await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken);
+            using var doc = await JsonDocument.ParseAsync(stream, cancellationToken: cancellationToken);
+            foreach (var tuple in doc.RootElement.GetProperty("tuples").EnumerateArray())
+            {
+                var value = tuple.GetProperty("key").GetProperty("object").GetString();
+                if (value is null || !value.StartsWith("group:", StringComparison.Ordinal))
+                    throw new InvalidDataException("Invalid OpenFGA membership.");
+                result.Add(value);
             }
-        }
+            cursor = doc.RootElement.TryGetProperty("continuation_token", out var token) ? token.GetString() : null;
+            if (!string.IsNullOrEmpty(cursor) && !seen.Add(cursor))
+                throw new InvalidDataException("Repeated OpenFGA cursor.");
+        } while (!string.IsNullOrEmpty(cursor));
 
         return result;
     }
@@ -132,12 +110,7 @@ public sealed partial class OpenFgaTupleWriter(
         request.Content = JsonContent.Create(payload, options: JsonOptions);
 
         using var response = await httpClient.SendAsync(request, cancellationToken);
-        if (!response.IsSuccessStatusCode)
-        {
-            var body = await response.Content.ReadAsStringAsync(cancellationToken);
-            // Duplicate-write / missing-delete races are expected during idempotent re-syncs.
-            logger.LogWarning("OpenFGA {Operation} returned {StatusCode}: {Body}", operation, (int)response.StatusCode, body);
-        }
+        response.EnsureSuccessStatusCode();
     }
 
     private static object Tuple(string user, string @object) => new { user, relation = "member", @object };

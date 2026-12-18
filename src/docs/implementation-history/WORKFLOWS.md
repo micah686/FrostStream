@@ -1,3 +1,5 @@
+> Historical report. Commands and file paths reflect the original release. See [maintainer tooling](../../tooling/README.md) for current checks.
+
 # Characterized workflows and remaining search contracts
 
 | Scenario | Executable evidence | Observable result |

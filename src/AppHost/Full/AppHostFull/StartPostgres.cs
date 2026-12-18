@@ -1,34 +1,10 @@
 namespace AppHost;
 
-public sealed record PostgresResources(
-    IResourceBuilder<ParameterResource> User,
-    IResourceBuilder<ParameterResource> Password,
-    IResourceBuilder<PostgresServerResource> Server,
-    IResourceBuilder<PostgresDatabaseResource> FrostStreamDb,
-    IResourceBuilder<PostgresDatabaseResource> AuthentikDb,
-    IResourceBuilder<PostgresDatabaseResource> OpenFgaDb,
-    IResourceBuilder<ContainerResource>? Init);
-
-public static class PostgresInitExtensions
-{
-    /// <summary>
-    /// Waits for the publish-only postgres-init seeding container so the databases created by
-    /// <c>AddDatabase</c> exist before the consumer starts. No-op in run mode, where Aspire
-    /// creates the databases itself.
-    /// </summary>
-    public static IResourceBuilder<T> WaitForDatabases<T>(
-        this IResourceBuilder<T> resource,
-        PostgresResources postgres)
-        where T : IResourceWithWaitSupport
-        => postgres.Init is null ? resource : resource.WaitForCompletion(postgres.Init);
-}
-
 public static class StartPostgres
 {
     public static PostgresResources Start(
         IDistributedApplicationBuilder builder,
-        AppHostHardeningOptions hardening,
-        string sharedStorageRoot)
+        string sharedStorageRoot, string identityPassword)
     {
         var user = builder.AddParameter(
             "postgres-user",
@@ -43,20 +19,7 @@ public static class StartPostgres
         var backupRoot = BackupPaths.BackupRoot(sharedStorageRoot);
         Directory.CreateDirectory(backupRoot);
 
-        // Set ownership inside the container so archive-push and BackupService share access
-        // under the runtime's UID mapping, including existing development repositories.
-        var backupInit = builder
-            .AddContainer("backup-init", "docker.io/library/postgres", "18.3")
-            .WithEntrypoint("/bin/bash")
-            .WithArgs("-ec", """
-                umask 077
-                cd /backups
-                mkdir -p pgbackrest openbao wrapper-state/pgbackrest-lock
-                chown postgres:postgres .
-                chown -R postgres:postgres pgbackrest openbao wrapper-state
-                chmod 700 . pgbackrest openbao wrapper-state wrapper-state/pgbackrest-lock
-                """.ReplaceLineEndings("\n"))
-            .WithPortableBindMount(backupRoot, "${FROSTSTREAM_BACKUP_ROOT:-./backups}", "/backups");
+        var backupInit = builder.AddBackupInitialization(backupRoot);
 
         var postgresConf = Path.Combine(builder.AppHostDirectory, "configs", "postgres", "postgresql.conf");
         var postgresHba = Path.Combine(builder.AppHostDirectory, "configs", "postgres", "pg_hba.conf");
@@ -93,9 +56,8 @@ public static class StartPostgres
 
         // In run mode Aspire creates the AddDatabase databases itself, but the published compose
         // file has no such mechanism: the postgres image only creates the default POSTGRES_USER
-        // database, so authentik/openfga/the app all crash-loop on a fresh volume. Publish a
+        // database, so rauthy/openfga/the app all crash-loop on a fresh volume. Publish a
         // one-shot seeding container that consumers gate on via WaitForDatabases.
-        IResourceBuilder<ContainerResource>? init = null;
         if (builder.ExecutionContext.IsPublishMode)
         {
             // Pin the published host port so compose exposes postgres deterministically
@@ -106,7 +68,7 @@ public static class StartPostgres
                 endpoint.IsExternal = true;
             }, createIfNotExists: false);
 
-            // pg_isready only checks TCP; this healthcheck also verifies the auth flow works,
+            // Exercise the TCP credentials used by the initialization job,
             // so dependents using service_healthy don't start before postgres can serve queries.
             // Image/Build mirror WithLocalComposeBuild in StartServices: the compose deployment
             // builds the pgbackrest-enabled server image from the repo checkout.
@@ -121,7 +83,7 @@ public static class StartPostgres
                 };
                 svc.Healthcheck = new()
                 {
-                    Test = ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d postgres"],
+                    Test = ["CMD-SHELL", "PGPASSWORD=\"$$POSTGRES_PASSWORD\" psql -Xw -h 127.0.0.1 -U \"$$POSTGRES_USER\" -d postgres -c 'SELECT 1' >/dev/null"],
                     Interval = "5s",
                     Timeout = "5s",
                     Retries = 10,
@@ -129,7 +91,7 @@ public static class StartPostgres
                 };
             });
 
-            server.WithComposeDependencyCondition("backup-init", "service_completed_successfully");
+            server.WithComposeDependencyCondition(backupInit.Resource.Name, "service_completed_successfully");
 
             // WithDbGate (run mode, above) is excluded from the compose publish by the community
             // toolkit, so publish a plain dbgate container with the same connection wiring.
@@ -148,42 +110,15 @@ public static class StartPostgres
                 .WithEnvironment("ENGINE_con1", "postgres@dbgate-plugin-postgres")
                 .WaitFor(server);
             }
-
-            // ReplaceLineEndings: raw string literals on Windows have CRLF; bash rejects \r.
-            var seedScript = """
-                set -eu
-                until pg_isready -q; do echo 'postgres-init: waiting for postgres'; sleep 1; done
-                for db in froststreamdb authentikdb openfgadb; do
-                  if [ "$(psql -tAc "SELECT 1 FROM pg_database WHERE datname = '$db'")" = '1' ]; then
-                    echo "postgres-init: database $db already exists"
-                  else
-                    echo "postgres-init: creating database $db"
-                    createdb "$db"
-                  fi
-                done
-                echo 'postgres-init: done'
-                """.ReplaceLineEndings("\n");
-
-            init = builder
-                .AddContainer("postgres-init", "docker.io/library/postgres", "18.3")
-                .WithEntrypoint("/bin/bash")
-                .WithArgs("-c", seedScript)
-                .WithEnvironment("PGHOST", "postgres")
-                .WithEnvironment("PGPORT", "5432")
-                .WithEnvironment("PGDATABASE", "postgres")
-                .WithEnvironment("PGUSER", user)
-                .WithEnvironment("PGPASSWORD", password)
-                .WaitFor(server)
-                .WithComposeDependencyCondition("postgres", "service_healthy");
         }
 
-        return new PostgresResources(
-            user,
-            password,
-            server,
-            server.AddDatabase("froststreamdb"),
-            server.AddDatabase("authentikdb"),
-            server.AddDatabase("openfgadb"),
-            init);
+        var appDb = server.AddDatabase("froststreamdb");
+        var identityDb = server.AddDatabase("rauthydb");
+        var fgaDb = server.AddDatabase("openfgadb");
+        var dbPassword = builder.AddParameter("rauthy-db-password", identityPassword,
+            publishValueAsDefault: false, secret: true);
+        var init = builder.AddPostgresInitialization(server, user, password, dbPassword, appDb, identityDb, fgaDb)
+            .WithComposeDependencyCondition(server.Resource.Name, "service_healthy");
+        return new PostgresResources(user, password, server, appDb, identityDb, fgaDb, backupInit, init, dbPassword);
     }
 }

@@ -28,6 +28,8 @@ using Shared.Deployment;
 using Microsoft.Extensions.Hosting;
 using System.Security.Cryptography;
 using System.Text;
+using System.Security.Claims;
+using Microsoft.IdentityModel.JsonWebTokens;
 
 namespace FrostStream.Full.Security;
 public static class SecurityRegistration
@@ -49,7 +51,9 @@ public static class SecurityRegistration
         if (!builder.Services.TryAddModule(typeof(SecurityRegistration))) return builder;
         builder.Services.Configure<FrostStreamAuthOptions>(builder.Configuration.GetSection(FrostStreamAuthOptions.SectionName));
         builder.Services.Configure<OpenFgaOptions>(builder.Configuration.GetSection(OpenFgaOptions.SectionName));
-        builder.Services.Configure<AuthentikOptions>(builder.Configuration.GetSection(AuthentikOptions.SectionName));
+        builder.Services.Configure<RauthyOptions>(builder.Configuration.GetSection("Rauthy"));
+        builder.Services.AddScoped<IIdentityResolver, IdentityResolver>();
+        builder.Services.AddScoped<RauthyPrincipalFactory>();
         var dataProtection = builder.Services.AddDataProtection()
             .SetApplicationName("FrostStream.WebAPI.Bff");
         if (!string.IsNullOrWhiteSpace(authOptions.DataProtectionKeysPath))
@@ -67,6 +71,9 @@ public static class SecurityRegistration
             {
                 options.ForwardDefaultSelector = context =>
                 {
+                    if (context.Request.Path.StartsWithSegments("/auth/logout", StringComparison.OrdinalIgnoreCase))
+                        return BffAuthenticationDefaults.CookieScheme;
+
                     if (context.Request.Query.ContainsKey(CastTokenDefaults.QueryParameter))
                     {
                         return CastTokenDefaults.Scheme;
@@ -93,27 +100,42 @@ public static class SecurityRegistration
             });
         var authority = authOptions.Authority;
         var audience = authOptions.Audience;
-        // Authentik defaults the token `aud` to the OIDC client_id. The froststream blueprint
-        // also ships a custom mapping that can emit `froststream-api`, so accept both: the
-        // configured API audience and the client_id when one is supplied.
-        var validAudiences = new[] { audience, authOptions.ClientId }
-            .Where(value => !string.IsNullOrWhiteSpace(value))
-            .Select(value => value!)
-            .Distinct(StringComparer.Ordinal)
-            .ToArray();
-
         authBuilder
             .AddJwtBearer(options =>
             {
                 options.Authority = authority;
+                if (authOptions.LoopbackBackchannel.Length > 0)
+                    options.BackchannelHttpHandler = IssuerBackchannel.Create(authOptions);
                 options.RequireHttpsMetadata = builder.Configuration.GetValue("Auth:RequireHttpsMetadata", true);
                 options.MapInboundClaims = false;
                 options.TokenValidationParameters = new TokenValidationParameters
                 {
+                    ValidIssuer = authority,
+                    ValidateIssuerSigningKey = true,
+                    ValidAlgorithms = [SecurityAlgorithms.RsaSha256],
+                    ClockSkew = TimeSpan.Zero,
+                    IgnoreTrailingSlashWhenValidatingAudience = false,
                     ValidateAudience = true,
-                    ValidAudiences = validAudiences,
+                    ValidAudiences = [audience],
                     NameClaimType = AuthConstants.PreferredUsernameClaim,
                     RoleClaimType = AuthConstants.GroupsClaim
+                };
+                options.Events.OnTokenValidated = async context =>
+                {
+                    try
+                    {
+                        var token = (JsonWebToken)context.SecurityToken;
+                        context.Principal = await context.HttpContext.RequestServices
+                            .GetRequiredService<RauthyPrincipalFactory>().CreateAsync(
+                                (ClaimsIdentity)context.Principal!.Identity!,
+                                token.EncodedToken, context.HttpContext.RequestAborted);
+                    }
+                    catch (Exception failure) when (!context.HttpContext.RequestAborted.IsCancellationRequested)
+                    {
+                        context.HttpContext.RequestServices.GetRequiredService<ILoggerFactory>().CreateLogger("WebAPI.Bearer")
+                            .LogDebug("Bearer verification failed ({Error}).", failure.GetType().Name);
+                        context.Fail("Access token or membership could not be verified.");
+                    }
                 };
             })
             .AddCookie(BffAuthenticationDefaults.CookieScheme, options =>
@@ -133,15 +155,21 @@ public static class SecurityRegistration
             .AddOpenIdConnect(BffAuthenticationDefaults.OpenIdConnectScheme, options =>
             {
                 options.Authority = authority;
+                if (authOptions.LoopbackBackchannel.Length > 0)
+                    options.BackchannelHttpHandler = IssuerBackchannel.Create(authOptions);
                 options.RequireHttpsMetadata = authOptions.RequireHttpsMetadata;
                 options.ClientId = authOptions.ClientId;
                 options.ClientSecret = authOptions.ClientSecret;
                 options.ResponseType = OpenIdConnectResponseType.Code;
+                options.ResponseMode = OpenIdConnectResponseMode.Query;
+                options.PushedAuthorizationBehavior = PushedAuthorizationBehavior.Disable;
                 options.UsePkce = true;
                 options.SaveTokens = true;
                 options.MapInboundClaims = false;
                 options.SignInScheme = BffAuthenticationDefaults.CookieScheme;
                 options.CallbackPath = "/auth/callback";
+                options.TokenValidationParameters.ValidIssuer = authority;
+                options.TokenValidationParameters.ValidAlgorithms = [SecurityAlgorithms.RsaSha256];
                 options.TokenValidationParameters.NameClaimType = AuthConstants.PreferredUsernameClaim;
                 options.TokenValidationParameters.RoleClaimType = AuthConstants.GroupsClaim;
                 options.Scope.Clear();
@@ -164,11 +192,16 @@ public static class SecurityRegistration
                     {
                         context.ProtocolMessage.RedirectUri =
                             $"{authOptions.PublicOrigin.TrimEnd('/')}/auth/callback";
-                        context.ProtocolMessage.IssuerAddress = RewriteBrowserEndpoint(
-                            context.ProtocolMessage.IssuerAddress,
-                            string.IsNullOrWhiteSpace(authOptions.PublicAuthority)
-                                ? authOptions.Authority
-                                : authOptions.PublicAuthority);
+                        if (context.ProtocolMessage.IssuerAddress != authority + "oidc/authorize")
+                            throw new InvalidOperationException("Unexpected authorization endpoint.");
+                        return Task.CompletedTask;
+                    },
+                    OnTokenValidated = context =>
+                    {
+                        if (context.SecurityToken.Issuer != authority ||
+                            context.Principal?.FindFirst("typ")?.Value != "Id" ||
+                            context.Principal.FindFirst("azp")?.Value != authOptions.ClientId)
+                            context.Fail("Unexpected OIDC identity.");
                         return Task.CompletedTask;
                     },
                     OnTicketReceived = async context =>
@@ -184,28 +217,22 @@ public static class SecurityRegistration
                         {
                             var validator = context.HttpContext.RequestServices
                                 .GetRequiredService<IAccessTokenValidator>();
-                            var principal = await validator.ValidateAsync(
-                                accessToken,
-                                context.HttpContext.RequestAborted);
-                            context.Principal = principal;
+                            var subject = context.Principal?.FindFirst("sub")?.Value;
+                            if (string.IsNullOrWhiteSpace(subject))
+                                throw new SecurityTokenValidationException("Invalid OIDC identity.");
+                            var raw = await validator.ValidateAsync(accessToken, subject, context.HttpContext.RequestAborted);
+                            context.Principal = await context.HttpContext.RequestServices
+                                .GetRequiredService<RauthyPrincipalFactory>()
+                                .CreateAsync(raw, accessToken, context.HttpContext.RequestAborted);
                             context.Properties!.IsPersistent = true;
-                            context.Properties.ExpiresUtc = DateTimeOffset.UtcNow
-                                .AddDays(authOptions.SessionLifetimeDays);
-
-                            var sync = await context.HttpContext.RequestServices
-                                .GetRequiredService<ISessionSynchronizationService>()
-                                .SynchronizeAsync(principal, context.HttpContext.RequestAborted);
-                            if (!sync.Success)
-                            {
-                                context.HttpContext.RequestServices
-                                    .GetRequiredService<ILoggerFactory>().CreateLogger("WebAPI.Oidc")
-                                    .LogWarning("Session synchronization after login failed for subject {Subject}: {Error}",
-                                        AuthConstants.FindSubject(principal), sync.ErrorMessage);
-                            }
+                            context.Properties.ExpiresUtc = DateTimeOffset.UtcNow.AddDays(authOptions.SessionLifetimeDays);
                         }
-                        catch (Exception ex)
+                        catch (Exception failure) when (!context.HttpContext.RequestAborted.IsCancellationRequested)
                         {
-                            context.Fail(ex);
+                            context.HttpContext.RequestServices.GetRequiredService<ILoggerFactory>().CreateLogger("WebAPI.Oidc")
+                                .LogWarning("Browser sign-in failed ({Error}).", failure.GetType().Name);
+                            context.HandleResponse();
+                            context.Response.StatusCode = StatusCodes.Status401Unauthorized;
                         }
                     }
                 };
@@ -214,9 +241,15 @@ public static class SecurityRegistration
         builder.Services.AddSingleton<NatsBffTicketStore>();
         builder.Services.AddSingleton<IPostConfigureOptions<CookieAuthenticationOptions>, BffCookiePostConfigure>();
         builder.Services.AddScoped<BffCookieEvents>();
-        builder.Services.AddSingleton<IAccessTokenValidator, AccessTokenValidator>();
+        builder.Services.AddScoped<IAccessTokenValidator, AccessTokenValidator>();
         builder.Services.AddScoped<BffSessionRefreshService>();
-        builder.Services.AddHttpClient(BffAuthenticationDefaults.HttpClientName);
+        HttpMessageHandler ProviderTransport() => authOptions.LoopbackBackchannel.Length > 0
+            ? IssuerBackchannel.Create(authOptions)
+            : new SocketsHttpHandler { AllowAutoRedirect = false, UseCookies = false };
+        builder.Services.AddHttpClient(BffAuthenticationDefaults.HttpClientName, client =>
+                client.Timeout = TimeSpan.FromSeconds(8))
+            .RemoveAllLoggers()
+            .ConfigurePrimaryHttpMessageHandler(ProviderTransport);
 
         builder.Services.AddSingleton(sp =>
         {
@@ -237,8 +270,16 @@ public static class SecurityRegistration
         builder.Services.AddScoped<IBundleManagementService>(sp => sp.GetRequiredService<OpenFgaBundleManagementService>());
         builder.Services.AddHttpClient<OpenFgaAccessPolicyService>();
         builder.Services.AddScoped<IAccessPolicyOpenFgaService>(sp => sp.GetRequiredService<OpenFgaAccessPolicyService>());
-        builder.Services.AddHttpClient<AuthentikDirectoryService>();
-        builder.Services.AddScoped<IDirectoryService>(sp => sp.GetRequiredService<AuthentikDirectoryService>());
+        builder.Services.AddHttpClient(RauthyDirectoryService.ClientName, client =>
+            {
+                client.BaseAddress = new Uri(authority);
+                client.Timeout = TimeSpan.FromSeconds(5);
+                client.MaxResponseContentBufferSize = 4 * 1024 * 1024;
+            })
+            .RemoveAllLoggers()
+            .ConfigurePrimaryHttpMessageHandler(ProviderTransport);
+        builder.Services.AddScoped<RauthyDirectoryService>();
+        builder.Services.AddScoped<IDirectoryService>(sp => sp.GetRequiredService<RauthyDirectoryService>());
         builder.Services.AddHostedService<AccessPolicyReconciliationService>();
         builder.Services.AddScoped<IAuthorizationHandler, FrostStreamPermissionHandler>();
         builder.Services.AddScoped<ISessionSynchronizationService, SessionSynchronizationService>();
@@ -282,20 +323,4 @@ public static class SecurityRegistration
     }
     private static string? NullIfBlank(string? value)
         => string.IsNullOrWhiteSpace(value) ? null : value;
-
-    private static string RewriteBrowserEndpoint(string endpoint, string publicAuthority)
-    {
-        if (!Uri.TryCreate(endpoint, UriKind.Absolute, out var source) ||
-            !Uri.TryCreate(publicAuthority, UriKind.Absolute, out var browser))
-        {
-            return endpoint;
-        }
-
-        return new UriBuilder(source)
-        {
-            Scheme = browser.Scheme,
-            Host = browser.Host,
-            Port = browser.IsDefaultPort ? -1 : browser.Port
-        }.Uri.ToString();
-    }
 }

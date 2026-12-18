@@ -144,11 +144,11 @@ public sealed class ModuleCompositionTests
     {
         var full = Builder();
         full.Configuration["OpenFga:Endpoint"] = "http://localhost:8080";
-        full.Configuration["Auth:Authority"] = "https://identity.example.test";
+        full.Configuration["Auth:Authority"] = "https://identity.example.test/auth/v1/";
         full.Configuration["Auth:PublicOrigin"] = "https://app.example.test";
         full.Configuration["Auth:ClientId"] = "test";
         full.Configuration["Auth:ClientSecret"] = "test";
-        full.Configuration["Auth:Scopes"] = "openid profile offline_access";
+        full.Configuration["Auth:Scopes"] = "openid profile email groups";
         full.Configuration["MediaProcessorStorage:Token"] = "test-storage-token";
         full.AddFullMessaging();
         Shared.Secrets.ServiceCollectionExtensions.AddOpenBaoSecretStore(full.Services, full.Configuration);
