@@ -1,0 +1,25 @@
+# Reference: https://github.com/sebadob/rauthy/blob/main/config.toml
+[access]
+[bootstrap]
+bootstrap_dir = "/identity/bootstrap"
+reconcile = true
+[cluster]
+node_id = 1
+[database]
+hiqlite = false
+pg_host = "postgres"
+pg_user = "rauthy"
+pg_db_name = "rauthydb"
+pg_tls = "disable"
+[encryption]
+[lifetimes]
+refresh_nbf_skew_duration = "65s"
+[mfa]
+admin_force_mfa = false
+[server]
+scheme = "http"
+port_http = 8080
+metrics_enable = false
+[user_registration]
+enable = false
+[webauthn]

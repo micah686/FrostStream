@@ -24,6 +24,10 @@
     </ItemGroup>
 
     <ItemGroup>
+      <Compile Remove="scripts/**/*.cs" />
+    </ItemGroup>
+
+    <ItemGroup>
       <Folder Include="backups\openbao\" />
       <Folder Include="backups\pgbackrest\archive\main\18-1\0000000100000000\" />
       <Folder Include="backups\pgbackrest\backup\main\20261120-061013F\pg_data\base\1\" />

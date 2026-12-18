@@ -14,10 +14,11 @@ public sealed class ConfigureRauthy(
     public const string ConfigVolume = "froststream-rauthy-config";
 
     private IResourceBuilder<ContainerResource> Setup(string step) =>
-        builder.AddContainer("rauthy-" + step, ContainerImages.Python, ContainerImages.PythonTag)
-            .WithImageSHA256(ContainerImages.PythonDigest)
-            .WithSetupScript("rauthy/setup.py", "/setup.py")
-            .WithArgs("python", "/setup.py", step)
+        builder.AddContainer("rauthy-" + step, "mcr.microsoft.com/dotnet/sdk", "10.0")
+            .WithSetupScript("rauthy/setup.cs", "/setup.cs")
+            .WithPortableBindMount(Path.Combine(builder.AppHostDirectory, "configs", "rauthy", "default.toml"),
+                "../../AppHost/Full/AppHostFull/configs/rauthy/default.toml", "/default.toml", isReadOnly: true)
+            .WithArgs("dotnet", "run", "/setup.cs", "--", step)
             .WithVolume(ConfigVolume, "/identity")
             .WithEnvironment("RAUTHY_AUTHORITY", authority)
             .WithEnvironment("FRONTEND_PUBLIC_ORIGIN", origin)
