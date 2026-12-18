@@ -52,7 +52,7 @@ public sealed class DownloadJobsRepository(
 
     private async Task<bool> TryMarkMessageProcessedAsyncCore(Guid messageId, string operationKey, Guid jobId, CancellationToken ct = default)
     {
-        var inserted = await db.Database.ExecuteSqlInterpolatedAsync(
+        var inserted = await db.Database.ExecuteSqlAsync(
             db.ParameterizedSql("DownloadJobsRepository.TryMarkMessageProcessedAsync.1", messageId, operationKey, jobId),
             ct);
 
@@ -355,7 +355,7 @@ public sealed class DownloadJobsRepository(
             }
         }
 
-        await db.Database.ExecuteSqlInterpolatedAsync(
+        await db.Database.ExecuteSqlAsync(
             db.ParameterizedSql("DownloadJobsRepository.ReserveVersionAsync.1", mediaGuid), ct);
 
         await db.SaveChangesAsync(ct);
@@ -381,7 +381,7 @@ public sealed class DownloadJobsRepository(
 
         await db.SaveChangesAsync(ct);
 
-        await db.Database.ExecuteSqlInterpolatedAsync(
+        await db.Database.ExecuteSqlAsync(
             db.ParameterizedSql("DownloadJobsRepository.DeleteNewMediaGuidAsync.1", mediaGuid), ct);
     }
 

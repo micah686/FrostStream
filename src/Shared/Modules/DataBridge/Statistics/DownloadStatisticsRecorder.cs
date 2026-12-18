@@ -23,7 +23,7 @@ internal static class DownloadStatisticsRecorder
         try
         {
             var day = occurredAt.InUtc().Date;
-            await db.Database.ExecuteSqlInterpolatedAsync(db.ParameterizedSql("DownloadStatisticsRecorder.RecordDailyActivityAsync.1", day, state, bytes, durationSeconds), ct);
+            await db.Database.ExecuteSqlAsync(db.ParameterizedSql("DownloadStatisticsRecorder.RecordDailyActivityAsync.1", day, state, bytes, durationSeconds), ct);
         }
         catch (Exception ex)
         {
@@ -50,7 +50,7 @@ internal static class DownloadStatisticsRecorder
 
         try
         {
-            await db.Database.ExecuteSqlInterpolatedAsync(db.ParameterizedSql("DownloadStatisticsRecorder.RecordChannelDailyStatesAsync.1", day, state, sourceUrl), ct);
+            await db.Database.ExecuteSqlAsync(db.ParameterizedSql("DownloadStatisticsRecorder.RecordChannelDailyStatesAsync.1", day, state, sourceUrl), ct);
         }
         catch (Exception ex)
         {
@@ -59,7 +59,7 @@ internal static class DownloadStatisticsRecorder
 
         try
         {
-            await db.Database.ExecuteSqlInterpolatedAsync(db.ParameterizedSql("DownloadStatisticsRecorder.RecordChannelDailyStatesAsync.2", day, state, sourceUrl), ct);
+            await db.Database.ExecuteSqlAsync(db.ParameterizedSql("DownloadStatisticsRecorder.RecordChannelDailyStatesAsync.2", day, state, sourceUrl), ct);
         }
         catch (Exception ex)
         {
@@ -90,7 +90,7 @@ internal static class DownloadStatisticsRecorder
 
             await RecordDailyActivityAsync(db, logger, "completed", completedAt, bytes, durationSeconds, ct);
 
-            var ledgerRows = await db.Database.ExecuteSqlInterpolatedAsync(db.ParameterizedSql("DownloadStatisticsRecorder.RecordCompletionStatisticsAsync.2", bytes, completedAt, mediaGuid), ct);
+            var ledgerRows = await db.Database.ExecuteSqlAsync(db.ParameterizedSql("DownloadStatisticsRecorder.RecordCompletionStatisticsAsync.2", bytes, completedAt, mediaGuid), ct);
 
             if (ledgerRows == 0)
             {

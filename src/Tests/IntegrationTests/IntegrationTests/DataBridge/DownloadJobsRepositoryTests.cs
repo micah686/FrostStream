@@ -1,5 +1,6 @@
 using DataBridge.Data;
 using DataBridge.Messaging;
+using DataBridge.Persistence;
 using DotNet.Testcontainers.Builders;
 using DotNet.Testcontainers.Containers;
 using IntegrationTests.Infrastructure;
@@ -760,8 +761,11 @@ public sealed class DownloadJobsRepositoryTests
     }
 
     private static Task SetCreatedAtAsync(DataBridgeDbContext db, Guid jobId, Instant createdAt)
-        => db.Database.ExecuteSqlInterpolatedAsync(
-            $"UPDATE download_jobs SET created_at = {createdAt} WHERE job_id = {jobId}");
+        => db.Database.ExecuteSqlAsync(
+            db.ParameterizedSql(
+                "DownloadJobsRepositoryTests.SetCreatedAtAsync.1",
+                createdAt,
+                jobId));
 
     private static DownloadJobEntity Job(
         Guid jobId,

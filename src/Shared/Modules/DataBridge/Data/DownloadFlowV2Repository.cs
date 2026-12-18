@@ -60,7 +60,7 @@ public sealed class DownloadFlowV2Repository(
             _ => "direct"
         };
         var groupStatus = autoStart ? "running" : "stopped";
-        await db.Database.ExecuteSqlInterpolatedAsync(db.ParameterizedSql("DownloadFlowV2Repository.CreateInitialRunAsync.1", request.CorrelationId, request.CorrelationId, groupKind, groupStatus, request.SourceUrl, request.RequestedBy, request.StorageKey), ct);
+        await db.Database.ExecuteSqlAsync(db.ParameterizedSql("DownloadFlowV2Repository.CreateInitialRunAsync.1", request.CorrelationId, request.CorrelationId, groupKind, groupStatus, request.SourceUrl, request.RequestedBy, request.StorageKey), ct);
 
         var previous = existingJob?.Status ?? DownloadJobStatus.Queued;
         var job = existingJob ?? new DownloadJobEntity
@@ -921,9 +921,9 @@ public sealed class DownloadFlowV2Repository(
         {
             // Lock one capacity row before counting assignments. Concurrent claims for the same
             // worker then cannot both pass the final free slot.
-            await db.Database.ExecuteSqlInterpolatedAsync(db.ParameterizedSql(
+            await db.Database.ExecuteSqlAsync(db.ParameterizedSql(
                 "DownloadFlowV2Repository.LockWorkerCapacityAsync.1", request.WorkerInstanceId), ct);
-            await db.Database.ExecuteSqlInterpolatedAsync(db.ParameterizedSql(
+            await db.Database.ExecuteSqlAsync(db.ParameterizedSql(
                 "DownloadFlowV2Repository.LockWorkerCapacityAsync.2", request.WorkerInstanceId), ct);
             var capacity = await db.WorkerCapacities.AsNoTracking()
                 .Where(x => x.WorkerId == request.WorkerInstanceId)
@@ -1353,7 +1353,7 @@ public sealed class DownloadFlowV2Repository(
         if (provider.Length == 0)
             return;
 
-        await db.Database.ExecuteSqlInterpolatedAsync(db.ParameterizedSql("DownloadFlowV2Repository.OpenProviderCircuitAsync.1", provider, reason), ct);
+        await db.Database.ExecuteSqlAsync(db.ParameterizedSql("DownloadFlowV2Repository.OpenProviderCircuitAsync.1", provider, reason), ct);
 
         var queued = await db.DownloadJobs
             .Where(x => x.Status == DownloadJobStatus.Queued)
@@ -1394,7 +1394,7 @@ public sealed class DownloadFlowV2Repository(
         if (provider.Length == 0)
             throw new ArgumentException("Provider is required.", nameof(provider));
 
-        await db.Database.ExecuteSqlInterpolatedAsync(db.ParameterizedSql("DownloadFlowV2Repository.ClearProviderCircuitAsync.1", provider), ct);
+        await db.Database.ExecuteSqlAsync(db.ParameterizedSql("DownloadFlowV2Repository.ClearProviderCircuitAsync.1", provider), ct);
     }
 
     public async Task<string?> FindOpenProviderCircuitAsync(string sourceUrl, CancellationToken ct = default)
@@ -1406,7 +1406,7 @@ public sealed class DownloadFlowV2Repository(
 
     private Task<DownloadJobEntity?> LockJobAsync(Guid jobId, CancellationToken ct)
         => db.DownloadJobs
-            .FromSqlInterpolated(db.ParameterizedSql("DownloadFlowV2Repository.LockJobAsync.1", jobId))
+            .FromSql(db.ParameterizedSql("DownloadFlowV2Repository.LockJobAsync.1", jobId))
             .SingleOrDefaultAsync(ct);
 
     private async Task LinkPlaylistMembershipIfNeededAsync(Guid jobId, Guid mediaGuid, CancellationToken ct)

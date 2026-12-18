@@ -84,7 +84,7 @@ public sealed class WorkerRegistryConsumerService(
         using var scope = scopeFactory.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<DataBridgeDbContext>();
         await db.MutateAsync("WorkerRegistryConsumerService.UpdateCapacity", () =>
-            db.Database.ExecuteSqlInterpolatedAsync(db.ParameterizedSql(
+            db.Database.ExecuteSqlAsync(db.ParameterizedSql(
                 "WorkerRegistryConsumerService.UpdateCapacity.1", request.WorkerId.Trim(), request.MaxActiveJobs)));
         await context.RespondAsync(new WorkerCapacityUpdateResponse { Success = true });
     }
@@ -105,15 +105,15 @@ public sealed class WorkerRegistryConsumerService(
         {
             var now = clock.GetCurrentInstant();
             var group = request.GroupId is { } groupId
-                ? await db.DownloadGroups.FromSqlInterpolated(db.ParameterizedSql(
+                ? await db.DownloadGroups.FromSql(db.ParameterizedSql(
                     "WorkerRegistryConsumerService.LockCollectionGroup.1", groupId)).SingleOrDefaultAsync()
                 : null;
             if (request.GroupId is not null && (group is null || group.Status is not
                 (DownloadGroupStatus.Queued or DownloadGroupStatus.Expanding)))
                 return new CollectionCapacityResponse { Stale = true };
-            await db.Database.ExecuteSqlInterpolatedAsync(db.ParameterizedSql(
+            await db.Database.ExecuteSqlAsync(db.ParameterizedSql(
                 "DownloadFlowV2Repository.LockWorkerCapacityAsync.1", request.WorkerId));
-            await db.Database.ExecuteSqlInterpolatedAsync(db.ParameterizedSql(
+            await db.Database.ExecuteSqlAsync(db.ParameterizedSql(
                 "DownloadFlowV2Repository.LockWorkerCapacityAsync.2", request.WorkerId));
             var existing = await db.CollectionWorkerLeases.FirstOrDefaultAsync(x => x.DispatchId == request.DispatchId);
             if (existing is { ReleasedAt: null } && existing.ExpiresAt > now)
