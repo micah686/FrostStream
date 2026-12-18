@@ -1,4 +1,5 @@
 using System.Security.Cryptography;
+using System.Diagnostics;
 using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
@@ -55,12 +56,16 @@ internal static class RauthySettings
                     throw new InvalidOperationException("RAUTHY_TRUSTED_PROXIES requires explicit trusted CIDRs.");
         }
 
+        foreach (var name in new[] { "RAUTHY_ADMIN_PASSWORD", "RAUTHY_OPERATOR_PASSWORD" })
+            if (Get(name).Length == 0)
+                throw new InvalidOperationException($"Set {name} in aspire-development.env.");
+
         var defaults = !hardening.IsProduction && Secrets.Any(name => Get(name).Length == 0)
             ? DevelopmentSecrets(storageRoot, settings["ENC_KEY_ACTIVE"]) : new Dictionary<string, string>();
         foreach (var key in Secrets)
         {
             var value = Get(key, defaults.GetValueOrDefault(key, ""));
-            if (value.Length < 32)
+            if (value.Length < (key is "RAUTHY_ADMIN_PASSWORD" or "RAUTHY_OPERATOR_PASSWORD" ? 1 : 32))
                 throw new InvalidOperationException($"Missing or weak {key}.");
             settings[key] = value;
         }
@@ -69,24 +74,43 @@ internal static class RauthySettings
         return settings;
     }
 
-    // Direct Aspire runs have no installer. Keep development credentials outside the source and media trees.
+    // Keep generated development credentials in a Docker volume.
     private static Dictionary<string, string> DevelopmentSecrets(string storageRoot, string keyId)
     {
         var id = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(storageRoot)))[..16];
-        var folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "FrostStream");
-        var file = Path.Combine(folder, $"rauthy-{id}.json");
-        if (File.Exists(file)) return JsonSerializer.Deserialize<Dictionary<string, string>>(File.ReadAllText(file))!;
-        Directory.CreateDirectory(folder);
-        var data = Secrets.ToDictionary(name => name, name => name switch
+        var volume = $"froststream-rauthy-secrets-{id.ToLowerInvariant()}";
+        const string script = """
+            import base64, json, os, secrets, sys
+            path = '/state/secrets.json'
+            if os.path.exists(path):
+                with open(path) as f: data = json.load(f)
+            else:
+                names = json.loads(sys.argv[1])
+                keyid = sys.argv[2]
+                data = {name: (keyid + '/' + base64.b64encode(secrets.token_bytes(32)).decode()
+                        if name == 'ENC_KEYS' else
+                        ((name.split('_')[1].lower() + '$') if name.endswith('_API_KEY') else '') + secrets.token_hex(32))
+                        for name in names}
+            if not os.path.exists(path):
+                fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+                with os.fdopen(fd, 'w') as f: json.dump(data, f)
+            print(json.dumps(data))
+            """;
+        var start = new ProcessStartInfo("docker")
         {
-            "ENC_KEYS" => keyId + "/" + Convert.ToBase64String(RandomNumberGenerator.GetBytes(32)),
-            _ => (name.EndsWith("_API_KEY", StringComparison.Ordinal) ? name.Split('_')[1].ToLowerInvariant() + "$" : "")
-                + Convert.ToHexString(RandomNumberGenerator.GetBytes(32))
-        });
-        var options = new FileStreamOptions { Mode = FileMode.CreateNew, Access = FileAccess.Write };
-        if (!OperatingSystem.IsWindows()) options.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
-        using var output = new FileStream(file, options);
-        JsonSerializer.Serialize(output, data);
-        return data;
+            RedirectStandardOutput = true, RedirectStandardError = true,
+            UseShellExecute = false, CreateNoWindow = true
+        };
+        foreach (var arg in new[] { "run", "--rm", "--mount", $"type=volume,source={volume},target=/state",
+                     "python:3.13-alpine@sha256:b47659d21a60135f52f162f9a9234784dcef99bdbaf6cd57c8486bfd0eddb29d", "python", "-c", script, JsonSerializer.Serialize(Secrets), keyId })
+            start.ArgumentList.Add(arg);
+        using var process = Process.Start(start) ?? throw new InvalidOperationException("Could not start Docker.");
+        var output = process.StandardOutput.ReadToEnd();
+        var error = process.StandardError.ReadToEnd();
+        process.WaitForExit();
+        if (process.ExitCode != 0)
+            throw new InvalidOperationException($"Cannot access the Rauthy credentials volume. Check Docker: {error}");
+        return JsonSerializer.Deserialize<Dictionary<string, string>>(output)
+               ?? throw new InvalidOperationException("The Rauthy credentials volume is invalid.");
     }
 }

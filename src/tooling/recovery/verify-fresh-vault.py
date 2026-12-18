@@ -25,7 +25,7 @@ assert files,'No packaged paired snapshot found'
 snapshot=Path(sorted(files)[-1]);data=read(snapshot)
 assert hashlib.sha256(data).hexdigest()==read(Path(str(snapshot)+'.sha256')).decode().strip().lower()
 original=dict(line.split('=',1) for line in read(package/'openbao-bootstrap/init.env').decode().splitlines() if '=' in line)
-source=dict(line.split('=',1) for line in (package/'installation.env').read_text().splitlines() if '=' in line and not line.startswith('#'))
+source=dict(line.split('=',1) for line in (package/'.env').read_text().splitlines() if '=' in line and not line.startswith('#'))
 name='froststream-phase6-vault-fresh-'+uuid.uuid4().hex[:12]
 base=f'http://127.0.0.1:{a.port}'
 def request(path,body=None,token=None,binary=False):

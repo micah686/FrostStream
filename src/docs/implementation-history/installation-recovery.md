@@ -4,7 +4,7 @@ Run commands from the repository root. Use a unique Compose project and new priv
 
 ## Generate and start
 
-Use .NET 11, Aspire CLI, Python 3.10+ with `src/tooling/installation/requirements.txt`, a Docker-compatible engine and Docker Compose. Retain this checkout and its configuration files for the generated builds and mounts. Protect both `.env` and `installation.env`. The default Full profile uses loopback HTTP for Rauthy and a private OpenFGA service. Test production HTTPS separately.
+Use .NET 11, Aspire CLI, Python 3.10+ with `src/tooling/installation/requirements.txt`, a Docker-compatible engine and Docker Compose. Retain this checkout and its configuration files for the generated builds and mounts. Protect `.env`. The default Full profile uses loopback HTTP for Rauthy and a private OpenFGA service. Test production HTTPS separately.
 
 ```sh
 python3 src/tooling/installation/package.py Lite .artifacts/my-lite

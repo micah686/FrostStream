@@ -15,7 +15,7 @@ def generate(edition, output, live_chat=False, frontend_port=None, rauthy_port=N
     if output.exists():
         raise ValueError('Output already exists; choose a new installation directory.')
     output.mkdir(parents=True, mode=0o700)
-    source = output/'installation.env'
+    source = output/'.publish-input.env'
     create_environment(edition, source, live_chat, frontend_port, rauthy_port, **identity)
     env = dict(os.environ, FROSTSTREAM_ENV_FILE=str(source), FROSTSTREAM_PROFILE_ENV_OUTPUT=str(output/'.env.private'), FROSTSTREAM_COMPOSE_OUTPUT_KIND='profile')
     # Fail rather than silently ignore an incompatible inherited identity setting.
@@ -23,8 +23,11 @@ def generate(edition, output, live_chat=False, frontend_port=None, rauthy_port=N
         if edition == 'Full' and name in env:
             raise ValueError(f'{name} is obsolete and forbidden in Full')
     project = 'AppHostLite' if edition == 'Lite' else 'AppHostFull'
-    with (output/'publish.log').open('w') as log:
-        subprocess.run(['aspire', 'publish', '--apphost', str(ROOT/'AppHost'/edition/project/f'{project}.csproj'), '-o', str(output), '--non-interactive', '--nologo'], cwd=ROOT, env=env, stdout=log, stderr=subprocess.STDOUT, check=True)
+    try:
+        with (output/'publish.log').open('w') as log:
+            subprocess.run(['aspire', 'publish', '--apphost', str(ROOT/'AppHost'/edition/project/f'{project}.csproj'), '-o', str(output), '--non-interactive', '--nologo'], cwd=ROOT, env=env, stdout=log, stderr=subprocess.STDOUT, check=True)
+    finally:
+        source.unlink(missing_ok=True)
     (output/'.env.private').replace(output/'.env'); (output/'.env').chmod(0o600)
     spec_path = output/'docker-compose.yaml'
     spec = yaml.safe_load(spec_path.read_text())

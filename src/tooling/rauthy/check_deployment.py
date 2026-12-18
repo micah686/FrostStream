@@ -34,7 +34,7 @@ def run(folder, subnet=None):
                 assert Path(volume["source"]).exists(), volume["target"]
     variables = dict(line.split("=", 1) for line in (folder / ".env").read_text().splitlines() if "=" in line)
     values = {k: v.strip("'") for k, v in variables.items()}
-    inputs = dict(line.split("=", 1) for line in (folder / "installation.env").read_text().splitlines()
+    inputs = dict(line.split("=", 1) for line in (folder / ".env").read_text().splitlines()
                   if "=" in line and not line.startswith("#"))
     for name, raw in (inputs | values).items():
         value = raw.strip("'")

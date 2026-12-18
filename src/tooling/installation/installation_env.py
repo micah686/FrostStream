@@ -48,7 +48,7 @@ def create_environment(edition, path, live_chat=False, frontend_port=None, rauth
     for line in template.read_text().splitlines():
         if match := re.match(r"([A-Z][A-Z0-9_]+)=", line):
             name = match[1]
-            if name not in values and any(word in name for word in ("PASSWORD", "SECRET", "TOKEN", "API_KEY")):
+            if name not in values and name not in ("RAUTHY_ADMIN_PASSWORD", "RAUTHY_OPERATOR_PASSWORD") and any(word in name for word in ("PASSWORD", "SECRET", "TOKEN", "API_KEY")):
                 values[name] = secrets.token_hex(32)
             if name in values:
                 line = name + "=" + values.pop(name)

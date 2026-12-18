@@ -178,7 +178,7 @@ def recover(source, target, root, label, origin, browser, state, guid, legacy, p
     # the package here: that would generate different secrets for the same DB.
     escrow = root / "escrow"
     escrow.mkdir()
-    for name in ("installation.env", ".env"):
+    for name in (".env",):
         shutil.copy2(source.folder / name, escrow / name)
     source.export(escrow / "keys.tar", "/backup-sources", "openbao-keys", "dataprotection")
     with (escrow / "verified").open("wb") as output:
@@ -196,7 +196,7 @@ def recover(source, target, root, label, origin, browser, state, guid, legacy, p
     source.compose("stop", "--timeout", "5")
 
     target.folder.mkdir()
-    for name in ("installation.env", ".env"):
+    for name in (".env",):
         shutil.copy2(escrow / name, target.folder / name)
     for name in ("docker-compose.yaml", "setup.py"):
         shutil.copy2(source.folder / name, target.folder / name)
@@ -302,7 +302,7 @@ def exercise(root, converted):
     prepare(folder, project, api, auth, converted)
     source = Stack(folder, project)
     target = Stack(root / "restore", project + "-restore")
-    private = settings(folder / "installation.env")
+    private = settings(folder / ".env")
     users = {n: dict(email=n + "@example.test", password=secrets.token_hex(24)) for n in ("bob", "member")}
     key = secrets.token_hex(32)
     issuer = f"http://localhost:{auth}/auth/v1/"

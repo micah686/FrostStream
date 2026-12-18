@@ -24,7 +24,7 @@ assert all(old not in graph for old in legacy), 'Obsolete identity provider in C
 private = {}
 assert ('clickhouse' in services) == args.live_chat
 assert all(not item.get('external') and not item.get('name') for item in spec.get('volumes', {}).values()), 'Volumes must be installation/project scoped'
-for name in ('.env', 'installation.env'):
+for name in ('.env',):
     path = args.package / name
     assert path.is_file() and path.stat().st_mode & 0o077 == 0, f'Private {name} permissions required'
     entries = dict(line.split('=', 1) for line in path.read_text().splitlines()
@@ -50,8 +50,6 @@ if args.edition == 'Lite':
 else:
     assert {'postgres', 'postgres-init', 'backup-init', 'backupservice', 'openbao', 'openbao-bootstrap', 'rauthy', 'rauthy-configure', 'rauthy-verify', 'openfga', 'nats', 'typesense', 'databridge', 'webapi'} <= set(services)
     active = services['rauthy-configure']['environment']['ENC_KEY_ACTIVE']
-    assert private['installation.env'].get('ENC_KEY_ACTIVE') == active, 'Restore the original ENC_KEY_ACTIVE'
-    assert private['.env']['ENC_KEYS'] == private['installation.env']['ENC_KEYS'], 'Mismatched ENC_KEYS in private settings'
     assert private['.env']['ENC_KEYS'].startswith(active + '/'), 'Missing active encryption key'
     assert re.fullmatch(r'ghcr.io/sebadob/rauthy(?::[^@]+)?@sha256:[0-9a-f]{64}', services['rauthy']['image'])
     assert services['rauthy-configure']['environment']['ENC_KEYS'] == '${ENC_KEYS}'

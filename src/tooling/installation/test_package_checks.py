@@ -18,7 +18,6 @@ class PackageChecks(unittest.TestCase):
         self.env = self.package / ".env"
         self.env.write_text(f"LITE_BINDMOUNT_0='{self.package}/data'\n")
         self.env.chmod(0o600)
-        create_environment("Lite", self.package / "installation.env")
         self.data = {"type": "bind", "source": "${LITE_BINDMOUNT_0}", "target": "/data"}
         self.services = {
             "lite": {
@@ -43,7 +42,7 @@ class PackageChecks(unittest.TestCase):
             self.env.write_text(key + "=unexpected\n")
             self.check(accepted=False)
         self.env.write_text("")
-        (self.package / "installation.env").chmod(0o644)
+        self.env.chmod(0o644)
         self.check(accepted=False)
 
     def test_leftover_provider_values_are_rejected_for_generic_keys(self):

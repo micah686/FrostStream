@@ -79,6 +79,7 @@ def configure():
                          pg_password=env["RAUTHY_DB_PASSWORD"], pg_db_name="rauthydb", pg_tls="disable"),
         "encryption": dict(keys=[env["ENC_KEYS"]], key_active=active),
         "lifetimes": dict(refresh_nbf_skew_duration="65s"),
+        "mfa": dict(admin_force_mfa=False),
         "server": dict(scheme="http", pub_url=public.netloc, port_http=8080, metrics_enable=False,
                        proxy_mode=secure, trusted_proxies=list(map(str, proxies))),
         "user_registration": dict(enable=False),
