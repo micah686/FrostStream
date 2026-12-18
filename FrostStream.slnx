@@ -14,7 +14,6 @@
     <Project Path="src/AppHost/Full/AppHostConfigure/AppHostConfigure.csproj" />
     <Project Path="src/AppHost/Full/AppHostFull/AppHostFull.csproj" />
     <Project Path="src/AppHost/Full/Hosts/BackupService/BackupService.csproj" />
-    <Project Path="src/AppHost/Full/Hosts/BackupServiceNew/BackupServiceNew.csproj" />
     <Project Path="src/AppHost/Full/Hosts/WebAPI/WebAPIHost.csproj" />
     <Project Path="src/AppHost/Full/Hosts/DataBridge/DataBridgeHost.csproj" />
     <Project Path="src/AppHost/Full/Hosts/Worker/WorkerHost.csproj" />

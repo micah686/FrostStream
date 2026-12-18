@@ -1,5 +1,7 @@
 #!/usr/bin/env dotnet
 #:package Tomlyn@2.11.2
+#:property PublishAot=false
+#:property JsonSerializerIsReflectionEnabledByDefault=true
 using System.Net;
 using System.Net.Http.Json;
 using System.Runtime.InteropServices;

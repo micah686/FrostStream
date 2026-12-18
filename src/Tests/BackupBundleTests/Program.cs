@@ -1,7 +1,7 @@
 using BackupService;
 using BackupService.PgBackRest;
-using BackupServiceNew;
-using BackupServiceNew.PgBackRestWrapper;
+using BackupService;
+using BackupService.PgBackRestWrapper;
 using Microsoft.Extensions.Logging.Abstractions;
 
 RecoveryConsoleTests.Run();

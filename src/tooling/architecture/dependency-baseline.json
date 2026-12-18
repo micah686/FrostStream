@@ -3,7 +3,7 @@
     "AppHost/Full/AppHostFull/AppHostFull.csproj": {
       "executable": true,
       "references": [
-        "AppHost/Full/Hosts/BackupServiceNew/BackupServiceNew.csproj",
+        "AppHost/Full/Hosts/BackupService/BackupService.csproj",
         "AppHost/Full/Hosts/DataBridge/DataBridgeHost.csproj",
         "AppHost/Full/Hosts/MediaProcessor/MediaProcessorHost.csproj",
         "AppHost/Full/Hosts/Scheduler/SchedulerHost.csproj",
@@ -32,7 +32,7 @@
       ],
       "packages": []
     },
-    "AppHost/Full/Hosts/BackupServiceNew/BackupServiceNew.csproj": {
+    "AppHost/Full/Hosts/BackupService/BackupService.csproj": {
       "executable": true,
       "references": [
         "AppHost/Full/Infrastructure/Infrastructure.csproj",
@@ -403,7 +403,7 @@
     "Tests/BackupBundleTests/BackupBundleTests.csproj": {
       "executable": true,
       "references": [
-        "AppHost/Full/Hosts/BackupServiceNew/BackupServiceNew.csproj"
+        "AppHost/Full/Hosts/BackupService/BackupService.csproj"
       ],
       "packages": []
     },

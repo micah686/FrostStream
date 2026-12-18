@@ -1,181 +1,114 @@
-using System.Security.Claims;
 using System.Security.Cryptography;
 using System.Text;
 using BackupService;
 using BackupService.PgBackRest;
+using BackupService;
+using BackupService.PgBackRestWrapper;
+using BackupService.Recovery;
 using Conduit.NATS;
-using Shared.Messaging.Adapters;
-using Microsoft.AspNetCore.Authentication;
-using Microsoft.AspNetCore.Authentication.Cookies;
-using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
-using Microsoft.Extensions.Options;
 using NodaTime;
 using Shared.Backups;
 using Shared.Messaging;
+using Shared.Messaging.Adapters;
+using IMessageBus = FrostStream.ApplicationContracts.IMessageBus;
 
 var builder = WebApplication.CreateBuilder(args);
 builder.AddServiceDefaults();
-builder.Services.AddNatsApplicationTransport();
-builder.Services.AddOptions<BackupServiceOptions>()
-    .Bind(builder.Configuration.GetSection(BackupServiceOptions.SectionName))
-    .Validate(options => !string.IsNullOrWhiteSpace(options.Directory), "Backup:Directory is required.")
-    .Validate(options => !string.IsNullOrWhiteSpace(options.Stanza), "Backup:Stanza is required.")
-    .Validate(options => !string.IsNullOrWhiteSpace(options.PgDataPath), "Backup:PgDataPath is required.")
-    .ValidateOnStart();
-builder.Services.AddSingleton(sp => sp.GetRequiredService<IOptions<BackupServiceOptions>>().Value);
-builder.Services.AddSingleton<BackupJobStore>();
-builder.Services.AddSingleton<PgBackRestRunner>();
-builder.Services.AddSingleton<DeepVerifyRunner>();
-builder.Services.AddSingleton<PostgresStateProbe>();
-builder.Services.AddSingleton<OpenBaoPairing>();
-builder.Services.AddSingleton<BackupRepositoryReader>();
-builder.Services.AddSingleton<BackupCoordinator>();
-builder.Services.AddHostedService(sp => sp.GetRequiredService<BackupCoordinator>());
-builder.Services.AddHostedService<StanzaStartupService>();
-builder.Services.AddSingleton<IClock>(NodaTime.SystemClock.Instance);
-builder.Services.AddSingleton<IBackgroundRunReporter>(sp => new BackgroundRunReporter(
-    sp.GetRequiredService<FrostStream.ApplicationContracts.IMessageBus>(),
-    sp.GetRequiredService<IClock>(),
-    "backupservice",
-    sp.GetService<ILogger<BackgroundRunReporter>>()));
 
-// Outbound only (run reporting); commands arrive over REST, so no topology provisioning and no
-// consumers. NATS being down must never prevent startup — standalone restore mode runs with the
-// entire stack stopped. EnableTopologyProvisioning defaults to true and, with no ITopologySource
-// registered, would still block host startup waiting to connect and then crash the whole process
-// (Kestrel included) once TotalStartupTimeout elapses; both must be off. BackgroundRunReporter
-// already swallows publish failures at call time, so no startup check is needed at all.
+var configuration = builder.Configuration.GetSection("Backup");
+var settings = configuration.Get<BackupServiceOptions>() ?? new BackupServiceOptions();
+var root = Path.GetFullPath(settings.Directory);
+var wrapper = new WrapperOptions
+{
+    Stanza = configuration["Stanza"] ?? "main",
+    DataPath = settings.PgDataPath,
+    RepositoryPath = Path.Combine(root, "pgbackrest"),
+    StatePath = Path.Combine(root, "wrapper-state"),
+    ConfigPath = configuration["ConfigPath"] ?? "/etc/pgbackrest/pgbackrest.conf",
+    SocketPath = settings.PostgresSocketDirectory,
+    Port = settings.PostgresPort,
+    DatabaseUser = settings.PostgresUser
+};
+var apiToken = Encoding.UTF8.GetBytes(configuration["ApiToken"] ?? "");
+builder.Services.AddSingleton(settings);
+builder.Services.AddSingleton(wrapper);
+builder.Services.AddSingleton<ICommandRunner, ProcessRunner>();
+builder.Services.AddSingleton<PgBackRestClient>();
+builder.AddRecoveryConsole(settings.RestoreUiToken);
+builder.Services.AddSingleton<OpenBaoPairing>();
+builder.Services.AddSingleton<LogicalBackups>();
+builder.Services.AddSingleton<BackupRepository>();
+builder.Services.AddSingleton<BackupJobs>();
+builder.Services.AddHostedService(sp => sp.GetRequiredService<BackupJobs>());
+builder.Services.AddNatsApplicationTransport();
+builder.Services.AddSingleton<IBackgroundRunReporter>(sp => new BackgroundRunReporter(
+    sp.GetRequiredService<IMessageBus>(), SystemClock.Instance, "backupservice",
+    sp.GetRequiredService<ILogger<BackgroundRunReporter>>()));
 builder.AddNats("nats", options =>
 {
     options.EnableTopologyProvisioning = false;
     options.ValidateConnectionOnStart = false;
 });
 
-// The break-glass restore wizard: cookie-gated Blazor Server on the second Kestrel port.
-// Cookie encryption keys live under the backup root: the default ($HOME/.aspnet) would land
-// inside the shared postgres data volume, and keys should survive container recreation.
-builder.Services.AddDataProtection().PersistKeysToFileSystem(new DirectoryInfo(Path.Combine(
-    builder.Configuration.GetSection(BackupServiceOptions.SectionName)["Directory"]
-    ?? Path.Combine(AppContext.BaseDirectory, "backups"),
-    ".dataprotection")));
-builder.Services.AddRazorComponents().AddInteractiveServerComponents();
-builder.Services.AddCascadingAuthenticationState();
-builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)
-    .AddCookie(options =>
-    {
-        options.LoginPath = "/login";
-        options.Cookie.Name = "froststream.restore";
-        options.Cookie.SameSite = SameSiteMode.Strict;
-        options.Cookie.HttpOnly = true;
-        options.ExpireTimeSpan = TimeSpan.FromHours(8);
-        options.SlidingExpiration = false;
-    });
-builder.Services.AddAuthorization();
-
 var app = builder.Build();
-var serviceOptions = app.Services.GetRequiredService<BackupServiceOptions>();
-
-// Port guard: the restore-UI port is host-published, so the unauthenticated /internal surface
-// must never be reachable through it.
+app.UseRecoveryListener(settings.RestoreUiPort);
+app.UseStaticFiles();
+app.UseRouting();
+app.UseRateLimiter();
+app.UseAuthentication();
+app.UseAuthorization();
+app.MapRazorPages();
+app.Lifetime.ApplicationStarted.Register(() =>
+    app.Services.GetRequiredService<RecoveryCredential>().LogGeneratedToken(app.Logger));
 app.Use(async (context, next) =>
 {
-    if (context.Connection.LocalPort == serviceOptions.RestoreUiPort
-        && context.Request.Path.StartsWithSegments("/internal"))
+    if (context.Request.Path.StartsWithSegments("/internal/backups"))
     {
-        context.Response.StatusCode = StatusCodes.Status404NotFound;
-        return;
+        var supplied = Encoding.UTF8.GetBytes(context.Request.Headers[BackupServiceClient.ApiTokenHeader].ToString());
+        if (apiToken.Length == 0 || !CryptographicOperations.FixedTimeEquals(supplied, apiToken))
+        {
+            context.Response.StatusCode = StatusCodes.Status401Unauthorized;
+            return;
+        }
     }
+
     await next();
 });
 
-app.UseAuthentication();
-app.UseAuthorization();
-app.UseAntiforgery();
-
-app.MapPost("/internal/backups/jobs", async (
-    CreateBackupJobRequest request,
-    BackupCoordinator coordinator,
-    CancellationToken cancellationToken) =>
+var backups = app.MapGroup("/internal/backups");
+backups.MapPost("/jobs", async (CreateBackupJobRequest request, BackupJobs jobs, CancellationToken ct) =>
 {
     try
     {
-        var job = await coordinator.QueueBackupAsync(
-            request.Name,
-            request.Type,
-            request.Scheduled,
-            request.ScheduleKey,
-            request.IdempotencyKey,
-            cancellationToken);
-        return Results.Accepted($"/internal/backups/jobs/{job.JobId}", ToDto(job, []));
+        return Accepted(await jobs.QueueBackupAsync(request, ct));
     }
-    catch (ArgumentException ex)
+    catch (Exception ex) when (ex is ArgumentException or NotSupportedException)
     {
         return Results.BadRequest(new { error = ex.Message });
     }
 });
+backups.MapGet("/jobs", (BackupJobs jobs) => jobs.List());
+backups.MapGet("/jobs/{jobId:guid}", (Guid jobId, BackupJobs jobs) =>
+    jobs.Get(jobId) is { } job ? Results.Ok(job) : Results.NotFound());
+backups.MapGet("/backups", async (BackupRepository repository, CancellationToken ct) =>
+    Results.Ok(await repository.ReadAsync(ct)));
+backups.MapPost("/verify", async (VerifyBackupRequest request, BackupJobs jobs, CancellationToken ct) =>
+    Accepted(await jobs.QueueVerifyAsync(request, ct)));
 
-app.MapGet("/internal/backups/jobs", (BackupJobStore store) =>
-    store.List().Select(job => ToDto(job, [])));
-app.MapGet("/internal/backups/jobs/{jobId:guid}", (Guid jobId, BackupJobStore store, BackupCoordinator coordinator) =>
-    store.Get(jobId) is { } job
-        ? Results.Ok(ToDto(job, coordinator.GetProgress(jobId)))
-        : Results.NotFound());
-app.MapGet("/internal/backups/backups", async (BackupRepositoryReader reader, CancellationToken cancellationToken) =>
-    Results.Ok(await reader.ReadAsync(cancellationToken)));
-app.MapPost("/internal/backups/verify", async (
-    VerifyBackupRequest request,
-    BackupCoordinator coordinator,
-    CancellationToken cancellationToken) =>
+backups.MapGet("/health", async (PgBackRestClient client, CancellationToken ct) =>
 {
-    var job = await coordinator.QueueVerifyAsync(request.Label, request.Deep, cancellationToken);
-    return Results.Accepted($"/internal/backups/jobs/{job.JobId}", ToDto(job, []));
+    var health = await client.GetHealthAsync(cancellationToken: ct);
+    return Results.Ok(new BackupHealthDto(health.ObservedAt, health.Healthy, health.WalReadySegments,
+        health.RepositoryFreeBytes, health.DataFreeBytes, health.ArchiverStatistics, health.Problems));
 });
+backups.MapPost("/maintenance/{operation}", async (string operation, BackupJobs jobs, CancellationToken ct) =>
+    operation is "check" or "expire" or "inspect-archive" ? Accepted(await jobs.QueueMaintenanceAsync(operation, ct)) : Results.BadRequest());
 
-// Token exchange for the restore wizard. The token is the credential itself, so antiforgery
-// adds nothing here; a constant-time comparison prevents timing probes.
-app.MapPost("/restore-ui/auth", async (HttpContext context, BackupServiceOptions options) =>
-{
-    var form = await context.Request.ReadFormAsync();
-    var supplied = Encoding.UTF8.GetBytes(form["token"].ToString());
-    var expected = Encoding.UTF8.GetBytes(options.RestoreUiToken ?? "");
-    if (expected.Length == 0 || !CryptographicOperations.FixedTimeEquals(supplied, expected))
-        return Results.Redirect("/login?failed=1");
-
-    var identity = new ClaimsIdentity(
-        [new Claim(ClaimTypes.Name, "restore-operator")],
-        CookieAuthenticationDefaults.AuthenticationScheme);
-    await context.SignInAsync(CookieAuthenticationDefaults.AuthenticationScheme, new ClaimsPrincipal(identity));
-    return Results.Redirect("/");
-}).DisableAntiforgery();
-
-app.MapStaticAssets();
-app.MapRazorComponents<BackupService.Components.App>()
-    .AddInteractiveServerRenderMode();
-
-// Recovery UI remains available with PostgreSQL/NATS stopped. Operational database
-// state is checked by the restore coordinator before changing any cluster files.
-app.MapHealthChecks("/health", new HealthCheckOptions
-{
-    Predicate = registration => registration.Tags.Contains("live")
-});
-app.MapHealthChecks("/alive", new HealthCheckOptions
-{
-    Predicate = registration => registration.Tags.Contains("live")
-});
-
+var liveness = new HealthCheckOptions { Predicate = registration => registration.Tags.Contains("live") };
+app.MapHealthChecks("/health", liveness);
+app.MapHealthChecks("/alive", liveness);
 
 await app.RunAsync();
 
-static BackupJobDto ToDto(BackupJobRecord job, IReadOnlyList<string> progress)
-    => new(
-        job.JobId,
-        job.Kind,
-        job.Type,
-        job.Status,
-        job.Name,
-        job.Label,
-        job.ErrorMessage,
-        job.CreatedAt,
-        job.CompletedAt,
-        progress);
+static IResult Accepted(BackupJobDto job) => Results.Accepted($"/internal/backups/jobs/{job.JobId}", job);
