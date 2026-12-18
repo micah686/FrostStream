@@ -1,4 +1,4 @@
-using BackupServiceNew.Recovery;
+using BackupService.Recovery;
 using Microsoft.Extensions.Logging;
 
 internal static class RecoveryConsoleTests

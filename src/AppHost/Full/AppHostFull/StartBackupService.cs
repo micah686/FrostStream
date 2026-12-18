@@ -26,10 +26,10 @@ public static class StartBackupService
         // paths are rooted under src/.
         var context = Path.GetFullPath(Path.Combine(builder.AppHostDirectory, "..", "..", "..", ".."));
         var service = builder
-            .AddDockerfile("backupservice", context, "src/AppHost/Full/Hosts/BackupServiceNew/Dockerfile")
-            .WithHttpEndpoint(port: Ports.BackupService, targetPort: 8080, name: "http")
+            .AddDockerfile("backupservice", context, "src/AppHost/Full/Hosts/BackupService/Dockerfile")
             // Host-published restore wizard; usable while everything except this container is down.
             .WithHttpEndpoint(port: Ports.BackupRestoreUi, targetPort: 8081, name: "restore-ui")
+            .WithHttpEndpoint(port: Ports.BackupService, targetPort: 8080, name: "http")
             .WithReference(nats)
             .WithEnvironment("Backup__Directory", ContainerBackupRoot)
             .WithEnvironment("Backup__Stanza", "main")
@@ -102,7 +102,7 @@ public static class StartBackupService
             compose.Build = new Aspire.Hosting.Docker.Resources.ServiceNodes.Build
             {
                 Context = "../../..",
-                Dockerfile = "src/AppHost/Full/Hosts/BackupServiceNew/Dockerfile"
+                Dockerfile = "src/AppHost/Full/Hosts/BackupService/Dockerfile"
             };
             compose.Healthcheck = new()
             {

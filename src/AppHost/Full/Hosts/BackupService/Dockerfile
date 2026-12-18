@@ -19,9 +19,6 @@ COPY src/Shared/Hosting/ServiceDefaults/ src/Shared/Hosting/ServiceDefaults/
 COPY src/Shared/Integrations/Vendor/Conduit.NATS/Conduit.NATS/ src/Shared/Integrations/Vendor/Conduit.NATS/Conduit.NATS/
 COPY src/Shared/Integrations/Vendor/YtDlpSharpLib/YtDlpSharpLib/ src/Shared/Integrations/Vendor/YtDlpSharpLib/YtDlpSharpLib/
 COPY src/AppHost/Full/Hosts/BackupService/ src/AppHost/Full/Hosts/BackupService/
-# No --no-restore: this project's Razor components pull in Static Web Assets (blazor.web.js),
-# and that pipeline needs a restore pass with the real source present — the earlier csproj-only
-# restore (kept for Docker layer caching on the NuGet fetch) leaves its manifest empty otherwise.
 RUN dotnet publish src/AppHost/Full/Hosts/BackupService/BackupService.csproj -c Release -o /app
 
 # Base on the matching PostgreSQL image so pgbackrest, pg_ctl, psql, and pg_isready are
