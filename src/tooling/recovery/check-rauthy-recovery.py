@@ -10,12 +10,10 @@ import secrets
 import shutil
 import socket
 import subprocess as sp
-import sys
 import tempfile
 import time
+from urllib.error import HTTPError
 from urllib.request import Request, urlopen
-from unittest.mock import patch
-from uuid import uuid4
 
 import yaml
 
@@ -35,11 +33,10 @@ def settings(path):
                 path.read_text().splitlines() if "=" in line and not line.startswith("#")))
 
 
-def prepare(folder, project, origin_port, auth_port, converted):
+def prepare(folder, project, origin_port, auth_port):
     sp.run(["python3", INSTALL / "package.py", "Full", folder, "--frontend-port", str(origin_port),
             "--rauthy-port", str(auth_port)], check=True)
     sp.run(["python3", INSTALL / "check-package.py", "Full", folder], check=True)
-    sp.run(["python3", INSTALL / "check-compose.py", "Full", "--package", folder], check=True)
     path = folder / "docker-compose.yaml"
     spec = yaml.safe_load(path.read_text())
     services = spec["services"]
@@ -64,8 +61,6 @@ def prepare(folder, project, origin_port, auth_port, converted):
                 mount["source"] = "./setup.py"
             elif mount["type"] == "bind":
                 assert mount.get("read_only"), target
-    if converted:
-        services["openfga"]["ports"] = ["127.0.0.1::8080"]
     path.write_text(yaml.safe_dump(spec))
 
 
@@ -112,6 +107,22 @@ class Stack:
             time.sleep(1)
         raise TimeoutError("Full API or OpenFGA provisioning did not become ready")
 
+    def check_offline_console(self, origin):
+        self.compose("stop", "databridge")
+        try:
+            with urlopen(origin + "/readyz", timeout=10):
+                raise AssertionError("WebAPI remained ready without DataBridge")
+        except HTTPError as error:
+            assert error.code == 503
+
+        self.compose("stop", "postgres", "nats")
+        curl = ("exec", "-T", "backupservice", "curl", "-sS", "--max-time", "10")
+        assert "<html" in self.read(*curl, "-f", "http://localhost:8081/login").lower()
+        assert self.read(*curl, "-o", "/dev/null", "-w", "%{http_code}",
+                         "http://localhost:8081/internal/backups/jobs") == "404"
+        assert self.read(*curl, "-f", "http://localhost:8080/health") == "Healthy"
+        print("PASS readiness and isolated restore console", flush=True)
+
     def sql(self, sql, database="froststreamdb"):
         return self.read("exec", "-T", "-u", "postgres", "postgres", "sh", "-ec",
                          'exec psql -X -U "$POSTGRES_USER" -d "$1" -v ON_ERROR_STOP=1 -qAtc "$2"', "sh", database, sql)
@@ -144,42 +155,34 @@ class Stack:
         self.compose(*RUN, "--user", "0", "--entrypoint", "sh", "backupservice", "-ec", script, **kwargs)
 
 
-def provision(stack, users, key, ids):
+def provision(stack, users, key):
     stack.compose("build", *BUILDS)
     stack.compose("up", "-d", "rauthy-configure")
     stack.compose("wait", "rauthy-configure")
     # One-time bootstrap only. The application never receives the test management key.
     stack.compose(*RUN, "rauthy-configure", "python", "-c", """
 import json, sys, time
-from contextlib import ExitStack
 from pathlib import Path
-users, key, ids = json.load(sys.stdin)
+users, key = json.load(sys.stdin)
 def append(name, item):
     p = Path('/identity/bootstrap', name+'.json')
     p.write_text(json.dumps(json.loads(p.read_text()) + [item]))
 for name, user in users.items():
     append('users', dict(email=user['email'], given_name=name.title(), roles=['user'], enabled=True,
            groups=['admins' if name=='bob' else 'users'], email_verified=True, password={'Plain':user['password']}))
-if ids:
-    path = Path('/identity/bootstrap/users.json')
-    rows = json.loads(path.read_text())
-    for name, row in zip(['alice', *users], rows, strict=True):
-        row['id'] = ids[name]
-    path.write_text(json.dumps(rows))
 append('api_keys', dict(name='probe', secret={'Plain':key}, exp=int(time.time())+1800,
        access=[dict(group='Secrets', access_rights=['update']), dict(group='Users', access_rights=['read','update'])]))
-""", input=json.dumps([users, key, ids]).encode())
+""", input=json.dumps([users, key]).encode())
     stack.compose("up", "-d", "--no-deps", "rauthy")
     stack.compose(*RUN, "rauthy-verify")
 
 
-def recover(source, target, root, label, origin, browser, state, guid, legacy, provider, bob):
+def recover(source, target, root, label, origin, browser, state, guid, subject, provider, bob):
     # Escrow must stay separate from the backup repository. Never re-publish
     # the package here: that would generate different secrets for the same DB.
     escrow = root / "escrow"
     escrow.mkdir()
-    for name in (".env",):
-        shutil.copy2(source.folder / name, escrow / name)
+    shutil.copy2(source.folder / ".env", escrow / ".env")
     source.export(escrow / "keys.tar", "/backup-sources", "openbao-keys", "dataprotection")
     with (escrow / "verified").open("wb") as output:
         source.compose(*RUN, "--entrypoint", "cat", "rauthy-configure", "/identity/verified", stdout=output)
@@ -191,15 +194,17 @@ def recover(source, target, root, label, origin, browser, state, guid, legacy, p
     grants = "SELECT store, object_type, object_id, relation, _user FROM tuple ORDER BY 1,2,3,4,5"
     owners = source.sql(identity)
     rights = source.sql(grants, "openfgadb")
-    assert guid + "|" + legacy in owners and len(owners.splitlines()) == 3
-    assert legacy in rights and "admins" in rights
+    assert guid + "|" + subject in owners and len(owners.splitlines()) == 3
+    assert subject in rights and "admins" in rights
+    source.check_offline_console(origin)
     source.compose("stop", "--timeout", "5")
 
     target.folder.mkdir()
-    for name in (".env",):
-        shutil.copy2(escrow / name, target.folder / name)
-    for name in ("docker-compose.yaml", "setup.py"):
-        shutil.copy2(source.folder / name, target.folder / name)
+    shutil.copy2(escrow / ".env", target.folder / ".env")
+    shutil.copy2(source.folder / "setup.py", target.folder / "setup.py")
+    spec = yaml.safe_load((source.folder / "docker-compose.yaml").read_text())
+    spec["services"]["databridge"]["environment"]["Search__RebuildOnStartup"] = "true"
+    (target.folder / "docker-compose.yaml").write_text(yaml.safe_dump(spec))
     try:
         target.compose(*RUN, "-e", "ENC_KEYS=", "rauthy-configure", stderr=sp.PIPE)
         raise AssertionError("Restore accepted missing Rauthy keys")
@@ -227,6 +232,8 @@ def recover(source, target, root, label, origin, browser, state, guid, legacy, p
     time.sleep(3)
     target.compose(*RUN, "openbao-bootstrap")
     target.boot(origin)
+    with urlopen(origin + "/api/system/integrations", timeout=10) as response:
+        assert json.load(response)["search"] in ("Ready", 1)
     assert target.sql("SELECT value FROM public.recovery_probe") == "before"
     assert target.bao("get", "-field=value", "secret/recovery") == "before"
     assert target.sql(grants, "openfgadb") == rights
@@ -234,72 +241,17 @@ def recover(source, target, root, label, origin, browser, state, guid, legacy, p
     assert target.sql(identity) == owners
     provider("users/" + bob["id"], "PUT", dict(bob, groups=[]))
     browser("demoted", state)
-    target.compose("stop", "--timeout", "5")
-    source.boot(origin)
-    assert source.sql("SELECT value FROM public.recovery_probe") == "after"
-    assert source.bao("get", "-field=value", "secret/recovery") == "after"
-    browser("rollback", state)
-    assert source.sql(identity) == owners
-    print("PASS isolated recovery and rollback", flush=True)
+    print("PASS isolated recovery", flush=True)
 
 
-def convert(stack, users, ids, issuer, private, browser):
-    # Only the previous directory is synthetic. Pin the fixture IDs before
-    # first boot and verify them against the real provider before binding.
-    sys.path.insert(0, str(INSTALL.parent / "rauthy"))
-    import cutover
-    import import_identities as migration
-
-    endpoint = "http://" + stack.read("port", "openfga", "8080")
-    token = private["OPENFGA_API_TOKEN"]
-    store, = migration.api(endpoint + "/stores", "Bearer " + token)["stores"]
-    expected, people, proposed = {}, {}, {}
-    for name, user in users.items():
-        sub = str(uuid4())
-        proposed[sub] = ids[name]
-        people[sub] = dict(type="internal", username=name, enabled=True, email=user["email"],
-                           groups=["users" if name == "member" else "admins"])
-        expected[name] = dict(subject=sub)
-        if name != "member":
-            playlist = str(uuid4())
-            stack.sql(f"""INSERT INTO auth.froststream_users(id,authentik_subject_id,display_name,preferences)
-                        VALUES (gen_random_uuid(), '{sub}', '{name}', '{{}}');
-                        INSERT INTO playlists.user_playlists(playlist_id,owner_subject,name)
-                        VALUES ('{playlist}', '{sub}', 'Private');""")
-            expected[name]["playlist"] = playlist
-
-    with patch.dict(os.environ, PG_CONTAINER=stack.read("ps", "-q", "postgres"), PGUSER=private["POSTGRES_USER"],
-                    RAUTHY_AUTHORITY=issuer, RAUTHY_ADMIN_EMAIL=private["RAUTHY_ADMIN_EMAIL"],
-                    RAUTHY_API_KEY=private["RAUTHY_DIRECTORY_API_KEY"], OPENFGA_ENDPOINT=endpoint,
-                    OPENFGA_API_TOKEN=token, OPENFGA_STORE_ID=store["id"], OPENFGA_BOOTSTRAP_OWNER_SUB="",
-                    OPENFGA_AUTHORIZATION_MODEL_ID=""):
-        db = migration.database()
-        snapshot = dict(issuer=issuer, users=people, groups=["admins", "users"], owners=[], store=store["id"],
-                        tuples=migration.tuples(), local=db["local"], ownership=db["ownership"], policies=db["policies"])
-        review = migration.plan(snapshot, db["bindings"], proposed)
-        assert not review["errors"]
-        approved = migration.digest(review)
-        migration.freeze(review)
-        migration.verify(review)
-        migration.bind(review)
-        cutover.reconcile(*cutover.check_target(review, approved))
-        assert cutover.check_target(review, approved) == ([], [])
-        state = browser("seed", expected)
-        assert cutover.check_target(review, approved) == ([], [])
-        cutover.accept(review, approved, state["alice"]["subject"])
-        assert migration.database()["allocation"]
-        print("PASS reviewed conversion, pre-existing private playlists and admin acceptance", flush=True)
-        return state
-
-
-def exercise(root, converted):
+def exercise(root):
     project = "fs-recovery-" + secrets.token_hex(6)
     api, auth = port(), port()
     while auth == api:
         auth = port()
     origin = f"http://localhost:{api}"
     folder = root / "full"
-    prepare(folder, project, api, auth, converted)
+    prepare(folder, project, api, auth)
     source = Stack(folder, project)
     target = Stack(root / "restore", project + "-restore")
     private = settings(folder / ".env")
@@ -316,24 +268,20 @@ def exercise(root, converted):
 
     def browser(stage, previous=None):
         result = sp.run(["node", INSTALL / "check-rauthy.mjs"], check=True, text=True, stdout=sp.PIPE,
-                        input=json.dumps(dict(origin=origin, issuer=issuer, users=users, stage=stage, previous=previous, collectTicket=True)))
+                        input=json.dumps(dict(origin=origin, issuer=issuer, users=users, stage=stage, previous=previous)))
         return json.loads(result.stdout)
 
     with ExitStack() as cleanup:
         cleanup.callback(source.remove_builds)
         cleanup.callback(source.cleanup)
         cleanup.callback(target.cleanup)
-        ids = {name: secrets.token_hex(12) for name in ["alice", *users]} if converted else {}
-        provision(source, users, key, ids)
+        provision(source, users, key)
         users["alice"] = dict(email=private["RAUTHY_OPERATOR_EMAIL"], password=private["RAUTHY_OPERATOR_PASSWORD"])
         source.boot(origin)
         bob = provider("users/email/bob%40example.test")
-        if converted:
-            state = convert(source, users, ids, issuer, private, browser)
-        else:
-            state = browser("seed")
-        legacy = state["bob"]["subject"]
-        guid = source.sql(f"SELECT id FROM auth.froststream_users WHERE authentik_subject_id='{legacy}'")
+        state = browser("seed")
+        subject = state["bob"]["subject"]
+        guid = source.sql(f"SELECT id FROM auth.froststream_users WHERE authentik_subject_id='{subject}'")
         assert guid
 
         def signing_keys():
@@ -344,24 +292,21 @@ def exercise(root, converted):
         assert signing_keys() - before, "Signing key did not rotate"
         print("PASS signing key rotation", flush=True)
         source.compose("stop", "frontend", "webapi", "rauthy")
-        source.compose(*RUN, "webapi", "--invalidate-auth-sessions", "FROSTSTREAM_AUTH_SESSIONS")
         source.boot(origin)
         browser("restart", state)
-        del state["ticket"]
         source.bao("put", "secret/recovery", "value=before")
         source.sql("CREATE TABLE public.recovery_probe(value text); INSERT INTO public.recovery_probe VALUES ('before')")
         for mode in ("logical", "physical"):
             label = source.job("jobs", name="recovery", type="full", mode=mode, includeOpenBao=True)
             source.job("verify", label=label, deep=True)
-        recover(source, target, root, label, origin, browser, state, guid, legacy, provider, bob)
+        recover(source, target, root, label, origin, browser, state, guid, subject, provider, bob)
 
 
 if __name__ == "__main__":
     if not __debug__:
         raise SystemExit("Recovery verification requires Python assertions")
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--converted", action="store_true", help="Apply a reviewed identity map before browser login")
-    args = parser.parse_args()
+    parser.parse_args()
     os.umask(0o077)
     with tempfile.TemporaryDirectory(prefix="fs-recovery-") as directory:
-        exercise(Path(directory), args.converted)
+        exercise(Path(directory))

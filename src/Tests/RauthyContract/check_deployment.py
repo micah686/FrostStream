@@ -16,7 +16,6 @@ def run(folder, subnet=None):
     tls = subnet is not None
     spec = yaml.safe_load((folder / "docker-compose.yaml").read_text())
     services = spec["services"]
-    assert not any("authentik" in name for name in services)
     assert services["rauthy"]["image"] == RAUTHY.split(":0.38.3")[0] + "@" + RAUTHY.split("@")[1]
     assert services["webapi"]["depends_on"]["rauthy-verify"]["condition"] == "service_completed_successfully"
     web = services["webapi"]["environment"]
@@ -165,7 +164,7 @@ def run(folder, subnet=None):
 if __name__ == "__main__":
     with tempfile.TemporaryDirectory() as temp:
         folder = Path(temp) / "full"
-        package = Path(__file__).resolve().parents[1] / "installation/package.py"
+        package = Path(__file__).resolve().parents[2] / "tooling/installation/package.py"
         subprocess.run(["python3", package, "Full", folder, "--frontend-port", str(free_port()),
                         "--rauthy-port", str(free_port())], check=True)
         run(folder)

@@ -1,6 +1,6 @@
 # Full security
 
-The Full WebAPI owns OIDC sign-in, browser sessions and OpenFGA authorization. Lite uses its own local administrator. For the issuer, client, directory key and proxy settings see the [deployment guide](../../../tooling/rauthy/DEPLOYMENT.md).
+The Full WebAPI owns OIDC sign-in, browser sessions and OpenFGA authorization. Lite uses its own local administrator. For the issuer, client, directory key and proxy settings see the [deployment guide](DEPLOYMENT.md).
 
 ## Request identity
 
@@ -25,10 +25,8 @@ Autocomplete accepts 2–128 characters, visits at most ten pages, checks at mos
 
 The configured administrator group and explicit bootstrap owner subjects receive the all-endpoints bundle. Other groups require grants. A failed membership read or write blocks the request. Revocations are applied before additions.
 
-## Existing Full installations
+## Recovery and media links
 
-Use the [cutover runbook](../../../tooling/rauthy/CUTOVER.md) with an isolated restore. Keep new identity allocation disabled through the ownership, membership and independent login checks. The offline acceptance command checks the final digest, exact bindings and effective administrator grant before enabling allocation. The legacy column and index in the two checksummed baselines store a stable application subject. External IDs belong in `auth.external_identities` in Full.
+See the [Full recovery guide](RECOVERY.md) for database, key and grant verification.
 
-Stop all WebAPI writers before invoking `--invalidate-auth-sessions FROSTSTREAM_AUTH_SESSIONS` against the installation's NATS connection. The command checks and purges only the matching KV stream, including refresh leases. It leaves other streams and Data Protection keys in place. Full uses version 2 of the BFF ticket protector and separate version 2 cast and podcast purposes. Previous authorization snapshots fail even if key material is retained. Lite preserves its existing media token formats.
-
-Sign in again to issue a channel feed link with `POST /api/media/channels/{accountId}/audio/podcast-token` or reconnect a receiver with `POST /api/media/watch/{mediaGuid}/cast-token`. Use the normal authenticated, CSRF-protected clients. Treat the URLs as credentials. Full generates a process-local cast secret by default. Set a strong private `Cast__TokenSecret` consistently on WebAPI replicas if cast credentials must survive restarts or cross replicas.
+Sign in to issue a channel feed link with `POST /api/media/channels/{accountId}/audio/podcast-token` or reconnect a receiver with `POST /api/media/watch/{mediaGuid}/cast-token`. Use the normal authenticated, CSRF-protected clients. Treat the URLs as credentials. Full generates a process-local cast secret by default. Set a strong private `Cast__TokenSecret` consistently on WebAPI replicas if cast credentials must survive restarts or cross replicas.

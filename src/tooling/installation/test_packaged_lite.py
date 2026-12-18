@@ -7,7 +7,7 @@ from email.message import Message
 from pathlib import Path
 from unittest.mock import patch
 
-spec = importlib.util.spec_from_file_location('packaged_lite', Path(__file__).with_name('check-packaged-lite.py'))
+spec = importlib.util.spec_from_file_location('packaged_lite', Path(__file__).with_name('check-package.py'))
 smoke = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(smoke)
 
@@ -36,19 +36,19 @@ class PackagedLiteTests(unittest.TestCase):
 
     def test_accepts_actual_local_admin_contract(self):
         with patch.object(smoke.urllib.request, 'urlopen', side_effect=self.responses()):
-            self.assertEqual(len(smoke.check('http://fixture')), 5)
+            self.assertEqual(len(smoke.check_lite('http://fixture')), 5)
 
     def test_rejects_spa_fallback_for_api(self):
         with patch.object(smoke.urllib.request, 'urlopen', side_effect=self.responses(wrong_api_html=True)):
             with self.assertRaisesRegex(ValueError, 'expected JSON'):
-                smoke.check('http://fixture')
+                smoke.check_lite('http://fixture')
 
     def test_rejects_identity_without_admin_group(self):
         with patch.object(smoke.urllib.request, 'urlopen', side_effect=self.responses(groups=['owner'])):
             with self.assertRaisesRegex(ValueError, 'Admin privileges'):
-                smoke.check('http://fixture')
+                smoke.check_lite('http://fixture')
 
     def test_rejects_wrong_edition(self):
         with patch.object(smoke.urllib.request, 'urlopen', side_effect=self.responses(edition='Full')):
             with self.assertRaisesRegex(ValueError, 'edition'):
-                smoke.check('http://fixture')
+                smoke.check_lite('http://fixture')

@@ -8,7 +8,6 @@ import time
 from fixture import _docker, free_port, rauthy
 
 HERE = Path(__file__).resolve().parent
-PROJECT = HERE.parents[1] / "Tests" / "RauthyContract"
 NATS = "nats:2.14@sha256:504c5f01b1ad591c4b0d39730d444bfcd91035f801e90e8d3776e56539ea728d"
 
 
@@ -46,10 +45,10 @@ def expect(proc, step):
 
 
 def main():
-    subprocess.run(["dotnet", "build", PROJECT, "-m:1", "-v:q", "-clp:NoSummary"], check=True)
+    subprocess.run(["dotnet", "build", HERE, "-m:1", "-v:q", "-clp:NoSummary"], check=True)
     origin = f"http://localhost:{free_port()}"
     with tickets() as nats, rauthy(origin) as provider, child(
-        "dotnet", PROJECT / "bin/Debug/net11.0/RauthyContract.dll"
+        "dotnet", HERE / "bin/Debug/net11.0/RauthyContract.dll"
     ) as host:
         public = dict(origin=origin, issuer=provider.issuer)
         send(host, json.dumps(dict(public, clientSecret=provider.client_secret, directoryKey=provider.directory_key, nats=nats)))

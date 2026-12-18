@@ -1,3 +1,5 @@
+> Historical report. Commands and file paths reflect the original release. See [maintainer tooling](../../tooling/README.md) for current checks.
+
 # Phase 3 — Reliable and bounded local runtime
 
 The local durable transport now records each required consumer delivery at publication, selects due work through `messaging_inbox_claim`, and claims one item per available execution slot. Handlers run after the claim transaction commits. Known routes remain SDK-free in `ApplicationJobRoutes`; tagged routes are persisted explicitly. Registering a late consumer backfills message identities in pages of 128 and fences retention until backfill completes. Startup repairs unfinished backfills.

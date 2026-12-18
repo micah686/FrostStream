@@ -1,3 +1,5 @@
+> Historical report. Commands and file paths reflect the original release. See [maintainer tooling](../../tooling/README.md) for current checks.
+
 # Phase 2 — Explicit edition infrastructure and identity
 
 The edition hosts now own provider composition. `Shared/Core`, `Shared/Contracts`, shared feature modules, and `Shared/Persistence` have no NATS, PostgreSQL, SQLite, Typesense, or VaultSharp SDK dependency. `Shared/Persistence` retains the existing operation-specific SQL, EF mappings, mutation/retry rules, and storage contracts through narrow provider hooks.

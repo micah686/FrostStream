@@ -1,6 +1,6 @@
 # Installation and recovery
 
-Run commands from the repository root. Use a unique Compose project and new private output directory per installation. The installer refuses to overwrite existing output. The [Full deployment guide](../../tooling/rauthy/DEPLOYMENT.md) covers local and HTTPS setup. For an existing Full installation, follow the [cutover and rollback procedure](../../tooling/rauthy/CUTOVER.md) before changing identity providers. Preserve the previous release and its matched recovery set for historical restores.
+Run commands from the repository root. Use a unique Compose project and new private output directory per installation. The installer refuses to overwrite existing output. The [Full deployment guide](../../AppHost/Full/Security/DEPLOYMENT.md) covers local and HTTPS setup.
 
 ## Generate and start
 
@@ -50,10 +50,10 @@ Phase 5's Lucene-only measurements remain available. The physical 8 GB / combine
 | --- | --- |
 | Lite SQLite | In-process snapshot includes application, workflow, inbox/queue, staged objects and encrypted secrets. Keep `<label>.sqlite`, its **complete** `<label>.sqlite.keys/`, and `<label>.sqlite.recovery.json` together. |
 | Lite key ring | Data Protection keys under the configured key path are essential. A database alone cannot recover encrypted secrets. Snapshots copy the complete ring, including retired keys. |
-| Full PostgreSQL | BackupService/pgBackRest covers the entire physical cluster, including any retained legacy databases. Logical backups cover `froststreamdb`, `rauthydb` and `openfgadb`. Preserve database roles separately. Retain the repository and required archived WAL. |
+| Full PostgreSQL | BackupService/pgBackRest covers the entire physical cluster. Logical backups cover `froststreamdb`, `rauthydb` and `openfgadb`. Preserve database roles separately. Retain the repository and required archived WAL. |
 | Full OpenBao | Each successful core backup has paired `openbao/<label>.raft-snapshot`, KV fallback `.json`, and mandatory `.sha256` sidecars. Raft storage is authoritative; KV fallback does not restore auth, policies or token state. Retain original unseal/recovery material separately (`openbao-bootstrap/init.env` in the generated local profile). |
 | Full identity | Escrow private settings, the verified Rauthy config volume, `ENC_KEY_ACTIVE`, every required `ENC_KEYS` key, client credentials, API keys and the database login independently of database backups. |
-| Full Data Protection | Preserve the entire `froststream-data-protection-keys` volume. At issuer switch, invalidate only the browser ticket bucket. Version 2 Full cast and podcast credentials require signed-in users to replace feed URLs and reconnect receivers. |
+| Full Data Protection | Preserve the entire `froststream-data-protection-keys` volume. |
 | Media and retained sidecars | Operator owns a separate backup of configured local/network/object storage. SQLite/pgBackRest snapshots do **not** include media bytes, caption sources, thumbnails or chat sidecars. Restore those before derived-index rebuilds. |
 | ClickHouse | Operator owns independent chat backup if sidecars are not retained. With all `live_chat.json` and required emote sidecars retained, it can be rebuilt with the application's live-chat backfill. Core database backup does not include ClickHouse volume data. |
 | Search | Separate, derived volume. Rebuild from restored records and source sidecars; do not treat a newer retained index as authoritative. |
@@ -77,7 +77,7 @@ Set `Persistence__Sqlite__Path=/data/recovered/core.sqlite` and `Secrets__Local_
 
 ## Full offline restore
 
-Use the [paired recovery guide](../../tooling/recovery/RAUTHY_RECOVERY.md) for current backups. For historical pre-switch sets, use the exact archived release, its matching provider, settings, keys and restore instructions in isolation. Rehearse the conversion again before promoting an old set.
+Use the [paired recovery guide](../../AppHost/Full/Security/RECOVERY.md) for the escrow inventory and restore checks.
 
 Keep BackupService reachable on port 25900 with its private `BACKUP_RESTORE_UI_TOKEN`; the internal API is blocked on that port. The restore UI and its liveness probe work with NATS/PostgreSQL stopped. Use `up -d --no-deps backupservice` to start it independently. Preserve backup roots, bootstrap material, configured service credentials, media and browser keys before restoring.
 
@@ -96,10 +96,11 @@ The Full browser runners create and remove their own disposable projects and vol
 python3 src/tooling/recovery/verify-baselines.py
 dotnet build FrostStream.slnx -m:1
 dotnet run --project src/Tests/UnitTests/UnitTests.csproj
-python3 src/tooling/rauthy/check_import.py
+python3 src/Tests/RauthyContract/run.py
 python3 src/tooling/recovery/check-rauthy-recovery.py
-python3 src/tooling/recovery/check-rauthy-recovery.py --converted
-python3 src/tooling/recovery/verify-lite-recovery.py .artifacts/disposable-lite --project froststream-phase6-lite --output /tmp/lite-recovery.json
+python3 src/tooling/installation/package.py Lite .artifacts/disposable-lite
+docker compose -p froststream-recovery-lite -f .artifacts/disposable-lite/docker-compose.yaml build
+python3 src/tooling/recovery/verify-lite-recovery.py .artifacts/disposable-lite --project froststream-recovery-lite --output /tmp/lite-recovery.json
 ```
 
 See [current validation](../verification/current-validation.md) for the latest scope and limitations.

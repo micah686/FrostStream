@@ -51,13 +51,12 @@ public sealed class IdentityConsumerService(
         var result = await command.ExecuteScalarAsync(ct);
         if (!reverse && result is null)
         {
-            // Import takes an exclusive row lock. A separate SELECT after ON CONFLICT sees
+            // A separate SELECT after ON CONFLICT sees
             // a concurrent winner's committed row even when the INSERT snapshot did not.
             var lookup = command.CommandText;
             command.CommandText = """
                 INSERT INTO auth.external_identities(issuer, external_sub, subject_id, enabled)
-                SELECT @issuer, @key, gen_random_uuid()::text, true
-                FROM auth.identity_allocation WHERE singleton AND allowed FOR SHARE
+                VALUES (@issuer, @key, gen_random_uuid()::text, true)
                 ON CONFLICT (issuer, external_sub) DO NOTHING
                 """;
             await command.ExecuteNonQueryAsync(ct);

@@ -1,3 +1,5 @@
+> Historical report. Commands and file paths reflect the original release. See [maintainer tooling](../../tooling/README.md) for current checks.
+
 # Phase 1 — reusable libraries and thin hosts
 
 The five projects under `Shared/Modules` are class libraries. Their assembly names and application namespaces remain unchanged, including embedded schemas and the OpenFGA model. Each Full executable now owns its entry point, settings, launch profile and Dockerfile under `Full/Hosts`. Lite still composes all five libraries in one process.

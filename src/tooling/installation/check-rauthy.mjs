@@ -11,7 +11,7 @@ const { chromium, request } = createRequire(new URL('../../Frontend/package.json
 const { values } = parseArgs({ options: {
   'media-url': { type: 'string' }, 'media-file': { type: 'string' }, 'import-media-file': { type: 'string' },
 }});
-const { origin, issuer, users, stage, previous, collectTicket } = JSON.parse(readFileSync(0));
+const { origin, issuer, users, stage, previous } = JSON.parse(readFileSync(0));
 for (const url of [origin, issuer]) assert.equal(new URL(url).hostname, 'localhost');
 const browser = await chromium.launch();
 const actors = {}, state = {};
@@ -83,13 +83,6 @@ async function isolation(label, other) {
 }
 
 try {
-  if (stage === 'restart') {
-    step = 'ticket invalidation at cutover';
-    assert(previous.ticket);
-    const stale = await request.newContext({ baseURL: origin, extraHTTPHeaders: { Cookie: 'fs_session=' + previous.ticket } });
-    try { expect(await stale.get('/api/auth/me'), 401); }
-    finally { await stale.dispose(); }
-  }
   for (const label of ['alice', 'bob', 'member']) actors[label] = await login(label);
   const { alice } = actors;
   const api = alice.context.request;
@@ -116,7 +109,7 @@ try {
     const media = await verifyMedia(alice, origin, values['media-url'], values['media-file'], values['import-media-file']);
     assert(media.passed);
   }
-  if (stage === 'rollback' || stage === 'restore') {
+  if (stage === 'restore') {
     for (const name of ['alice', 'bob']) {
       const { context, headers } = actors[name];
       expect(await context.request.delete(playlists + '/' + state[name].playlist, { headers }), 204);
@@ -130,11 +123,6 @@ try {
   const replay = await request.newContext({ baseURL: origin, extraHTTPHeaders: { Cookie: 'fs_session=' + cookie.value } });
   try { expect(await replay.get('/api/auth/me'), 401); }
   finally { await replay.dispose(); }
-  if (stage === 'seed' && collectTicket) {
-    // Only the private pipe to the fixture receives this still-valid ticket.
-    state.ticket = (await actors.bob.context.cookies()).find(c => c.name === 'fs_session').value;
-    expect(await actors.bob.context.request.get('/api/auth/me'), 200);
-  }
   console.error('PASS browser', stage);
   console.log(JSON.stringify(state));
 } catch (error) {

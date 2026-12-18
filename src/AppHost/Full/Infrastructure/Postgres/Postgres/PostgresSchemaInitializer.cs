@@ -65,13 +65,6 @@ internal sealed class PostgresSchemaInitializer(NpgsqlDataSource source) : IAppl
                 enabled boolean NOT NULL,
                 PRIMARY KEY (issuer, external_sub)
             );
-            CREATE TABLE IF NOT EXISTS auth.identity_allocation (
-                singleton boolean PRIMARY KEY CHECK (singleton),
-                allowed boolean NOT NULL,
-                review_sha256 char(64)
-            );
-            INSERT INTO auth.identity_allocation(singleton, allowed) VALUES (true, @fresh)
-                ON CONFLICT (singleton) DO NOTHING;
             CREATE TABLE IF NOT EXISTS jobs.worker_capacities (
                 worker_id text PRIMARY KEY,
                 max_active_jobs integer NOT NULL CHECK (max_active_jobs BETWEEN 1 AND 32)
@@ -89,7 +82,6 @@ internal sealed class PostgresSchemaInitializer(NpgsqlDataSource source) : IAppl
             CREATE INDEX IF NOT EXISTS ix_jobs_collection_worker_leases_worker_id_released_at_expires_at
                 ON jobs.collection_worker_leases(worker_id, released_at, expires_at);
             """;
-        command.Parameters.AddWithValue("fresh", !existing);
         command.ExecuteNonQuery();
         cancellationToken.ThrowIfCancellationRequested(); transaction.Commit();
     }

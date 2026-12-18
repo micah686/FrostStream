@@ -1,36 +1,17 @@
-# Rauthy cutover verification — December 16, 2026
+# Full and Lite verification — December 16, 2026
 
-The [operator runbook](../../tooling/rauthy/CUTOVER.md) describes the per-installation gates. This evidence comes from disposable services. No live issuer, user credentials, backups or retention settings were changed.
+These results came from disposable installations. See [deployment](../../AppHost/Full/Security/DEPLOYMENT.md) and [recovery](../../AppHost/Full/Security/RECOVERY.md) for current commands.
 
 | Gate | Evidence and scope |
 | --- | --- |
-| Previous release | The [conversion rehearsal](../../tooling/rauthy/check_import.py) used DataBridge from `b2e0052a` to initialize and reopen a restored copy. The directory supplied synthetic paginated responses. The current importer retained stable IDs across a new account, a late playlist addition, a fresh final restore and repeated apply. Two obsolete memberships were removed, one was added, and reconciliation on retry had no work. The old executable reopened the original database with the original GUIDs and the final playlist under the correct owner. |
-| Ownership and authorization | Real PostgreSQL, OpenBao and OpenFGA checks covered two private owners, secret isolation, an account with a grant before login and disabled access. The frozen acceptance step rejected an ordinary subject and a repeated acceptance. The [browser contract](../../tooling/rauthy/run.py) exercised real Rauthy 0.38.3, token rotation, refresh, expiry, demotion and logout. The NATS test preserved an unrelated KV entry across two purges. |
-| Packaged Full | The [fresh and converted runs](../../tooling/recovery/RAUTHY_RECOVERY.md) use the 20-service manifest and start the services needed for the browser and recovery checks. Neither starts a legacy identity service. The converted run compares three reviewed UUIDs and two pre-existing private playlists through the frontend. Both runs check catalog access, directory lookup, cross-owner denial, stale cookie rejection after the maintenance command, refresh and logout. |
-| Restore | Deep verification covers logical dumps and a physical PostgreSQL restore. The separate recovery project checks the paired OpenBao snapshot, original keys, user GUIDs, grants, login and demotion. It rejects missing encryption keys. Rollback to the source Rauthy project preserves post-backup changes. A full legacy browser rollback still needs an installation rehearsal. |
+| Packaged Full | The fresh installation checked browser login, directory lookup, catalog access, private playlist isolation, refresh and logout. |
+| Restore | Deep verification covers logical dumps and a physical PostgreSQL restore. The separate recovery project checks the paired OpenBao snapshot, original keys, user GUIDs, grants, login and demotion. It rejects missing encryption keys. |
 | Deployment and Lite | Disposable HTTP and HTTPS identity deployments checked restart, credential handling and certificate trust. A separate three-service Lite package served the frontend, local Admin session and SQLite capabilities with no identity provider. The smoke test used a disposable data volume. |
-| Automated tests | .NET 11 build passed with NU1903 warnings for `Microsoft.Bcl.Cryptography` 10.0.2. All 704 unit tests passed. Of 105 integration tests, 104 passed and the real NFS export test was skipped. Backup bundle checks, 29 architecture tests, 14 installation tests, eight offline conversion tests, SQL fingerprints and provider and composition boundary checks passed. Full rejects prior cast and podcast tokens with unchanged keys. Lite retains the old formats. |
+| Automated tests | .NET 11 build passed with NU1903 warnings for `Microsoft.Bcl.Cryptography` 10.0.2. All 704 unit tests passed. Of 105 integration tests, 104 passed and the real NFS export test was skipped. Backup bundle checks, 29 architecture tests, 14 installation tests, SQL fingerprints and provider and composition boundary checks passed. Full rejects prior cast and podcast tokens with unchanged keys. Lite retains the old formats. |
 
 The rehearsal waits for OpenFGA provisioning before recording grants. The packaged OpenBao bootstrap waits for authenticated access after unseal because the Raft leader may still be unavailable. An isolated reproduction failed twice in six attempts before that change and passed all six attempts afterward.
 
-## Remaining provider references
-
-Run `git grep -ilE 'authentik|akadmin|/application/o/|/api/v3/core/'` from the root. The remaining categories are intentional.
-
-- The immutable PostgreSQL and SQLite baselines, captured SQLite manifest and EF mapping retain `authentik_subject_id` and its indexes. The recovery checks read the same compatibility column. It stores the stable application subject.
-- The implementation plan, conversion tooling and operating procedures document the source provider and rollback.
-- Package validation, deployment checks and negative tests reject obsolete services, configuration, invalid groups or the previous issuer.
-- Historical implementation reports, the earlier verification below, evidence files and `src/tooling/performance/current-resource-measurement.json` describe previous releases. They are preserved as recorded.
-
-Actual maintenance notices, user recovery and MFA enrollment, public HTTPS routing, client reauthorization, rollback timing, credential revocation and eventual resource removal require the installation owner. Keep the prior release recoverable until the agreed deadline and a successful restore of a new backup.
-
----
-
 # Historical Phase 0 gate verification — 2026-10-11
-
-The following observations and commands describe the earlier release. Use the current [installation and recovery guide](../implementation-history/installation-recovery.md) for operations.
-
-These checks exercise the current implementation after Phases 1–7, not the historical Phase 0 binaries. Phase 0 acceptance remains open.
 
 ## Lite local storage path
 
@@ -50,7 +31,7 @@ The media checker now polls for asynchronous durable job persistence, records or
 
 Large-corpus measurement uses the deterministic Phase 5 synthetic Lucene fixture: 10,000 media, 100,000 captions and 250,000 comments. It does not seed Full's PostgreSQL/Typesense pipeline or the hash-pinned Phase 0 JSONL fixture. The expanded test measures 20 searches after advisory index-data eviction and can hold the initialized index idle for 900 seconds. Advisory `POSIX_FADV_DONTNEED` is not proof of fully cold filesystem/metadata caches; service initialization occurs before query timing. Full corpus ingestion, verified cold-cache latency and successful combined workloads remain open. See the machine-readable verification evidence for measured values.
 
-The expanded benchmark passed (one opt-in test, 16 minutes 23 seconds). [Machine-readable measurements](../../tooling/performance/current-corpus-measurement.json):
+The expanded benchmark passed (one opt-in test, 16 minutes 23 seconds). [Machine-readable measurements](evidence/current-corpus-measurement.json):
 
 | Measurement | Observed |
 | --- | --- |
@@ -66,28 +47,8 @@ Cold-labelled queries exclude reopening/initialization; the 3.07-second reopen o
 
 The development host has 16 logical CPUs and approximately 30.46 GiB RAM. Container accounting includes child processes; host cache/available memory is sampled separately and is not attributed exclusively to FrostStream. These results do not certify the physical 8 GB gate. The container interval includes media checks followed by inactivity, so it is an activity sample rather than a clean 15-minute full-system idle acceptance run. Optional ClickHouse is disabled.
 
-The 900.04-second container interval collected 180 samples: peak aggregate container memory was 2.63 GiB, minimum host available memory was 12.24 GiB, and host `Cached` ranged from 8.97 to 11.61 GiB. Cumulative container CPU increased by 58.92 seconds (6.55% of one core averaged across this mixed interval). Lifetime-average CPU percentages from Podman were not used for this calculation. No successful transcode ran, so this does not characterize FFmpeg load. [Resource summary](../../tooling/performance/current-resource-measurement.json), [startup evidence](evidence/standard-compose-verification.json), and [media evidence](evidence/full-media-verification.json) are committed without credentials; raw samples remain ignored.
+The 900.04-second container interval collected 180 samples: peak aggregate container memory was 2.63 GiB, minimum host available memory was 12.24 GiB, and host `Cached` ranged from 8.97 to 11.61 GiB. Cumulative container CPU increased by 58.92 seconds (6.55% of one core averaged across this mixed interval). Lifetime-average CPU percentages from Podman were not used for this calculation. No successful transcode ran, so this does not characterize FFmpeg load. [Resource summary](evidence/current-resource-measurement.json), [startup evidence](evidence/standard-compose-verification.json), and [media evidence](evidence/full-media-verification.json) are committed without credentials; raw samples remain ignored.
 
-Reproduction from `new_refactor_src` (private package files are not committed):
-
-```sh
-python3 tooling/installation/package.py Full .artifacts/packages/froststream-install-standard-v5 --frontend-port 25000
-DOCKER_HOST=unix:///run/user/1000/podman/podman.sock /tmp/frost-docker-compose \
-  -p froststream-install-standard-v5 -f .artifacts/packages/froststream-install-standard-v5/docker-compose.yaml up -d --build
-python3 tooling/installation/check-package.py Full .artifacts/packages/froststream-install-standard-v5 --base-url http://127.0.0.1:25000
-# Generate two distinct FFmpeg videos, serve fixture.mp4 on port 25333,
-# and copy import.mp4 to the owned worker's /app/incoming/phase0-import.mp4.
-node tooling/installation/check-authentik.mjs --playwright-module /tmp/frost-phase0-browser/node_modules/playwright/index.mjs \
-  --env-file .artifacts/packages/froststream-install-standard-v5/.env \
-  --media-url http://host.containers.internal:25333/fixture.mp4 \
-  --media-file /tmp/frost-phase0-media/fixture.mp4 --import-media-file /tmp/frost-phase0-media/import.mp4 \
-  --output .artifacts/test-results/standard-v5-media-distinct.json
-FROSTSTREAM_LUCENE_BENCHMARK_REPORT=/tmp/frost-phase0-corpus-expanded.json \
-FROSTSTREAM_BENCHMARK_IDLE_SECONDS=900 dotnet run --no-build --project Tests/UnitTests/UnitTests.csproj \
-  -- --treenode-filter '/*/*/LuceneBenchmarkTests/*'
-python3 tooling/performance/measure-containers.py --project froststream-install-standard-v5 --seconds 900 \
-  --output .artifacts/test-results/standard-v5-resources.json
-```
 
 The media checker exits nonzero when either HLS check fails, while retaining the successful independent checks and cleaning up browser identities/playlists. Fixture media/storage records remain in the disposable installation for inspection. Raw private build/start logs and resource samples remain under ignored `.artifacts/` or `/tmp/`.
 

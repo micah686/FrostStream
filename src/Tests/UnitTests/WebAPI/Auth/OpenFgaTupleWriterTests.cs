@@ -33,13 +33,13 @@ public sealed class OpenFgaTupleWriterTests
             : StubHttpMessageHandler.Json("{}"));
         var writer = Build(handler, storeId: "store-1");
 
-        // "authentik Admins" contains a space and can never be an OpenFGA object id.
-        await writer.SyncUserGroupsAsync("abc", ["authentik Admins", "admins"]);
+        // "invalid Admins" contains a space and can never be an OpenFGA object id.
+        await writer.SyncUserGroupsAsync("abc", ["invalid Admins", "admins"]);
 
         var writes = handler.Requests.Where(r => r.Path.EndsWith("/write")).ToArray();
         writes.ShouldHaveSingleItem();
         writes[0].Body!.ShouldContain("group:admins");
-        writes[0].Body!.ShouldNotContain("authentik");
+        writes[0].Body!.ShouldNotContain("invalid");
         writes[0].Body!.ShouldContain("\"writes\"");
         writes.ShouldNotContain(r => r.Body!.Contains("\"deletes\""));
     }

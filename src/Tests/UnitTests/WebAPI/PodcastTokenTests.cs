@@ -76,7 +76,7 @@ public sealed class PodcastTokenTests
     }
 
     [Test]
-    public void Full_Rejects_Pre_Cutover_Media_Links_With_The_Same_Keys()
+    public void Full_Rejects_Previous_Format_Media_Links_With_The_Same_Keys()
     {
         var keys = new EphemeralDataProtectionProvider();
         var castOptions = Options.Create(new CastTokenOptions { TokenSecret = Guid.NewGuid().ToString("N") });

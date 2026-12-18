@@ -1,3 +1,5 @@
+> Historical report. Commands and file paths reflect the original release. See [maintainer tooling](../../tooling/README.md) for current checks.
+
 > Historical Phase 0 inventory. Phase 5 now uses embedded Lucene in Lite, removes its Typesense dependency, and generates three services (four with optional ClickHouse), with loopback frontend publishing. Current evidence: `../docs/implementation-history/README.md`. The observations below describe the captured baseline.
 
 # Phase 0 architecture and boundary baseline
