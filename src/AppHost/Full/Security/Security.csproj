@@ -11,6 +11,7 @@
     <ProjectReference Include="../Infrastructure/Infrastructure.csproj" />
     <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" />
     <PackageReference Include="Microsoft.AspNetCore.Authentication.OpenIdConnect" />
+    <PackageReference Include="Microsoft.Bcl.Cryptography"/>
     <EmbeddedResource Include="Auth/OpenFgaModel.json" LogicalName="WebAPI.Auth.OpenFgaModel.json" />
   </ItemGroup>
 </Project>

@@ -2,7 +2,6 @@ using System.Security.Cryptography;
 using System.Text;
 using BackupService;
 using BackupService.PgBackRest;
-using BackupService;
 using BackupService.PgBackRestWrapper;
 using BackupService.Recovery;
 using Conduit.NATS;

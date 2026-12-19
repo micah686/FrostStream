@@ -141,7 +141,7 @@ public sealed class ImportSessionRepository(DataBridgeDbContext db, IClock clock
         CancellationToken ct = default)
     {
         var session = db.Database.IsRelational()
-            ? await db.ImportSessions.FromSqlInterpolated(db.ParameterizedSql("Mutation.LockImportSession", sessionId)).SingleOrDefaultAsync(ct)
+            ? await db.ImportSessions.FromSql(db.ParameterizedSql("Mutation.LockImportSession", sessionId)).SingleOrDefaultAsync(ct)
             : await db.ImportSessions.FirstOrDefaultAsync(x => x.SessionId == sessionId, ct);
         if (session is null)
             return null;

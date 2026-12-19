@@ -252,22 +252,22 @@ public sealed class UserPlaylistsRepository(DataBridgeDbContext db, IClock clock
 
     private async Task ShiftPositionsUpAsync(Guid playlistId, int fromPosition, CancellationToken ct)
     {
-        await db.Database.ExecuteSqlInterpolatedAsync(
+        await db.Database.ExecuteSqlAsync(
             db.ParameterizedSql("UserPlaylistsRepository.ShiftPositionsUpAsync.1", PositionOffset, playlistId, fromPosition),
             ct);
 
-        await db.Database.ExecuteSqlInterpolatedAsync(
+        await db.Database.ExecuteSqlAsync(
             db.ParameterizedSql("UserPlaylistsRepository.ShiftPositionsUpAsync.2", PositionOffset, playlistId, PositionOffset),
             ct);
     }
 
     private async Task ShiftPositionsDownAsync(Guid playlistId, int afterPosition, CancellationToken ct)
     {
-        await db.Database.ExecuteSqlInterpolatedAsync(
+        await db.Database.ExecuteSqlAsync(
             db.ParameterizedSql("UserPlaylistsRepository.ShiftPositionsDownAsync.1", PositionOffset, playlistId, afterPosition),
             ct);
 
-        await db.Database.ExecuteSqlInterpolatedAsync(
+        await db.Database.ExecuteSqlAsync(
             db.ParameterizedSql("UserPlaylistsRepository.ShiftPositionsDownAsync.2", PositionOffset, playlistId, PositionOffset),
             ct);
     }
