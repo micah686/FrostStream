@@ -12,7 +12,8 @@ public static class StartOpenFga
         PostgresResources postgres,
         AppHostHardeningOptions hardening)
     {
-        var migrate = builder.AddOpenFgaMigration(postgres);
+        var skipSetup = builder.ExecutionContext.IsRunMode && File.Exists(Path.Combine(AppContext.BaseDirectory, ".first_run"));
+        var migrate = skipSetup ? null : builder.AddOpenFgaMigration(postgres);
 
         var server = builder
             .AddContainer("openfga", ContainerImages.OpenFga, ContainerImages.OpenFgaTag)
@@ -20,24 +21,10 @@ public static class StartOpenFga
             // Internal-only: the compose export keeps this off the host network.
             .WithHttpEndpoint(port: Ports.OpenFga, targetPort: 8080, name: "http")
             .WithOpenFgaDatastore(postgres)
-            .WaitForCompletion(migrate)
             .WaitFor(postgres.OpenFgaDb);
         
-        if (Helpers.DevelopmentToolsEnabled)
-        {
-        var studio = builder
-            .AddContainer("openfga-studio", "ghcr.io/prakashm88/openfga-studio", Environment.GetEnvironmentVariable("OPENFGA_STUDIO_IMAGE_TAG") ?? "latest")
-            .WithHttpEndpoint(port: Ports.OpenFgaStudio, targetPort: 3000, name: "http")
-            .WithExternalHttpEndpoints()
-            // Tell Studio not to run its own embedded OpenFGA.
-            .WithEnvironment("DISABLE_LOCAL_OPENFGA", "true")
-            // Internal container-to-container URL.
-            // Use targetPort 8080, not the host-mapped Aspire port 8081.
-            .WithEnvironment("OPENFGA_ENDPOINT", "http://openfga:8080")
-
-            .WaitFor(server);
-        }
-
+        if (migrate is not null) server.WaitForCompletion(migrate);
+        
         IResourceBuilder<ParameterResource>? apiToken = null;
         if (hardening.EnableFgaAuthenticatedEndpoints)
         {

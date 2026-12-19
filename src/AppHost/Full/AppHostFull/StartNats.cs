@@ -70,17 +70,5 @@ public static class StartNats
             Environment.GetEnvironmentVariable("NATS_UI_JWT_SECRET") ?? Guid.NewGuid().ToString(),
             publishValueAsDefault: false,
             secret: true);
-
-        var natsUi = builder
-            .AddContainer("nats-ui", "klinux/nats-ui", "0.4.0")
-            .WithHttpEndpoint(port: Ports.NatsUi, targetPort: 8080, name: "http")
-            .WithExternalHttpEndpoints()
-            .WithEnvironment("PORT", "8080")
-            .WithEnvironment("BASE_URL", "http://localhost:" + Ports.NatsUi)
-            .WithEnvironment("NATS_URL", nats)
-            .WithEnvironment("ADMIN_USER", adminUser) //ui login
-            .WithEnvironment("ADMIN_PASS", adminPass) //ui password
-            .WithEnvironment("JWT_SECRET", jwtSecret)
-            .WithReference(nats);
     }
 }

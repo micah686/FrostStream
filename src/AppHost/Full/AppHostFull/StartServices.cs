@@ -206,9 +206,10 @@ public static class StartServices
             .WithEnvironment("OpenFga__Endpoint", openFga.Endpoint)
             .WithEnvironment("Auth__Authority", rauthy.Authority)
             .WithEnvironment("Rauthy__DirectoryApiKey", rauthy.DirectoryKey)
-            .WaitForCompletion(rauthy.Verifier)
-            .WithComposeDependencyCondition(rauthy.Verifier.Resource.Name, "service_completed_successfully")
             .WaitFor(openFga.Server);
+
+        if (rauthy.Verifier is not null) webapi.WaitForCompletion(rauthy.Verifier)
+            .WithComposeDependencyCondition(rauthy.Verifier.Resource.Name, "service_completed_successfully");
 
         if (isPublishMode && rauthy.Loopback)
             webapi.WithEnvironment("Auth__LoopbackBackchannel", "http://rauthy:8080");

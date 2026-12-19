@@ -3,9 +3,12 @@ using Aspire.Hosting;
 using Aspire.Hosting.ApplicationModel;
 using DotNetEnv;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 using System.Security.Cryptography;
 
 var builder = DistributedApplication.CreateBuilder(args);
+
 
 var compose = builder.AddDockerComposeEnvironment("aspire-docker-demo")
     // WithLocalComposeBuild pins literal image names in the yaml, so the publisher's
@@ -91,7 +94,29 @@ var backupApiToken = builder.AddParameter(
 var backupService = StartBackupService.Start(builder, sharedStorageRoot, nats, postgres, openBaoResources, openBaoToken, backupApiToken);
 StartServices.Wire(builder, hardening, sharedStorageRoot, nats, postgres, openBaoResources,
     openBaoToken, mediaProcessorStorageToken, typesense, typesenseApiKey, rauthy, openFga, potProvider, backupService, backupApiToken, clickHouse);
-builder.Build().Run();
+var app = builder.Build();
+if (builder.ExecutionContext.IsRunMode)
+{
+    var marker = Path.Combine(AppContext.BaseDirectory, ".first_run");
+    if (!File.Exists(marker))
+    {
+        var notifications = app.Services.GetRequiredService<ResourceNotificationService>();
+        var lifetime = app.Services.GetRequiredService<IHostApplicationLifetime>();
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                // These resources are gated by the setup jobs; waiting for all of them
+                // prevents an interrupted or failed startup from creating the marker.
+                foreach (var name in new[] { "postgres", "openbao", "openfga", "rauthy", "nats", "typesense", "databridge", "webapi", "worker", "mediaprocessor", "scheduler", "backupservice", "frontend" })
+                    await notifications.WaitForResourceHealthyAsync(name, lifetime.ApplicationStopping);
+                await File.WriteAllTextAsync(marker, "", lifetime.ApplicationStopping);
+            }
+            catch (OperationCanceledException) when (lifetime.ApplicationStopping.IsCancellationRequested) { }
+        });
+    }
+}
+app.Run();
 
 static string ResolveStorageRoot(IDistributedApplicationBuilder builder)
 {

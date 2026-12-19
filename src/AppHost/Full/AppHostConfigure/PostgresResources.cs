@@ -10,8 +10,8 @@ public sealed record PostgresResources(
     IResourceBuilder<PostgresDatabaseResource> FrostStreamDb,
     IResourceBuilder<PostgresDatabaseResource> RauthyDb,
     IResourceBuilder<PostgresDatabaseResource> OpenFgaDb,
-    IResourceBuilder<ContainerResource> BackupInit,
-    IResourceBuilder<ContainerResource> Init,
+    IResourceBuilder<ContainerResource>? BackupInit,
+    IResourceBuilder<ContainerResource>? Init,
     IResourceBuilder<ParameterResource> RauthyPassword);
 
 public static class PostgresInitExtensions
@@ -23,5 +23,5 @@ public static class PostgresInitExtensions
         this IResourceBuilder<T> resource,
         PostgresResources postgres)
         where T : IResourceWithWaitSupport
-        => resource.WaitForCompletion(postgres.Init);
+        => postgres.Init is null ? resource : resource.WaitForCompletion(postgres.Init);
 }
