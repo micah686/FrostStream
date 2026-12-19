@@ -761,11 +761,11 @@ public sealed class DownloadJobsRepositoryTests
     }
 
     private static Task SetCreatedAtAsync(DataBridgeDbContext db, Guid jobId, Instant createdAt)
-        => db.Database.ExecuteSqlAsync(
-            db.ParameterizedSql(
-                "DownloadJobsRepositoryTests.SetCreatedAtAsync.1",
-                createdAt,
-                jobId));
+    {
+        var table = db.Database.GetDbConnection().Table("jobs.download_jobs");
+        return db.Database.ExecuteSqlAsync(
+            $"UPDATE {table} SET created_at = {createdAt} WHERE job_id = {jobId}");
+    }
 
     private static DownloadJobEntity Job(
         Guid jobId,
