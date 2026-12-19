@@ -7,7 +7,7 @@ public sealed record RauthyResources(
     string Audience,
     IResourceBuilder<ParameterResource> ClientSecret,
     IResourceBuilder<ParameterResource> DirectoryKey,
-    IResourceBuilder<ContainerResource> Verifier,
+    IResourceBuilder<ContainerResource>? Verifier,
     bool Loopback);
 
 public static class StartRauthy
@@ -26,8 +26,9 @@ public static class StartRauthy
                 settings[key], publishValueAsDefault: false, secret: true));
 
         var setup = new ConfigureRauthy(builder, authority, origin, operatorEmail, settings, credentials);
-        var configure = setup.AddRauthyConfiguration(postgres, adminEmail)
-            .WithComposeDependencyCondition(postgres.Init.Resource.Name, "service_completed_successfully");
+        var skipSetup = builder.ExecutionContext.IsRunMode && File.Exists(Path.Combine(AppContext.BaseDirectory, ".first_run"));
+        var configure = skipSetup ? null : setup.AddRauthyConfiguration(postgres, adminEmail)
+            .WithComposeDependencyCondition(postgres.Init!.Resource.Name, "service_completed_successfully");
 
         var server = builder.AddContainer("rauthy", "ghcr.io/sebadob/rauthy", "0.38.3")
             .WithImageSHA256("f49977b946078400e6e112cfea020d4d242b8fa6f99661dd7e9eef63cf36f69d")
@@ -35,8 +36,6 @@ public static class StartRauthy
             .WithArgs("serve", "-c", "/identity/config.toml")
             .WithHttpEndpoint(port: Ports.Rauthy, targetPort: 8080, name: "http")
             .WithExternalHttpEndpoints()
-            .WaitForCompletion(configure)
-            .WithComposeDependencyCondition(configure.Resource.Name, "service_completed_successfully")
             .PublishAsDockerComposeService((_, service) =>
             {
                 service.Restart = "unless-stopped";
@@ -45,7 +44,9 @@ public static class StartRauthy
                         service.Ports[i] = "127.0.0.1:" + service.Ports[i];
             });
 
-        var verify = setup.AddRauthyVerification(server);
+        if (configure is not null) server.WaitForCompletion(configure)
+            .WithComposeDependencyCondition(configure.Resource.Name, "service_completed_successfully");
+        var verify = skipSetup ? null : setup.AddRauthyVerification(server);
         return new(authority, origin, clientId, settings["AUTH_API_AUDIENCE"], credentials["RAUTHY_CLIENT_SECRET"],
             credentials["RAUTHY_DIRECTORY_API_KEY"], verify, loopback);
     }

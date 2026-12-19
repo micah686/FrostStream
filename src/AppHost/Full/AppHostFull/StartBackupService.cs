@@ -83,7 +83,7 @@ public static class StartBackupService
                 : string.IsNullOrWhiteSpace(restoreToken) ? "" : restoreToken);
         }
 
-        service.WaitForCompletion(postgres.BackupInit)
+        if (postgres.BackupInit is not null) service.WaitForCompletion(postgres.BackupInit)
             .WithComposeDependencyCondition(postgres.BackupInit.Resource.Name, "service_completed_successfully");
 
         service.WithEndpoint("restore-ui", endpoint =>

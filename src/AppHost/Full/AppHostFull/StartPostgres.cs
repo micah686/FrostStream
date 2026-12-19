@@ -19,7 +19,8 @@ public static class StartPostgres
         var backupRoot = BackupPaths.BackupRoot(sharedStorageRoot);
         Directory.CreateDirectory(backupRoot);
 
-        var backupInit = builder.AddBackupInitialization(backupRoot);
+        var skipSetup = builder.ExecutionContext.IsRunMode && File.Exists(Path.Combine(AppContext.BaseDirectory, ".first_run"));
+        var backupInit = skipSetup ? null : builder.AddBackupInitialization(backupRoot);
 
         var postgresConf = Path.Combine(builder.AppHostDirectory, "configs", "postgres", "postgresql.conf");
         var postgresHba = Path.Combine(builder.AppHostDirectory, "configs", "postgres", "pg_hba.conf");
@@ -44,8 +45,9 @@ public static class StartPostgres
             .WithPortableBindMount(pgBackRestConf, "../../AppHost/Full/AppHostFull/configs/pgbackrest/pgbackrest.conf", "/etc/pgbackrest/pgbackrest.conf", isReadOnly: true)
             .WithPortableBindMount(backupRoot, "${FROSTSTREAM_BACKUP_ROOT:-./backups}", "/backups")
             .WithArgs("-c", "config_file=/etc/postgresql/postgresql.conf")
-            .WaitForCompletion(backupInit)
             .WithPackagedLimits("2g", "2");
+
+        if (backupInit is not null) server.WaitForCompletion(backupInit);
 
         // The toolkit's DbGate resource never makes it into the compose publish, and its "dbgate"
         // name would collide with the explicit publish-only container below — so run mode only.
@@ -91,7 +93,7 @@ public static class StartPostgres
                 };
             });
 
-            server.WithComposeDependencyCondition(backupInit.Resource.Name, "service_completed_successfully");
+            server.WithComposeDependencyCondition(backupInit!.Resource.Name, "service_completed_successfully");
 
             // WithDbGate (run mode, above) is excluded from the compose publish by the community
             // toolkit, so publish a plain dbgate container with the same connection wiring.
@@ -117,7 +119,7 @@ public static class StartPostgres
         var fgaDb = server.AddDatabase("openfgadb");
         var dbPassword = builder.AddParameter("rauthy-db-password", identityPassword,
             publishValueAsDefault: false, secret: true);
-        var init = builder.AddPostgresInitialization(server, user, password, dbPassword, appDb, identityDb, fgaDb)
+        var init = skipSetup ? null : builder.AddPostgresInitialization(server, user, password, dbPassword, appDb, identityDb, fgaDb)
             .WithComposeDependencyCondition(server.Resource.Name, "service_healthy");
         return new PostgresResources(user, password, server, appDb, identityDb, fgaDb, backupInit, init, dbPassword);
     }

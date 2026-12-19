@@ -9,11 +9,10 @@ public static class StartFrontend
         IResourceBuilder<DotnetProjectResource> backend,
         string backendEndpointName, bool loopbackOnly = false)
     {
-        var frontendPath = Path.GetFullPath(Path.Combine(builder.AppHostDirectory, "..", "..", "..", "Frontend"));
-        var frontend = builder.AddViteApp("frontend", frontendPath)
-            .WithPnpm()
+        var sourceRoot = Path.GetFullPath(Path.Combine(builder.AppHostDirectory, "..", "..", ".."));
+        var frontend = builder.AddDockerfile("frontend", sourceRoot, "Frontend/Dockerfile")
+            .WithHttpEndpoint(port: Ports.Frontend, targetPort: 25000, name: "http")
             .WithExternalHttpEndpoints()
-            .WithReference(backend)
             .WaitFor(backend)
             .WithEnvironment("WEBAPI_UPSTREAM", backend.GetEndpoint(backendEndpointName))
             .WithLocalComposeBuild("localhost/froststream-frontend:latest", "Frontend/Dockerfile")
@@ -30,12 +29,5 @@ public static class StartFrontend
                 for (var i = 0; i < service.Ports.Count; i++)
                     service.Ports[i] = "127.0.0.1:" + service.Ports[i];
             });
-
-        if (builder.ExecutionContext.IsPublishMode) frontend.WithEnvironment("PORT", "25000");
-        frontend.WithEndpoint("http", endpoint =>
-        {
-            endpoint.Port = Ports.Frontend;
-            if (builder.ExecutionContext.IsPublishMode) endpoint.TargetPort = 25000;
-        }, createIfNotExists: false);
     }
 }
