@@ -10,6 +10,16 @@ internal static class MetadataReadQueries
                 mm.media_guid,
                 COALESCE(mm.title, '') AS title,
                 mm.description,
+                (SELECT vsd.width
+                 FROM metadata.media_base mb
+                 JOIN metadata.media_streams ms ON ms.media_base_id = mb.id AND ms.stream_type = 'video'
+                 JOIN metadata.video_stream_details vsd ON vsd.media_stream_id = ms.id
+                 WHERE mb.media_guid = mm.media_guid ORDER BY ms.is_primary DESC, ms.id LIMIT 1) AS video_width,
+                (SELECT vsd.height
+                 FROM metadata.media_base mb
+                 JOIN metadata.media_streams ms ON ms.media_base_id = mb.id AND ms.stream_type = 'video'
+                 JOIN metadata.video_stream_details vsd ON vsd.media_stream_id = ms.id
+                 WHERE mb.media_guid = mm.media_guid ORDER BY ms.is_primary DESC, ms.id LIMIT 1) AS video_height,
                 mm.thumbnail_storage_path,
                 mm.duration,
                 mm.release_date,
@@ -111,6 +121,16 @@ internal static class MetadataReadQueries
                 mm.media_guid,
                 COALESCE(mm.title, '') AS title,
                 mm.description,
+                (SELECT vsd.width
+                 FROM metadata_media_base mb
+                 JOIN metadata_media_streams ms ON ms.media_base_id = mb.id AND ms.stream_type = 'video'
+                 JOIN metadata_video_stream_details vsd ON vsd.media_stream_id = ms.id
+                 WHERE mb.media_guid = mm.media_guid ORDER BY ms.is_primary DESC, ms.id LIMIT 1) AS video_width,
+                (SELECT vsd.height
+                 FROM metadata_media_base mb
+                 JOIN metadata_media_streams ms ON ms.media_base_id = mb.id AND ms.stream_type = 'video'
+                 JOIN metadata_video_stream_details vsd ON vsd.media_stream_id = ms.id
+                 WHERE mb.media_guid = mm.media_guid ORDER BY ms.is_primary DESC, ms.id LIMIT 1) AS video_height,
                 mm.thumbnail_storage_path,
                 mm.duration,
                 mm.release_date,
@@ -359,6 +379,7 @@ internal static class MetadataReadQueries
             FROM metadata.accounts a
             JOIN metadata.media_metadata mm ON mm.account_id = a.id
             WHERE (@platform IS NULL OR a.platform = @platform)
+              AND (@query IS NULL OR POSITION(@query IN LOWER(a.account_name)) > 0 OR POSITION(@query IN LOWER(a.account_handle)) > 0)
               AND (
                   @after_handle IS NULL
                   OR (a.account_handle, a.id) > (@after_handle, @after_id)
@@ -381,6 +402,7 @@ internal static class MetadataReadQueries
             FROM metadata_accounts a
             JOIN metadata_media_metadata mm ON mm.account_id = a.id
             WHERE (@platform IS NULL OR a.platform = @platform)
+              AND (@query IS NULL OR INSTR(LOWER(a.account_name), @query) > 0 OR INSTR(LOWER(a.account_handle), @query) > 0)
               AND (
                   @after_handle IS NULL
                   OR (a.account_handle, a.id) > (@after_handle, @after_id)

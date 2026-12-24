@@ -1,6 +1,8 @@
 <script lang="ts">
+  import TagFilter from '#lib/components/discovery/TagFilter.svelte';
+  import { browsingHidden, includesTags } from '#lib/discovery.svelte.js';
   import PlaylistBadge from '#lib/components/library/PlaylistBadge.svelte';
-  import { hiddenVideo, playlistPreferences } from '#lib/personalLibrary.svelte.js';
+  import { playlistPreferences } from '#lib/personalLibrary.svelte.js';
   import MediaCardFrame from '#lib/components/MediaCardFrame.svelte';
   import { gridClasses, viewing } from '#lib/viewing.svelte.js';
   import SearchStatusBanner from '#lib/components/SearchStatusBanner.svelte';
@@ -39,6 +41,8 @@
     mediaGuid: string;
     title: string;
     description?: string | null;
+    videoWidth?: number | null;
+    videoHeight?: number | null;
     thumbnailStoragePath?: string | null;
     durationSeconds?: number | null;
     releaseDate?: string | null;
@@ -107,7 +111,8 @@
   let platformPlaylistsError = $state<string | null>(null);
   let currentPage = $state(1);
   let items = $state<MediaCard[]>([]);
-  const visibleItems = $derived(items.filter((item) => !hiddenVideo(item)));
+  let selectedTags = $state<string[]>([]);
+  const visibleItems = $derived(items.filter((item) => !browsingHidden(item) && includesTags(item, selectedTags)));
   let totalCount = $state(0);
   let hasMore = $state(false);
   let loading = $state(true);
@@ -472,13 +477,15 @@
         {/if}
       </div>
     {:else}
+      <TagFilter bind:selected={selectedTags} />
       {#if !visibleItems.length}
         <p class="mt-5 text-sm text-base-content/65">No visible videos on this page.</p>
       {/if}
       <div class={["mt-5", gridClasses[viewing.appearance.density]]}>
         {#each visibleItems as card (card.mediaGuid)}
           <MediaCardFrame mediaGuid={card.mediaGuid} title={card.title} creator={card.account.accountName} accountId={card.account.accountId} description={card.description}
-            duration={card.durationSeconds} thumbnail={thumbnailUrl(card)} href={cardHref(card)} platform={card.account.platform} initialWatchState={historyStates[card.mediaGuid]}>
+            videoWidth={card.videoWidth} videoHeight={card.videoHeight} wasLive={card.wasLive} duration={card.durationSeconds} thumbnail={thumbnailUrl(card)} href={cardHref(card)} platform={card.account.platform} initialWatchState={historyStates[card.mediaGuid]}>
+          {#snippet children(displayTitle)}
             <div class="mt-3 flex min-w-0 gap-3 px-1">
               <a
                 href={`/channel/${card.account.accountId}`}
@@ -497,7 +504,7 @@
               </a>
               <div class="min-w-0">
                 <h3 class="line-clamp-2 text-sm font-semibold leading-snug text-base-content/90">
-                  {card.title}
+                  {displayTitle}
                 </h3>
                 <p class="mt-1 truncate text-xs text-base-content/50">
                   <a href={`/channel/${card.account.accountId}`} class="hover:text-base-content/80">
@@ -509,6 +516,7 @@
                 </p>
               </div>
             </div>
+          {/snippet}
           </MediaCardFrame>
         {/each}
       </div>

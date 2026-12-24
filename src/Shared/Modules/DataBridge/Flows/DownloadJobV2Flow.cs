@@ -1,5 +1,4 @@
 using System.IO.Hashing;
-using System.Text;
 using System.Text.Json;
 using Cleipnir.Flows;
 using Cleipnir.ResilientFunctions.Reactive.Extensions;
@@ -1331,13 +1330,28 @@ public sealed class DownloadJobV2Flow(
         => bus.PublishAsync(subject, message, messageId: message.MessageId.ToString("N"));
 
     private static byte[] BuildMetaBytes(MetaFile? metaFile, DownloadRequested request, Guid mediaGuid, string hash)
-        => Encoding.UTF8.GetBytes(JsonSerializer.Serialize(new
+    {
+        var original = new
         {
             mediaGuid = mediaGuid.ToString("D"),
             title = metaFile?.Title,
             contentHashXxh128 = hash,
             originalUrl = metaFile?.OriginalUrl ?? request.SourceUrl
-        }));
+        };
+        // Keep the payload identical for older runs and downloads with no extra metadata.
+        if (metaFile?.Branding is null && metaFile?.Creators is not { Count: > 0 })
+            return JsonSerializer.SerializeToUtf8Bytes(original);
+
+        return JsonSerializer.SerializeToUtf8Bytes(new
+        {
+            original.mediaGuid,
+            original.title,
+            original.contentHashXxh128,
+            original.originalUrl,
+            branding = metaFile.Branding is { } branding ? new { title = branding.Title, thumbnail = branding.Thumbnail } : null,
+            creators = metaFile.Creators
+        });
+    }
 
     private static string SidecarPath(string primaryStoragePath, string fileName)
         => StorageObjectPath.Combine(StorageObjectPath.GetParent(primaryStoragePath), fileName);

@@ -235,7 +235,8 @@ public sealed class MetadataController(
         [FromQuery] int pageSize = 24,
         [FromQuery] string? after = null,
         [FromQuery] string? platform = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        [FromQuery(Name = "q")] string? query = null)
     {
         var response = await SendRequestAsync<MetadataAccountsListRequestMessage, MetadataAccountsListResponseMessage>(
             MetadataSubjects.AccountsList,
@@ -244,6 +245,7 @@ public sealed class MetadataController(
                 PageSize = pageSize,
                 After = after,
                 Platform = platform,
+                Query = query,
                 OwnerSubject = ResolveSubject()
             },
             cancellationToken);

@@ -22,6 +22,9 @@
     creatorId?: number;
     platform?: string;
     description?: string | null;
+    videoWidth?: number | null;
+    videoHeight?: number | null;
+    wasLive?: boolean;
     hasThumbnail: boolean;
   }
 
@@ -30,6 +33,9 @@
     thumbnailStoragePath?: string | null;
     durationSeconds?: number | null;
     description?: string | null;
+    videoWidth?: number | null;
+    videoHeight?: number | null;
+    wasLive?: boolean;
     account: { accountName: string; accountId?: number; platform?: string };
   }
 
@@ -79,6 +85,9 @@
             creatorId: summary.account.accountId,
             platform: summary.account.platform,
             description: summary.description,
+            videoWidth: summary.videoWidth,
+            videoHeight: summary.videoHeight,
+            wasLive: summary.wasLive,
             hasThumbnail: Boolean(summary.thumbnailStoragePath)
           };
         })
@@ -150,9 +159,10 @@
       {#each continueCards as item (item.mediaGuid)}
         <MediaCardFrame mediaGuid={item.mediaGuid} title={item.title} creator={item.creator} accountId={item.creatorId}
             platform={item.platform} description={item.description}
-            duration={item.durationSeconds} thumbnail={item.hasThumbnail ? `/api/media/watch/${item.mediaGuid}/thumbnail` : null} href={resumeHref(item)} initialWatchState={{ completed: false, positionSeconds: item.positionSeconds, durationSeconds: item.durationSeconds }}>
+            continueWatching videoWidth={item.videoWidth} videoHeight={item.videoHeight} wasLive={item.wasLive} duration={item.durationSeconds} thumbnail={item.hasThumbnail ? `/api/media/watch/${item.mediaGuid}/thumbnail` : null} href={resumeHref(item)} initialWatchState={{ completed: false, positionSeconds: item.positionSeconds, durationSeconds: item.durationSeconds }}>
+          {#snippet children(displayTitle)}
           <div class="mt-3 min-w-0 px-1">
-            <h3 class="truncate text-sm font-semibold text-base-content/90">{item.title}</h3>
+            <h3 class="truncate text-sm font-semibold text-base-content/90">{displayTitle}</h3>
             <p class="mt-1 truncate text-xs text-base-content/50">
               {[
                 item.creator,
@@ -163,7 +173,8 @@
                 .join(' · ')}
             </p>
           </div>
-        </MediaCardFrame>
+        {/snippet}
+          </MediaCardFrame>
       {/each}
     </div>
   {/if}

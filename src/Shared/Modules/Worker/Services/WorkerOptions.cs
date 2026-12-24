@@ -60,6 +60,9 @@ public sealed class WorkerOptions
             ? configured
             : YtDlpMinDelayFloor;
 
+    /// <summary>Fetch DeArrow branding for YouTube media and include it in the archive sidecar.</summary>
+    public bool ImportDeArrow { get; init; }
+
     /// <summary>Return YouTube Dislike enrichment settings.</summary>
     public ReturnYouTubeDislikeOptions ReturnYouTubeDislike { get; init; } = new();
 }

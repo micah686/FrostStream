@@ -4,12 +4,13 @@
   import { getWatchState, type WatchState } from '#lib/api/watchState.js';
   import { accentFor, formatDuration, initialsFor } from '#lib/media.js';
   import { viewing } from '#lib/viewing.svelte.js';
-  import { effectiveTags, hiddenVideo, videoPreferences } from '#lib/personalLibrary.svelte.js';
+  import { effectiveTags, videoPreferences } from '#lib/personalLibrary.svelte.js';
+  import { browsingHidden, discovery, loadBranding, type Branding } from '#lib/discovery.svelte.js';
   import OrganizeVideo from './library/OrganizeVideo.svelte';
   import MediaActions from './MediaActions.svelte';
 
   let {
-    mediaGuid, title, creator, accountId, description, duration = null, thumbnail = null, platform,
+    mediaGuid, title, creator, accountId, description, videoWidth, videoHeight, wasLive, explicitShorts = false, continueWatching = false, duration = null, thumbnail = null, platform,
     href = `/watch/${mediaGuid}`, initialWatchState, children
   }: {
     mediaGuid: string;
@@ -17,18 +18,42 @@
     creator: string;
     accountId?: number;
     description?: string | null;
+    videoWidth?: number | null;
+    videoHeight?: number | null;
+    wasLive?: boolean;
+    explicitShorts?: boolean;
+    continueWatching?: boolean;
     duration?: number | null;
     thumbnail?: string | null;
     platform?: string;
     href?: string;
     initialWatchState?: Pick<WatchState, 'completed' | 'positionSeconds' | 'durationSeconds'>;
-    children?: Snippet;
+    children?: Snippet<[string]>;
   } = $props();
 
-  const media = $derived({ mediaGuid, title, description, durationSeconds: duration,
+  const media = $derived({ mediaGuid, title, description, videoWidth, videoHeight, wasLive, durationSeconds: duration,
     account: { accountId, accountName: creator, platform } });
   const tags = $derived(effectiveTags(media).all);
-  const hidden = $derived(hiddenVideo(media));
+  const hidden = $derived(browsingHidden(media, explicitShorts ? 'shorts' : continueWatching ? 'continue' : 'browse'));
+  let branding = $state<Branding | null>(null);
+  let cardElement = $state<HTMLElement | null>(null);
+  const displayTitle = $derived(branding?.title || title);
+  const displayThumbnail = $derived(branding?.thumbnail || thumbnail);
+
+  $effect(() => {
+    const guid = mediaGuid;
+    const element = cardElement;
+    branding = null;
+    if (!element || !discovery.alternativeBranding || hidden) return;
+    let active = true;
+    const observer = new IntersectionObserver((entries) => {
+      if (!entries.some((entry) => entry.isIntersecting)) return;
+      observer.disconnect();
+      void loadBranding(guid).then((result) => { if (active) branding = result; });
+    }, { rootMargin: '160px' });
+    observer.observe(element);
+    return () => { active = false; observer.disconnect(); };
+  });
 
   let fetchedState = $state<WatchState | null>(null);
   const watchState = $derived(initialWatchState ?? fetchedState);
@@ -49,16 +74,19 @@
 </script>
 
 {#if !hidden && !(watched && appearance === 'hide')}
-  <article class="group min-w-0">
+  <article class="group min-w-0" bind:this={cardElement}>
     <div class="relative">
-      <a {href} aria-label={`Play ${title}`}
-        class={`relative block aspect-video w-full overflow-hidden rounded-box bg-gradient-to-br ${accentFor(mediaGuid)} shadow-lg shadow-black/20`}>
+      <a {href} aria-label={`Play ${displayTitle}`}
+        class={`relative block ${explicitShorts ? 'aspect-[9/16]' : 'aspect-video'} w-full overflow-hidden rounded-box bg-gradient-to-br ${accentFor(mediaGuid)} shadow-lg shadow-black/20`}>
         <span class="absolute inset-0 grid place-items-center text-3xl font-black text-base-content/30">
           {initialsFor(creator)}
         </span>
-        {#if thumbnail}
-          <img src={thumbnail} alt="" loading="lazy" decoding="async" class="absolute inset-0 h-full w-full object-cover"
-            onerror={(event) => { if (event.currentTarget instanceof HTMLImageElement) event.currentTarget.hidden = true; }} />
+        {#if displayThumbnail}
+          {#key displayThumbnail}<img src={displayThumbnail} alt="" loading="lazy" decoding="async" class={["absolute inset-0 h-full w-full", explicitShorts ? "object-contain bg-black" : "object-cover"]}
+            onerror={(event) => { if (event.currentTarget instanceof HTMLImageElement) {
+              if (branding?.thumbnail && thumbnail) branding = { ...branding, thumbnail: null };
+              else event.currentTarget.hidden = true;
+            } }} />{/key}
         {/if}
         {#if watched && appearance === 'dim'}
           <span class="absolute inset-0 bg-black/55"></span>
@@ -92,7 +120,7 @@
         <MediaActions {mediaGuid} {title} {creator} {duration} seconds={watchState?.positionSeconds ?? 0} compact />
       </div>
     </div>
-    {@render children?.()}
+    {@render children?.(displayTitle)}
     {#if videoPreferences(mediaGuid)?.pinned || tags.length}
       <div class="mt-1 flex flex-wrap gap-1 px-1">
         {#if videoPreferences(mediaGuid)?.pinned}<span class="badge badge-sm badge-primary">Pinned</span>{/if}

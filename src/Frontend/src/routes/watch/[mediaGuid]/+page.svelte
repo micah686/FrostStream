@@ -1,6 +1,7 @@
 <script lang="ts">
   import OrganizeVideo from '#lib/components/library/OrganizeVideo.svelte';
-  import { hiddenVideo } from '#lib/personalLibrary.svelte.js';
+  import { browsingHidden, discovery, loadBranding, type Branding } from '#lib/discovery.svelte.js';
+  import CreditLink from '#lib/components/discovery/CreditLink.svelte';
   import { requiresLogin, hasFrontendPermission } from '#lib/frontendAccess.js';
   import { page } from '$app/state';
   import { tick, untrack } from 'svelte';
@@ -72,6 +73,8 @@
     mediaGuid: string;
     title: string;
     description?: string | null;
+    videoWidth?: number | null;
+    videoHeight?: number | null;
     thumbnailStoragePath?: string | null;
     durationSeconds?: number | null;
     releaseDate?: string | null;
@@ -90,6 +93,7 @@
     metadataScrapedAt: string;
     account: {
       accountId: number;
+      platform?: string;
       accountName: string;
       accountHandle: string;
       followerCount?: number | null;
@@ -170,6 +174,9 @@
   interface UpNextCard {
     mediaGuid: string;
     title: string;
+    videoWidth?: number | null;
+    videoHeight?: number | null;
+    wasLive?: boolean;
     thumbnailStoragePath?: string | null;
     durationSeconds?: number | null;
     releaseDate?: string | null;
@@ -192,7 +199,7 @@
   let commentsHaveMore = $state(false);
   let commentPage = $state(1);
   let upNext = $state<UpNextCard[]>([]);
-  const visibleUpNext = $derived(upNext.filter((item) => !hiddenVideo(item)).slice(0, 10));
+  const visibleUpNext = $derived(upNext.filter((item) => !browsingHidden(item)).slice(0, 10));
   let descriptionExpanded = $state(false);
   let metaTab = $state<'details' | 'technical'>('details');
   let technical = $state<Technical | null>(null);
@@ -582,7 +589,24 @@
     return () => clearInterval(timer);
   });
 
-  const posterUrl = $derived(detail?.thumbnailStoragePath ? `/api/media/watch/${mediaGuid}/thumbnail` : null);
+  let archivedBranding = $state<Branding | null>(null);
+  let showOriginal = $state(false);
+  const usingAlternative = $derived(discovery.alternativeBranding && !showOriginal);
+  const displayTitle = $derived(usingAlternative && archivedBranding?.title ? archivedBranding.title : detail?.title);
+  const posterUrl = $derived(usingAlternative && archivedBranding?.thumbnail ? archivedBranding.thumbnail
+    : detail?.thumbnailStoragePath ? `/api/media/watch/${mediaGuid}/thumbnail` : null);
+  const credits = $derived((archivedBranding?.creators ?? []).filter((name) =>
+    name.trim().toLowerCase() !== detail?.account.accountName.trim().toLowerCase()));
+
+  $effect(() => {
+    const id = mediaGuid;
+    const thumbnail = discovery.alternativeBranding;
+    let active = true;
+    archivedBranding = null;
+    showOriginal = false;
+    if (id) void loadBranding(id, thumbnail).then((value) => { if (active) archivedBranding = value; });
+    return () => { active = false; };
+  });
   const captionTracks = $derived.by((): TextTrackSource[] => {
     const current = detail;
     if (!current) {
@@ -905,7 +929,7 @@
             const metadata = await fetch(`/api/metadata/${data.mediaGuid}`);
             if (metadata.ok) {
               const item = await metadata.json() as UpNextCard;
-              if (!hiddenVideo(item)) return `/watch/${data.mediaGuid}`;
+              if (!browsingHidden(item)) return `/watch/${data.mediaGuid}`;
             }
           }
         }
@@ -1247,7 +1271,7 @@
 {/snippet}
 
 <svelte:head>
-  <title>{detail ? `${detail.title} · FrostStream` : 'Watch · FrostStream'}</title>
+  <title>{displayTitle ? `${displayTitle} · FrostStream` : 'Watch · FrostStream'}</title>
 </svelte:head>
 
 <div
@@ -1313,7 +1337,12 @@
 
     {#if !focusMode}
     {#if detail}
-      <h1 class="mt-4 text-xl font-bold tracking-tight text-base-content sm:text-2xl">{detail.title}</h1>
+      <h1 class="mt-4 text-xl font-bold tracking-tight text-base-content sm:text-2xl">{displayTitle}</h1>
+      {#if discovery.alternativeBranding && (archivedBranding?.title || archivedBranding?.thumbnail)}
+        <button type="button" class="btn btn-ghost btn-xs mt-1" onclick={() => showOriginal = !showOriginal}>
+          {showOriginal ? 'Show DeArrow branding' : 'Show original branding'}
+        </button>
+      {/if}
 
       <div class="mt-3 flex flex-wrap items-center justify-between gap-3">
           <div class="flex items-center gap-3">
@@ -1378,7 +1407,7 @@
             </button>
             <CastDropdown
               mediaGuid={mediaGuid}
-              title={detail.title}
+              title={displayTitle ?? detail.title}
               posterUrl={posterUrl}
               captionLanguages={captionTracksAvailable}
               position={livePosition}
@@ -1686,6 +1715,7 @@
               { label: 'Tags', values: detail.tags, prefix: '#', chip: 'bg-base-300/80 text-base-content/60' },
               { label: 'Categories', values: detail.categories, prefix: '', chip: 'bg-primary/10 text-primary' },
               { label: 'Genres', values: detail.genres, prefix: '', chip: 'bg-secondary/10 text-secondary' },
+              { label: 'Creators', values: credits, prefix: '', chip: 'bg-base-300/80 text-base-content/60' },
               { label: 'Cast', values: detail.cast, prefix: '', chip: 'bg-base-300/80 text-base-content/60' },
               { label: 'Artists', values: detail.artists, prefix: '', chip: 'bg-base-300/80 text-base-content/60' },
               { label: 'Album artists', values: detail.albumArtists, prefix: '', chip: 'bg-base-300/80 text-base-content/60' }
@@ -1695,9 +1725,14 @@
                   <h3 class="text-xs font-bold uppercase tracking-[0.08em] text-base-content/50">{group.label}</h3>
                     <div class="mt-1.5 flex flex-wrap gap-1.5">
                       {#each group.values as value}
-                      <span class={`rounded-full px-2.5 py-0.5 text-xs font-medium ${group.chip}`}>
-                        {group.prefix}{value}
-                      </span>
+                      {#if ['Creators', 'Cast', 'Artists', 'Album artists'].includes(group.label)}
+                        <CreditLink name={value} platform={detail.account.platform} ownerId={detail.account.accountId}
+                          artist={group.label === 'Artists' || group.label === 'Album artists'} />
+                      {:else}
+                        <span class={`rounded-full px-2.5 py-0.5 text-xs font-medium ${group.chip}`}>
+                          {group.prefix}{value}
+                        </span>
+                      {/if}
                       {/each}
                     </div>
                   </div>

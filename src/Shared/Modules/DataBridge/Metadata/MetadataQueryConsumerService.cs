@@ -199,7 +199,7 @@ public sealed class MetadataQueryConsumerService(
             var result = await WithQuery(query => query.ListAccountsAsync(
                 context.Message.PageSize,
                 context.Message.After,
-                context.Message.Platform));
+                context.Message.Platform, query: context.Message.Query));
             var items = await AttachAccountNotesAsync(result.Items, context.Message.OwnerSubject);
 
             await context.RespondAsync(new MetadataAccountsListResponseMessage

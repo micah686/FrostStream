@@ -9,7 +9,7 @@ public static class SearchHelpers
 
     /// <summary>Fields needed to project a <see cref="MediaDocument"/> into a media card.</summary>
     public const string MediaCardIncludeFields =
-        "id,title,description,thumbnail_storage_path,account_avatar_storage_path,duration_seconds," +
+        "id,title,description,added_at_sort,video_width,video_height,thumbnail_storage_path,account_avatar_storage_path,duration_seconds," +
         "release_date_unix,view_count,availability,was_live,platform,account_id,account_name,account_handle";
 
     public static int NormalizePage(int page)
@@ -90,6 +90,9 @@ public static class SearchHelpers
             MediaGuid = Guid.ParseExact(document.Id, "N"),
             Title = document.Title,
             Description = document.Description,
+            ArchivedAt = document.AddedAtSort > 0 ? Instant.FromUnixTimeSeconds(document.AddedAtSort) : null,
+            VideoWidth = document.VideoWidth,
+            VideoHeight = document.VideoHeight,
             ThumbnailStoragePath = document.ThumbnailStoragePath,
             DurationSeconds = document.DurationSeconds,
             ReleaseDate = document.ReleaseDateUnix is { } releaseDate

@@ -6,6 +6,10 @@ export interface MediaIdentity {
   mediaGuid: string;
   title: string;
   description?: string | null;
+  archivedAt?: string | null;
+  videoWidth?: number | null;
+  videoHeight?: number | null;
+  wasLive?: boolean;
   durationSeconds?: number | null;
   thumbnailStoragePath?: string | null;
   account: { accountId?: number; accountName: string; platform?: string };
@@ -18,7 +22,7 @@ interface VideoPreferences {
   dismissed?: boolean;
 }
 
-interface ChannelPreferences { tags: string[] }
+interface ChannelPreferences { tags?: string[]; followed?: boolean; allowShorts?: boolean }
 
 export const matchFields = {
   title: 'Title', description: 'Description', creator: 'Creator', platform: 'Platform', tag: 'Personal tag'
@@ -159,6 +163,17 @@ export const channelTags = (id?: number) => safeTags(id == null ? undefined : re
 export const playlistPreferences = (id: string) => records['library-playlist'][guidKey(id)];
 export const libraryRules = () => Object.entries(records['library-rule']);
 
+export const channelPreferences = (id?: number) => id == null ? undefined : records['library-channel'][String(id)];
+export const followedChannels = () => Object.entries(records['library-channel'])
+  .filter(([, settings]) => settings.followed).map(([id]) => Number(id));
+
+export function updateChannel(id: number, patch: ChannelPreferences) {
+  return update('library-channel', String(id), (current) => {
+    const next = { ...current, ...patch };
+    return next.followed || next.allowShorts || next.tags?.length ? next : null;
+  });
+}
+
 export function updateVideo(id: string, patch: VideoPreferences) {
   return update('library-video', id, (current) => {
     const next = { ...current, ...patch };
@@ -188,7 +203,8 @@ export function updateTags(kind: 'video' | 'channel', id: string, tags: string[]
       : mergeTags(operation === 'add' ? [...old, ...tags] : tags);
     if (next.length > 50) throw new Error('Use up to 50 personal tags per video or channel.');
     const video = current as VideoPreferences | undefined;
-    return next.length || video?.pinned || video?.dismissed || video?.scheduledAt ? { ...current, tags: next } : null;
+    const channel = current as ChannelPreferences | undefined;
+    return next.length || video?.pinned || video?.dismissed || video?.scheduledAt || channel?.followed || channel?.allowShorts ? { ...current, tags: next } : null;
   });
 }
 
@@ -252,7 +268,7 @@ export async function getLibraryMedia(id: string) {
   }
 }
 
-export async function scanLibrary(filter: (media: MediaIdentity) => boolean, signal?: AbortSignal) {
+export async function scanLibrary(filter: (media: MediaIdentity) => boolean, signal?: AbortSignal, stop?: (media: MediaIdentity) => boolean) {
   const found: MediaIdentity[] = [];
   const seen = new Set<string>();
   for (let page = 1; ; page++) {
@@ -260,6 +276,7 @@ export async function scanLibrary(filter: (media: MediaIdentity) => boolean, sig
     if (!response.ok) throw new Error('Could not browse archived videos.');
     const result = await response.json() as { items: MediaIdentity[]; hasMore: boolean };
     for (const media of result.items) {
+      if (stop?.(media)) return found;
       const id = guidKey(media.mediaGuid);
       if (!seen.has(id) && filter(media)) found.push(media);
       seen.add(id);

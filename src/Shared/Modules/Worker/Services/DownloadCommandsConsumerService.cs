@@ -251,6 +251,11 @@ public sealed class DownloadCommandsConsumerService(
                 info.Title ?? info.FullTitle);
 
 
+            var branding = workerOptions.Value.ImportDeArrow && string.Equals(provider, "youtube", StringComparison.OrdinalIgnoreCase)
+                ? await DeArrowArchive.ImportAsync(sourceMediaId, operationCts.Token)
+                : null;
+            operationCts.Token.ThrowIfCancellationRequested();
+
             await Publish(DownloadSubjects.MetadataFetched, new MetadataFetched
             {
                 JobId = cmd.JobId,
@@ -269,7 +274,15 @@ public sealed class DownloadCommandsConsumerService(
                 MetaFile = new MetaFile
                 {
                     Title = info.Title ?? info.FullTitle,
-                    OriginalUrl = cmd.SourceUrl
+                    OriginalUrl = cmd.SourceUrl,
+                    Branding = branding,
+                    Creators = (info.Creators ?? (info.Creator is { } creator ? [creator] : []))
+                        .Where(name => !string.IsNullOrWhiteSpace(name))
+                        .Select(name => name.Trim())
+                        .Where(name => name.Length <= 200)
+                        .Distinct(StringComparer.OrdinalIgnoreCase)
+                        .Take(24)
+                        .ToArray()
                 },
                 // The rich-metadata write maps from the media-acquire info.json, which never sees
                 // the ReturnYouTubeDislike enrichment applied above — carry the enriched counters

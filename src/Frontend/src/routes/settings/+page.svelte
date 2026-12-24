@@ -1,4 +1,5 @@
 <script lang="ts">
+  import DiscoverySettings from '#lib/components/discovery/DiscoverySettings.svelte';
   import { Users } from '@lucide/svelte';
   import { saveAppearance, viewing } from '#lib/viewing.svelte.js';
 
@@ -83,3 +84,5 @@
     </label>
   </div>
 </section>
+
+<DiscoverySettings />

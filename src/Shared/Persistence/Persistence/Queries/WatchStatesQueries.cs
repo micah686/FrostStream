@@ -86,6 +86,16 @@ internal static class WatchStatesQueries
                    COUNT(*) OVER() AS total_count,
                    COALESCE(mm.title, '') AS title,
                    mm.description,
+                   (SELECT vsd.width
+                    FROM metadata.media_base mb
+                    JOIN metadata.media_streams ms ON ms.media_base_id = mb.id AND ms.stream_type = 'video'
+                    JOIN metadata.video_stream_details vsd ON vsd.media_stream_id = ms.id
+                    WHERE mb.media_guid = mm.media_guid ORDER BY ms.is_primary DESC, ms.id LIMIT 1) AS video_width,
+                   (SELECT vsd.height
+                    FROM metadata.media_base mb
+                    JOIN metadata.media_streams ms ON ms.media_base_id = mb.id AND ms.stream_type = 'video'
+                    JOIN metadata.video_stream_details vsd ON vsd.media_stream_id = ms.id
+                    WHERE mb.media_guid = mm.media_guid ORDER BY ms.is_primary DESC, ms.id LIMIT 1) AS video_height,
                    mm.thumbnail_storage_path,
                    mm.duration,
                    mm.release_date,
@@ -110,6 +120,16 @@ internal static class WatchStatesQueries
                    COUNT(*) OVER() AS total_count,
                    COALESCE(mm.title, '') AS title,
                    mm.description,
+                   (SELECT vsd.width
+                    FROM metadata_media_base mb
+                    JOIN metadata_media_streams ms ON ms.media_base_id = mb.id AND ms.stream_type = 'video'
+                    JOIN metadata_video_stream_details vsd ON vsd.media_stream_id = ms.id
+                    WHERE mb.media_guid = mm.media_guid ORDER BY ms.is_primary DESC, ms.id LIMIT 1) AS video_width,
+                   (SELECT vsd.height
+                    FROM metadata_media_base mb
+                    JOIN metadata_media_streams ms ON ms.media_base_id = mb.id AND ms.stream_type = 'video'
+                    JOIN metadata_video_stream_details vsd ON vsd.media_stream_id = ms.id
+                    WHERE mb.media_guid = mm.media_guid ORDER BY ms.is_primary DESC, ms.id LIMIT 1) AS video_height,
                    mm.thumbnail_storage_path,
                    mm.duration,
                    mm.release_date,
@@ -175,6 +195,16 @@ internal static class WatchStatesQueries
                    COUNT(*) OVER() AS total_count,
                    COALESCE(mm.title, '') AS title,
                    mm.description,
+                   (SELECT vsd.width
+                    FROM metadata.media_base mb
+                    JOIN metadata.media_streams ms ON ms.media_base_id = mb.id AND ms.stream_type = 'video'
+                    JOIN metadata.video_stream_details vsd ON vsd.media_stream_id = ms.id
+                    WHERE mb.media_guid = mm.media_guid ORDER BY ms.is_primary DESC, ms.id LIMIT 1) AS video_width,
+                   (SELECT vsd.height
+                    FROM metadata.media_base mb
+                    JOIN metadata.media_streams ms ON ms.media_base_id = mb.id AND ms.stream_type = 'video'
+                    JOIN metadata.video_stream_details vsd ON vsd.media_stream_id = ms.id
+                    WHERE mb.media_guid = mm.media_guid ORDER BY ms.is_primary DESC, ms.id LIMIT 1) AS video_height,
                    mm.thumbnail_storage_path,
                    mm.duration,
                    mm.release_date,
@@ -198,6 +228,16 @@ internal static class WatchStatesQueries
                    COUNT(*) OVER() AS total_count,
                    COALESCE(mm.title, '') AS title,
                    mm.description,
+                   (SELECT vsd.width
+                    FROM metadata_media_base mb
+                    JOIN metadata_media_streams ms ON ms.media_base_id = mb.id AND ms.stream_type = 'video'
+                    JOIN metadata_video_stream_details vsd ON vsd.media_stream_id = ms.id
+                    WHERE mb.media_guid = mm.media_guid ORDER BY ms.is_primary DESC, ms.id LIMIT 1) AS video_width,
+                   (SELECT vsd.height
+                    FROM metadata_media_base mb
+                    JOIN metadata_media_streams ms ON ms.media_base_id = mb.id AND ms.stream_type = 'video'
+                    JOIN metadata_video_stream_details vsd ON vsd.media_stream_id = ms.id
+                    WHERE mb.media_guid = mm.media_guid ORDER BY ms.is_primary DESC, ms.id LIMIT 1) AS video_height,
                    mm.thumbnail_storage_path,
                    mm.duration,
                    mm.release_date,

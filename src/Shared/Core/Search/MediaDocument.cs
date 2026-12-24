@@ -33,9 +33,7 @@ public sealed record MediaDocument
     public long ReleaseDateSort { get; init; }
 
     /// <summary>
-    /// When FrostStream actually scraped/ingested this metadata (metadata.media_metadata.metadata_scrape_date),
-    /// as opposed to <see cref="ReleaseDateSort"/> which is the source's own publish/upload date. This is
-    /// what "Recently added" sorts by.
+    /// When FrostStream first archived the media. Used by Recently Added and the personal inbox.
     /// </summary>
     [JsonPropertyName("added_at_sort")]
     public long AddedAtSort { get; init; }

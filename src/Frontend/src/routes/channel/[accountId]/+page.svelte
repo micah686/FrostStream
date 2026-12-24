@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { hiddenVideo } from '#lib/personalLibrary.svelte.js';
+  import { browsingHidden } from '#lib/discovery.svelte.js';
+  import ChannelDiscovery from '#lib/components/discovery/ChannelDiscovery.svelte';
   import ChannelTags from '#lib/components/library/ChannelTags.svelte';
   import MediaCardFrame from '#lib/components/MediaCardFrame.svelte';
   import { gridClasses, viewing } from '#lib/viewing.svelte.js';
@@ -64,6 +65,8 @@
     mediaGuid: string;
     title: string;
     description?: string | null;
+    videoWidth?: number | null;
+    videoHeight?: number | null;
     thumbnailStoragePath?: string | null;
     durationSeconds?: number | null;
     releaseDate?: string | null;
@@ -609,6 +612,7 @@
             {account.accountName}
           </h1>
           <ChannelTags accountId={account.accountId} />
+          <ChannelDiscovery id={account.accountId} />
           {#if account.isVerified}
             <span class="text-lg text-primary" title="Verified">✓</span>
           {/if}
@@ -943,22 +947,24 @@
       </div>
     {:else}
       {@const creator = account}
-      {@const visibleItems = items.filter((card) => !hiddenVideo({ ...card, account: creator }))}
+      {@const visibleItems = items.filter((card) => !browsingHidden({ ...card, account: creator }))}
       {#if !visibleItems.length}
         <p class="mt-5 text-sm text-base-content/65">No visible videos on this page.</p>
       {/if}
       <div class={["mt-5", gridClasses[viewing.appearance.density]]}>
         {#each visibleItems as card (card.mediaGuid)}
           <MediaCardFrame mediaGuid={card.mediaGuid} title={card.title} creator={account.accountName} accountId={account.accountId} description={card.description} platform={account.platform}
-            duration={card.durationSeconds} thumbnail={thumbnailUrl(card)}>
+            videoWidth={card.videoWidth} videoHeight={card.videoHeight} wasLive={card.wasLive} duration={card.durationSeconds} thumbnail={thumbnailUrl(card)}>
+          {#snippet children(displayTitle)}
             <div class="mt-3 min-w-0 px-1">
               <h3 class="line-clamp-2 text-sm font-semibold leading-snug text-base-content/90">
-                {card.title}
+                {displayTitle}
               </h3>
               {#if cardMeta(card)}
                 <p class="mt-1 truncate text-xs text-base-content/40">{cardMeta(card)}</p>
               {/if}
             </div>
+          {/snippet}
           </MediaCardFrame>
         {/each}
       </div>

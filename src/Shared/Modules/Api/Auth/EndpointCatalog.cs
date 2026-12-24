@@ -190,6 +190,7 @@ public static class EndpointIds
 
     // Media
     public const string MediaStream = "media.stream";
+    public const string MediaBranding = "media.branding";
     public const string MediaThumbnail = "media.thumbnail";
     public const string MediaCaption = "media.caption";
     public const string MediaCaptions = "media.captions";
@@ -423,6 +424,7 @@ public static class EndpointCatalog
 
         new(EndpointIds.MediaStream, Bundles.Media),
         new(EndpointIds.MediaThumbnail, Bundles.Media),
+        new(EndpointIds.MediaBranding, Bundles.Media),
         new(EndpointIds.MediaCaption, Bundles.Media),
         new(EndpointIds.MediaCaptions, Bundles.Media),
         new(EndpointIds.MediaAccountAsset, Bundles.Media),

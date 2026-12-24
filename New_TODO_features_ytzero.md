@@ -67,7 +67,7 @@ YT Zero provides several layers of personal organization beyond conventional pla
 | LIB-15 | Timestamped bookmarks | Extend | 🟢 | Save multiple named positions within a video alongside existing notes. | ✅ |
 | LIB-16 | Central bookmark library | New | 🟢 | Browse bookmarks grouped by video, channel, day or month. | ✅ |
 | LIB-17 | Personal visibility rules | New | 🟢 | Automatically hide matching content from an individual user's browsing views. | ✅ |
-| LIB-18 | Personal channel subscriptions | Extend | 🟢 | Let users follow channels already available in FrostStream independently of administrator-managed archival monitoring. | ❌ |
+| LIB-18 | Personal channel subscriptions | Extend | 🟢 | Let users follow channels already available in FrostStream independently of administrator-managed archival monitoring. | ✅ |
 
 **Important distinction for LIB-10 and LIB-11:** YT Zero calls this action archiving or rejecting. Since FrostStream is itself an archiver, I would use **Dismiss** and **Dismissed** to avoid confusion with physical media deletion.
 
@@ -87,20 +87,22 @@ FrostStream already has advanced search, similarity search, search suggestions a
 
 | ID | Feature | Status | Priority | Recommended FrostStream behavior | Implemented |
 |---|---|---|---|---|---|
-| DSC-01 | Personalized inbox | New | 🟢 | Chronological view of newly archived content from personally followed channels. | ❌ |
-| DSC-02 | Configurable inbox age | New | 🟡 | Show content added within the last day, week, month or custom period. | ❌ |
-| DSC-03 | Hide watched videos | Extend | 🟢 | Persistent preference to exclude completed content from browsing views. | ❌ |
-| DSC-04 | In-progress visibility preferences | Extend | 🟡 | Keep partially watched videos in chronological order or move them exclusively into Continue Watching. | ❌ |
-| DSC-05 | Tag-based browsing | New | 🟢 | Filter library and inbox views using multiple personal tags. | ❌ |
-| DSC-06 | Local personalized recommendations | Extend | 🟢 | Recommend archived media using viewing history, tags, likes and channel preferences. | ❌ |
-| DSC-07 | Explainable recommendations | New | 🟢 | Explain why a video was recommended and allow users to adjust the contributing preferences. | ❌ |
-| DSC-08 | Dedicated Shorts library | New | 🟡 | Separate browsing view for archived short-form vertical videos. | ❌ |
-| DSC-09 | Shorts visibility controls | New | 🟡 | Hide Shorts globally, show them everywhere or allow them for selected channels. | ❌ |
-| DSC-10 | Channel-aware search suggestions | Extend | 🟡 | Include matching channels as direct navigation results alongside existing media suggestions. | ❌ |
-| DSC-11 | Alternative titles and thumbnails | Adapt | 🟡 | Optionally import DeArrow metadata during archival and allow users to switch between original and alternative presentation. | ❌ |
-| DSC-12 | Creator and collaborator navigation | Extend | 🟡 | Make additional credited creators navigable where archived metadata supports it. | ❌ |
+| DSC-01 | Personalized inbox | New | 🟢 | Chronological view of newly archived content from personally followed channels. | ✅ |
+| DSC-02 | Configurable inbox age | New | 🟡 | Show content added within the last day, week, month or custom period. | ✅ |
+| DSC-03 | Hide watched videos | Extend | 🟢 | Persistent preference to exclude completed content from browsing views. | ✅ |
+| DSC-04 | In-progress visibility preferences | Extend | 🟡 | Keep partially watched videos in chronological order or move them exclusively into Continue Watching. | ✅ |
+| DSC-05 | Tag-based browsing | New | 🟢 | Filter library and inbox views using multiple personal tags. | ✅ |
+| DSC-06 | Local personalized recommendations | Extend | 🟢 | Recommend archived media using viewing history, tags, likes and channel preferences. | ✅ |
+| DSC-07 | Explainable recommendations | New | 🟢 | Explain why a video was recommended and allow users to adjust the contributing preferences. | ✅ |
+| DSC-08 | Dedicated Shorts library | New | 🟡 | Separate browsing view for archived short-form vertical videos. | ✅ |
+| DSC-09 | Shorts visibility controls | New | 🟡 | Hide Shorts globally, show them everywhere or allow them for selected channels. | ✅ |
+| DSC-10 | Channel-aware search suggestions | Extend | 🟡 | Include matching channels as direct navigation results alongside existing media suggestions. | ✅ |
+| DSC-11 | Alternative titles and thumbnails | Adapt | 🟡 | Optionally import DeArrow metadata during archival and allow users to switch between original and alternative presentation. | ✅ |
+| DSC-12 | Creator and collaborator navigation | Extend | 🟡 | Make additional credited creators navigable where archived metadata supports it. | ✅ |
 
-For **DSC-11**, I would store alternative titles and thumbnails separately. The original downloaded metadata should remain intact, and browsing should work without contacting DeArrow.
+For **DSC-11**, set `Worker__ImportDeArrow=true` on workers that archive YouTube media. Alternative titles and thumbnails are stored separately from the originals in each archive’s metadata sidecar. Enable **Use archived DeArrow titles and thumbnails** under **Settings → Discovery and browsing** to display them. Browsing reads the local archive.
+
+Existing search documents use the prior ingest timestamp until they are reindexed. The Shorts library uses archived video dimensions and includes portrait videos up to three minutes. Recommendations rank up to 500 recent archived videos using the selected signals.
 
 ### Example personalized homepage
 
@@ -610,8 +612,8 @@ The foundation for more sophisticated discovery and automation.
 | Dismiss, restore, and bulk cleanup | LIB-10–12 | ✅ |
 | Personal playlist icons and colors | LIB-14 | ✅ |
 | Personal visibility rules | LIB-17 | ✅ |
-| Personal subscriptions | LIB-18 | ❌ |
-| Personalized inbox | DSC-01–05 | ❌ |
+| Personal subscriptions | LIB-18 | ✅ |
+| Personalized inbox | DSC-01–05 | ✅ |
 | Library filters | UI-20–24 | ❌ |
 | Customizable navigation | UI-01–04, UI-08 | ❌ |
 
@@ -648,7 +650,7 @@ The foundation for more sophisticated discovery and automation.
 | Local recommendations | DSC-06, DSC-07 | ✅ |
 | Personal viewing insights | STA-01–10, STA-13 | ✅ |
 | Alternative metadata | DSC-11 | ✅ |
-| Short-form media experience | DSC-08, DSC-09, PLY-24 | ✅ |
+| Short-form media experience | DSC-08, DSC-09, PLY-24 | Partial · DSC-08–09 implemented |
 | Administration improvements | ADM-04–07 | ✅ |
 
 ## Phase 6 — Optional multi-user capabilities

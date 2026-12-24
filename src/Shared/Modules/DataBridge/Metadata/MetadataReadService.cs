@@ -49,6 +49,8 @@ public sealed class MetadataReadService(ApplicationDatabase dataSource) : IMetad
             MediaGuid = GetGuid(reader, "media_guid"),
             Title = GetString(reader, "title"),
             Description = GetNullableString(reader, "description"),
+            VideoWidth = GetNullableInt32(reader, "video_width"),
+            VideoHeight = GetNullableInt32(reader, "video_height"),
             ThumbnailStoragePath = GetNullableString(reader, "thumbnail_storage_path"),
             DurationSeconds = GetNullableDouble(reader, "duration"),
             ReleaseDate = GetNullableInstant(reader, "release_date"),
@@ -219,12 +221,15 @@ public sealed class MetadataReadService(ApplicationDatabase dataSource) : IMetad
         return items;
     }
 
-    public async Task<AccountsListResult> ListAccountsAsync(int pageSize, string? after, string? platform, CancellationToken ct = default)
+    public async Task<AccountsListResult> ListAccountsAsync(int pageSize, string? after, string? platform, CancellationToken ct = default, string? query = null)
     {
         var cursor = DecodeCursor(after);
         var fetchSize = Math.Clamp(pageSize, 1, 100) + 1;
 
         await using var command = dataSource.CreateCommand(dataSource.Sql("MetadataReadService.ListAccountsAsync.1"));
+        var search = query?.Trim();
+        if (search is { Length: > 100 }) search = search[..100];
+        command.Parameters.Add("@query", ApplicationParameterType.Text).Value = (object?)Normalize(search)?.ToLowerInvariant() ?? DBNull.Value;
         command.Parameters.Add("@platform", ApplicationParameterType.Text).Value = (object?)Normalize(platform) ?? DBNull.Value;
         command.Parameters.Add("@after_handle", ApplicationParameterType.Text).Value = (object?)cursor?.Handle ?? DBNull.Value;
         command.Parameters.Add("@after_id", ApplicationParameterType.Int64).Value = (object?)cursor?.Id ?? DBNull.Value;

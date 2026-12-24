@@ -13,7 +13,7 @@ public interface IMetadataReadService
 
     Task<IReadOnlyList<MetadataVersionDto>> ListVersionsAsync(Guid mediaGuid, CancellationToken ct = default);
 
-    Task<AccountsListResult> ListAccountsAsync(int pageSize, string? after, string? platform, CancellationToken ct = default);
+    Task<AccountsListResult> ListAccountsAsync(int pageSize, string? after, string? platform, CancellationToken ct = default, string? query = null);
 
     Task<AccountDto?> GetAccountAsync(long accountId, CancellationToken ct = default);
 

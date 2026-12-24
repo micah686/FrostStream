@@ -1,5 +1,6 @@
 using FrostStream.ApplicationContracts;
 using System.Text;
+using System.Text.Json;
 using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Cors;
 using Microsoft.AspNetCore.Mvc;
@@ -202,6 +203,60 @@ public sealed class MediaWatchController(
     {
         var (token, expiresAt) = castTokens.Issue(User, mediaGuid);
         return Ok(new { token, expiresAt });
+    }
+
+    [HttpGet("{mediaGuid:guid}/branding")]
+    [Endpoint(EndpointIds.MediaBranding)]
+    [EndpointSummary("Get archived alternative branding")]
+    [EndpointDescription("Returns locally archived DeArrow title and thumbnail when available. Requires watch access.")]
+    public async Task<IActionResult> GetBranding(
+        Guid mediaGuid, [FromQuery] bool includeThumbnail = true, CancellationToken cancellationToken = default)
+    {
+        if (await accessChecker.CheckWatchAccessAsync(User, mediaGuid, cancellationToken) is { } denied)
+            return denied;
+
+        try
+        {
+            var response = await messageBus.RequestAsync<MediaStreamResolveRequestMessage, MediaStreamResolveResponseMessage>(
+                MediaStreamSubjects.Resolve, new MediaStreamResolveRequestMessage { MediaGuid = mediaGuid },
+                QueryTimeout, cancellationToken);
+            if (response?.Item is not { } location)
+                return NotFound();
+
+            var path = StorageObjectPath.Combine(StorageObjectPath.GetParent(location.StoragePath), $"{mediaGuid:N}.meta");
+            var json = await MediaBlobServing.ReadBlobTextAsync(
+                blobStorageProvider, location.StorageKey, path, cancellationToken);
+            if (json is null || json.Length > 300_000)
+                return NotFound();
+            using var document = JsonDocument.Parse(json);
+            var root = document.RootElement;
+            if (root.ValueKind != JsonValueKind.Object)
+                return NotFound();
+            var title = default(string);
+            var thumbnail = default(string);
+            if (root.TryGetProperty("branding", out var branding) && branding.ValueKind == JsonValueKind.Object)
+            {
+                if (branding.TryGetProperty("title", out var value) && value.ValueKind == JsonValueKind.String)
+                    title = value.GetString();
+                if (includeThumbnail && branding.TryGetProperty("thumbnail", out var image) && image.ValueKind == JsonValueKind.String)
+                    thumbnail = image.GetString();
+            }
+
+            string[] creators = [];
+            if (root.TryGetProperty("creators", out var people) && people.ValueKind == JsonValueKind.Array)
+                creators = people.EnumerateArray().Where(item => item.ValueKind == JsonValueKind.String)
+                    .Select(item => item.GetString()!).Take(24).ToArray();
+
+            if (title is null && thumbnail is null && creators.Length == 0)
+                return NotFound();
+            Response.Headers.CacheControl = "private, no-store";
+            return Ok(new { title, thumbnail, creators });
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+        {
+            logger.LogDebug(ex, "Alternative branding is unavailable for {MediaGuid}.", mediaGuid);
+            return NotFound();
+        }
     }
 
     [HttpGet("{mediaGuid:guid}/thumbnail")]

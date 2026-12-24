@@ -1,8 +1,10 @@
 <script lang="ts">
   import '../app.css';
-  import { hiddenVideo, loadPersonalLibrary } from '#lib/personalLibrary.svelte.js';
+  import { browsingHidden, discovery, loadBrowsingHistory, setDiscoveryAccount } from '#lib/discovery.svelte.js';
+  import { listAccounts, type AccountSummary } from '#lib/api/accounts.js';
+  import { loadPersonalLibrary } from '#lib/personalLibrary.svelte.js';
   import { togglePrivateViewing, viewing } from '#lib/viewing.svelte.js';
-  import { onMount } from 'svelte';
+  import { onMount, untrack } from 'svelte';
   import { goto } from '$app/navigation';
   import { page } from '$app/state';
   import { Drawer } from '#lib/components/ui/index.js';
@@ -50,6 +52,9 @@
     { label: 'Channels', icon: Users, href: '/library/creators' },
     { label: 'Playlists', icon: ClipboardList, href: '/library?tab=Playlists' },
     { label: 'Personal library', icon: LayoutList, href: '/library/organize' },
+    { label: 'Inbox', icon: LayoutList, href: '/library/inbox' },
+    { label: 'Shorts', icon: LayoutList, href: '/library/shorts' },
+    { label: 'Recommended', icon: LayoutList, href: '/library/recommended' },
     { label: 'Watch Later', icon: Clock, href: '/watch-later' },
     { label: 'Bookmarks', icon: Bookmark, href: '/bookmarks' },
     { label: 'Queue', icon: ListMusic, href: '/queue' },
@@ -75,8 +80,16 @@
   });
 
   $effect(() => {
-    const subject = data.user?.subject;
+    const subject = data.user?.subject ?? '';
+    setDiscoveryAccount(subject);
     if (subject) void loadPersonalLibrary(subject);
+  });
+
+  $effect(() => {
+    const subject = data.user?.subject;
+    if (subject && (discovery.hideWatched || discovery.inProgress === 'continue')) {
+      untrack(() => void loadBrowsingHistory());
+    }
   });
 
   const closeDrawer = () => {
@@ -109,7 +122,8 @@
 
   let searchQuery = $state('');
   let suggestions = $state<SearchHit[]>([]);
-  const visibleSuggestions = $derived(suggestions.filter((hit) => !hiddenVideo(hit.media)));
+  let channelSuggestions = $state<AccountSummary[]>([]);
+  const visibleSuggestions = $derived(suggestions.filter((hit) => !browsingHidden(hit.media)));
   let suggestionsOpen = $state(false);
   let suggestionsLoading = $state(false);
   let suggestionTimer: ReturnType<typeof setTimeout> | null = null;
@@ -148,20 +162,14 @@
     const id = ++suggestionRequestId;
     suggestionsLoading = true;
     suggestionsOpen = true;
-    try {
-      const result = await searchMedia(q, { pageSize: SUGGESTION_COUNT });
-      if (id === suggestionRequestId) {
-        suggestions = result.items;
-      }
-    } catch {
-      if (id === suggestionRequestId) {
-        suggestions = [];
-        suggestionsOpen = false;
-      }
-    } finally {
-      if (id === suggestionRequestId) {
-        suggestionsLoading = false;
-      }
+    const [videos, channels] = await Promise.allSettled([
+      searchMedia(q, { pageSize: SUGGESTION_COUNT }),
+      listAccounts({ query: q, pageSize: 4 })
+    ]);
+    if (id === suggestionRequestId) {
+      suggestions = videos.status === 'fulfilled' ? videos.value.items : [];
+      channelSuggestions = channels.status === 'fulfilled' ? channels.value.items : [];
+      suggestionsLoading = false;
     }
   }
 
@@ -174,6 +182,7 @@
     suggestionsOpen = false;
     suggestionsLoading = false;
     suggestions = [];
+    channelSuggestions = [];
   }
 
   function onSearchKeydown(event: KeyboardEvent) {
@@ -332,14 +341,26 @@
         role="listbox"
         aria-label="Search suggestions"
       >
-        {#if suggestionsLoading && visibleSuggestions.length === 0}
+        {#if suggestionsLoading && visibleSuggestions.length === 0 && channelSuggestions.length === 0}
           <div class="flex justify-center p-5">
             <span class="loading loading-spinner loading-sm"></span>
           </div>
-        {:else if visibleSuggestions.length === 0}
+        {:else if visibleSuggestions.length === 0 && channelSuggestions.length === 0}
           <p class="p-4 text-sm text-base-content/50">No matches yet — press Enter for a full search.</p>
         {:else}
           <ul>
+            {#each channelSuggestions as channel (channel.accountId)}
+              <li>
+                <a href={`/channel/${channel.accountId}`} onclick={closeSuggestions}
+                  class="flex items-center gap-3 px-3 py-2 hover:bg-base-300/70">
+                  <Users class="size-4 shrink-0" />
+                  <span class="min-w-0">
+                    <span class="block truncate text-sm font-semibold">{channel.accountName}</span>
+                    <span class="block truncate text-xs text-base-content/60">Channel · {channel.accountHandle}</span>
+                  </span>
+                </a>
+              </li>
+            {/each}
             {#each visibleSuggestions as hit (hit.media.mediaGuid)}
               <li>
                 <a

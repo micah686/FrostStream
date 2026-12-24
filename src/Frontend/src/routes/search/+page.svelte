@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { hiddenVideo } from '#lib/personalLibrary.svelte.js';
+  import { browsingHidden } from '#lib/discovery.svelte.js';
   import MediaCardFrame from '#lib/components/MediaCardFrame.svelte';
   import { gridClasses, viewing } from '#lib/viewing.svelte.js';
   import SearchStatusBanner from '#lib/components/SearchStatusBanner.svelte';
@@ -41,7 +41,7 @@
   const sort = $derived(pageState.url.searchParams.get('sort') || 'relevance');
 
   let hits = $state<SearchHit[]>([]);
-  const visibleHits = $derived(hits.filter((hit) => !hiddenVideo(hit.media)));
+  const visibleHits = $derived(hits.filter((hit) => !browsingHidden(hit.media)));
   let totalCount = $state(0);
   let hasMore = $state(false);
   let loading = $state(false);
@@ -285,7 +285,8 @@
     <div class={["mt-6", gridClasses[viewing.appearance.density]]}>
       {#each visibleHits as hit (hit.media.mediaGuid)}
         <MediaCardFrame mediaGuid={hit.media.mediaGuid} title={hit.media.title} creator={hit.media.account.accountName} accountId={hit.media.account.accountId} description={hit.media.description}
-            duration={hit.media.durationSeconds} thumbnail={thumbnailUrl(hit)} platform={hit.media.account.platform}>
+            videoWidth={hit.media.videoWidth} videoHeight={hit.media.videoHeight} wasLive={hit.media.wasLive} duration={hit.media.durationSeconds} thumbnail={thumbnailUrl(hit)} platform={hit.media.account.platform}>
+          {#snippet children(displayTitle)}
           <div class="mt-3 flex min-w-0 gap-3 px-1">
             <span
               class={`mt-0.5 grid h-8 w-8 shrink-0 place-items-center rounded-full bg-gradient-to-br ${accentFor(hit.media.mediaGuid)} text-[10px] font-bold text-base-content`}
@@ -294,7 +295,7 @@
             </span>
             <div class="min-w-0">
               <h3 class="line-clamp-2 text-sm font-semibold leading-snug text-base-content/90">
-                {hit.media.title}
+                {displayTitle}
               </h3>
               <p class="mt-1 truncate text-xs text-base-content/50">{hit.media.account.accountName}</p>
               {#if metaLine(hit)}
@@ -311,7 +312,8 @@
               {/if}
             </div>
           </div>
-        </MediaCardFrame>
+        {/snippet}
+          </MediaCardFrame>
       {/each}
     </div>
 

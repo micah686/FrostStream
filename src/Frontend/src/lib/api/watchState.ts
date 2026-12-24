@@ -19,6 +19,9 @@ export interface MediaCard {
   mediaGuid: string;
   title: string;
   description?: string | null;
+  archivedAt?: string | null;
+  videoWidth?: number | null;
+  videoHeight?: number | null;
   thumbnailStoragePath?: string | null;
   durationSeconds?: number | null;
   releaseDate?: string | null;
@@ -44,6 +47,18 @@ export interface WatchHistoryResponse {
   page: number;
   totalCount: number;
   hasMore: boolean;
+}
+
+const listeners = new Set<(state: WatchState) => void>();
+export function onWatchStateChange(listener: (state: WatchState) => void) {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+}
+
+async function publishWatchState(response: Response) {
+  const state = await response.json() as WatchState;
+  for (const listener of listeners) listener(state);
+  return state;
 }
 
 const base = (mediaGuid: string) => `/api/media/${encodeURIComponent(mediaGuid)}/watch-state`;
@@ -78,7 +93,7 @@ export async function updateWatchState(
   if (!response.ok) {
     throw new Error(await describeError(response, `PUT ${url} failed with status ${response.status}.`));
   }
-  return (await response.json()) as WatchState;
+  return publishWatchState(response);
 }
 
 export async function markWatched(mediaGuid: string, fetchImpl: typeof fetch = fetch): Promise<WatchState> {
@@ -117,7 +132,7 @@ async function postState(url: string, fetchImpl: typeof fetch): Promise<WatchSta
   if (!response.ok) {
     throw new Error(await describeError(response, `POST ${url} failed with status ${response.status}.`));
   }
-  return (await response.json()) as WatchState;
+  return publishWatchState(response);
 }
 
 async function describeError(response: Response, fallback: string): Promise<string> {

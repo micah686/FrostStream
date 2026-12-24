@@ -17,6 +17,9 @@ public sealed record MetadataCardDto
     public required Guid MediaGuid { get; init; }
     public required string Title { get; init; }
     public string? Description { get; init; }
+    public Instant? ArchivedAt { get; init; }
+    public int? VideoWidth { get; init; }
+    public int? VideoHeight { get; init; }
     public string? ThumbnailStoragePath { get; init; }
     public double? DurationSeconds { get; init; }
     public Instant? ReleaseDate { get; init; }
@@ -91,6 +94,8 @@ public sealed record MetadataDetailDto
     public required Guid MediaGuid { get; init; }
     public required string Title { get; init; }
     public string? Description { get; init; }
+    public int? VideoWidth { get; init; }
+    public int? VideoHeight { get; init; }
     public string? ThumbnailStoragePath { get; init; }
     public double? DurationSeconds { get; init; }
     public Instant? ReleaseDate { get; init; }
@@ -343,6 +348,7 @@ public sealed record MetadataAccountsListRequestMessage
     public int PageSize { get; init; } = 24;
     public string? After { get; init; }
     public string? Platform { get; init; }
+    public string? Query { get; init; }
     public string? OwnerSubject { get; init; }
 }
 
