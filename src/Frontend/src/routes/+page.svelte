@@ -1,13 +1,14 @@
 <script lang="ts">
+  import MediaCardFrame from '#lib/components/MediaCardFrame.svelte';
+  import { gridClasses, viewing } from '#lib/viewing.svelte.js';
   import { onMount } from 'svelte';
   import {
     Camera,
     ChevronRight,
     Clock,
-    Globe,
-    Play
+    Globe
   } from '@lucide/svelte';
-  import { accentFor, formatBytes, formatDuration, formatRelativeDate, initialsFor } from '#lib/media.js';
+  import { formatBytes, formatDuration, formatRelativeDate } from '#lib/media.js';
   import { getGlobalStatistics, type StatisticsOverview } from '#lib/api/statistics.js';
   import { listInProgress } from '#lib/api/watchState.js';
 
@@ -15,7 +16,6 @@
     mediaGuid: string;
     positionSeconds: number;
     durationSeconds: number | null;
-    progressPercent: number;
     lastPlayedAt: string;
     title: string;
     creator: string;
@@ -69,7 +69,6 @@
             mediaGuid: state.mediaGuid,
             positionSeconds: position,
             durationSeconds: duration,
-            progressPercent: duration && duration > 0 ? Math.min(100, (position / duration) * 100) : 0,
             lastPlayedAt: state.lastPlayedAt,
             title: summary.title,
             creator: summary.account.accountName,
@@ -88,12 +87,6 @@
 
   function resumeHref(card: ContinueCard): string {
     return `/watch/${card.mediaGuid}?t=${Math.floor(card.positionSeconds)}`;
-  }
-
-  function hideBrokenImage(event: Event) {
-    if (event.currentTarget instanceof HTMLImageElement) {
-      event.currentTarget.hidden = true;
-    }
   }
 
   const libraryTabHref = (tab: 'History' | 'Liked') => `/library?tab=${encodeURIComponent(tab)}`;
@@ -146,45 +139,10 @@
       <p class="mt-1 text-sm text-base-content/50">Start a video from your library and it will show up here.</p>
     </div>
   {:else}
-    <div class="grid gap-5 sm:grid-cols-2 xl:grid-cols-4">
+    <div class={["", gridClasses[viewing.appearance.density]]}>
       {#each continueCards as item (item.mediaGuid)}
-        <article class="group min-w-0">
-          <a
-            href={resumeHref(item)}
-            class={`relative block aspect-video w-full overflow-hidden rounded-box bg-gradient-to-br ${accentFor(item.mediaGuid)} text-left shadow-lg shadow-black/20 transition duration-300 group-hover:-translate-y-1 group-hover:shadow-xl group-hover:shadow-black/30`}
-            aria-label={`Resume ${item.title}`}
-          >
-            <span
-              class="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 text-3xl font-black text-base-content/30"
-            >
-              {initialsFor(item.creator)}
-            </span>
-            {#if item.hasThumbnail}
-              <img
-                src={`/api/media/watch/${item.mediaGuid}/thumbnail`}
-                alt=""
-                loading="lazy"
-                decoding="async"
-                class="absolute inset-0 h-full w-full object-cover"
-                onerror={hideBrokenImage}
-              />
-            {/if}
-            {#if formatDuration(item.durationSeconds)}
-              <span
-                class="absolute bottom-3 right-3 rounded bg-neutral px-1.5 py-0.5 text-[10px] font-semibold text-neutral-content"
-              >
-                {formatDuration(item.durationSeconds)}
-              </span>
-            {/if}
-            <span class="absolute inset-x-0 bottom-0 h-1 bg-base-300">
-              <span class="block h-full bg-primary" style={`width: ${item.progressPercent}%`}></span>
-            </span>
-            <span
-              class="absolute left-1/2 top-1/2 grid h-12 w-12 -translate-x-1/2 -translate-y-1/2 scale-90 place-items-center rounded-full bg-neutral text-neutral-content opacity-0 shadow-xl transition duration-200 group-hover:scale-100 group-hover:opacity-100"
-            >
-              <Play class="ml-0.5 h-5 w-5" />
-            </span>
-          </a>
+        <MediaCardFrame mediaGuid={item.mediaGuid} title={item.title} creator={item.creator}
+            duration={item.durationSeconds} thumbnail={item.hasThumbnail ? `/api/media/watch/${item.mediaGuid}/thumbnail` : null} href={resumeHref(item)} initialWatchState={{ completed: false, positionSeconds: item.positionSeconds, durationSeconds: item.durationSeconds }}>
           <div class="mt-3 min-w-0 px-1">
             <h3 class="truncate text-sm font-semibold text-base-content/90">{item.title}</h3>
             <p class="mt-1 truncate text-xs text-base-content/50">
@@ -197,7 +155,7 @@
                 .join(' · ')}
             </p>
           </div>
-        </article>
+        </MediaCardFrame>
       {/each}
     </div>
   {/if}

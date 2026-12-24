@@ -15,6 +15,8 @@ public static class UserNoteTargetTypes
     public const string Video = "video";
     public const string Channel = "channel";
     public const string Playlist = "playlist";
+    public const string Bookmark = "bookmark";
+    public const string WatchLater = "watch-later";
 
     public static string? Normalize(string? value)
         => value?.Trim().ToLowerInvariant() switch
@@ -22,6 +24,8 @@ public static class UserNoteTargetTypes
             "video" or "videos" => Video,
             "channel" or "channels" => Channel,
             "playlist" or "playlists" => Playlist,
+            Bookmark => Bookmark,
+            WatchLater => WatchLater,
             _ => null
         };
 }
@@ -62,6 +66,7 @@ public sealed record UserNoteSearchRequestMessage
     public required string OwnerSubject { get; init; }
     public string Query { get; init; } = string.Empty;
     public string? TargetType { get; init; }
+    public Guid? BookmarkMediaGuid { get; init; }
     public int PageSize { get; init; } = 50;
     public int PageOffset { get; init; }
 }

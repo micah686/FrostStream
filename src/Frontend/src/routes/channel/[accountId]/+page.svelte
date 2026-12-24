@@ -1,4 +1,6 @@
 <script lang="ts">
+  import MediaCardFrame from '#lib/components/MediaCardFrame.svelte';
+  import { gridClasses, viewing } from '#lib/viewing.svelte.js';
   import { requiresLogin } from '#lib/frontendAccess.js';
   import { page } from '$app/state';
   import { onDestroy } from 'svelte';
@@ -17,7 +19,6 @@
     ImagePlus,
     LayoutList,
     Music,
-    Play
   } from '@lucide/svelte';
   import { accentFor, formatBytes, formatCount, formatDuration, formatRelativeDate, formatViews, initialsFor } from '#lib/media.js';
   import { generateMissingAccountThumbnails, refreshAccountAssets } from '#lib/api/metadata.js';
@@ -549,11 +550,6 @@
     );
   }
 
-  function hideBrokenImage(event: Event) {
-    if (event.currentTarget instanceof HTMLImageElement) {
-      event.currentTarget.hidden = true;
-    }
-  }
 </script>
 
 <svelte:head>
@@ -942,42 +938,10 @@
         </p>
       </div>
     {:else}
-      <div class="mt-5 grid gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5">
+      <div class={["mt-5", gridClasses[viewing.appearance.density]]}>
         {#each items as card (card.mediaGuid)}
-          <article class="group min-w-0">
-            <a
-              href={`/watch/${card.mediaGuid}`}
-              class={`relative block aspect-video w-full overflow-hidden rounded-box bg-gradient-to-br ${accentFor(card.mediaGuid)} text-left shadow-lg shadow-black/20 transition duration-300 group-hover:-translate-y-1 group-hover:shadow-xl group-hover:shadow-black/30`}
-              aria-label={`Play ${card.title}`}
-            >
-              <span
-                class="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 text-3xl font-black text-base-content/30"
-              >
-                {initialsFor(account.accountName)}
-              </span>
-              {#if thumbnailUrl(card)}
-                <img
-                  src={thumbnailUrl(card)}
-                  alt=""
-                  loading="lazy"
-                  decoding="async"
-                  class="absolute inset-0 h-full w-full object-cover"
-                  onerror={hideBrokenImage}
-                />
-              {/if}
-              {#if formatDuration(card.durationSeconds)}
-                <span
-                  class="absolute bottom-3 right-3 rounded bg-neutral px-1.5 py-0.5 text-[10px] font-semibold text-neutral-content"
-                >
-                  {formatDuration(card.durationSeconds)}
-                </span>
-              {/if}
-              <span
-                class="absolute left-1/2 top-1/2 grid h-12 w-12 -translate-x-1/2 -translate-y-1/2 scale-90 place-items-center rounded-full bg-neutral text-neutral-content opacity-0 shadow-xl transition duration-200 group-hover:scale-100 group-hover:opacity-100"
-              >
-                <Play class="ml-0.5 h-5 w-5" />
-              </span>
-            </a>
+          <MediaCardFrame mediaGuid={card.mediaGuid} title={card.title} creator={account.accountName}
+            duration={card.durationSeconds} thumbnail={thumbnailUrl(card)}>
             <div class="mt-3 min-w-0 px-1">
               <h3 class="line-clamp-2 text-sm font-semibold leading-snug text-base-content/90">
                 {card.title}
@@ -986,7 +950,7 @@
                 <p class="mt-1 truncate text-xs text-base-content/40">{cardMeta(card)}</p>
               {/if}
             </div>
-          </article>
+          </MediaCardFrame>
         {/each}
       </div>
 

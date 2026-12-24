@@ -18,7 +18,7 @@ public sealed class UserNotesController(
     [HttpPut("{targetType}/{targetId}")]
     [Endpoint(EndpointIds.UserNotesUpsert)]
     [EndpointSummary("Create or update a user note")]
-    [EndpointDescription("Creates or replaces the authenticated user's private note for a video, channel, or playlist target. Target identifiers are media GUIDs for videos, account ids for channels, and playlist GUIDs for playlists.")]
+    [EndpointDescription("Creates or replaces the authenticated user's private note for a video, channel, or playlist target. Also stores Watch Later entries by media GUID and bookmarks by concatenated media and bookmark GUIDs in N format.")]
     public async Task<ActionResult<UserNoteDto>> Upsert(
         string targetType,
         string targetId,
@@ -113,7 +113,7 @@ public sealed class UserNotesController(
     [HttpGet("search")]
     [Endpoint(EndpointIds.UserNotesSearch)]
     [EndpointSummary("Search user notes")]
-    [EndpointDescription("Searches the authenticated user's private notes across videos, channels, and playlists. The optional targetType filter accepts video, channel, or playlist.")]
+    [EndpointDescription("Searches the authenticated user's private notes across videos, channels, and playlists. The optional targetType filter also accepts bookmark or watch-later.")]
     public async Task<ActionResult<UserNoteSearchResponseMessage>> Search(
         [FromQuery(Name = "q")] string q,
         [FromQuery] string? targetType = null,
@@ -151,12 +151,13 @@ public sealed class UserNotesController(
     [HttpGet]
     [Endpoint(EndpointIds.UserNotesList)]
     [EndpointSummary("List user notes")]
-    [EndpointDescription("Lists the authenticated user's private notes across videos, channels, and playlists. The optional targetType filter accepts video, channel, or playlist.")]
+    [EndpointDescription("Lists the authenticated user's private notes across videos, channels, and playlists. The optional targetType filter also accepts bookmark or watch-later.")]
     public async Task<ActionResult<UserNoteSearchResponseMessage>> List(
         [FromQuery] string? targetType = null,
         [FromQuery] int pageSize = 50,
         [FromQuery] int pageOffset = 0,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        [FromQuery] Guid? bookmarkMediaGuid = null)
     {
         if (ResolveSubject() is not { } owner)
             return Unauthorized();
@@ -168,6 +169,7 @@ public sealed class UserNotesController(
                 OwnerSubject = owner,
                 Query = string.Empty,
                 TargetType = targetType,
+                BookmarkMediaGuid = bookmarkMediaGuid,
                 PageSize = pageSize,
                 PageOffset = pageOffset
             },

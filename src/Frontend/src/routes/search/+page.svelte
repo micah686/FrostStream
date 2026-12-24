@@ -1,4 +1,6 @@
 <script lang="ts">
+  import MediaCardFrame from '#lib/components/MediaCardFrame.svelte';
+  import { gridClasses, viewing } from '#lib/viewing.svelte.js';
   import SearchStatusBanner from '#lib/components/SearchStatusBanner.svelte';
   import { goto } from '$app/navigation';
   import { page as pageState } from '$app/state';
@@ -7,10 +9,9 @@
     ChevronLeft,
     ChevronRight,
     CircleAlert,
-    Play,
     Search
   } from '@lucide/svelte';
-  import { accentFor, formatDuration, formatRelativeDate, formatViews, initialsFor } from '#lib/media.js';
+  import { accentFor, formatRelativeDate, formatViews, initialsFor } from '#lib/media.js';
   import { findSimilarMedia, searchMedia, searchMatchLabel, type SearchHit, type SearchScope } from '#lib/api/search.js';
 
   const pageSize = 24;
@@ -171,11 +172,6 @@
     return hit.media.thumbnailStoragePath ? `/api/media/watch/${hit.media.mediaGuid}/thumbnail` : null;
   }
 
-  function hideBrokenImage(event: Event) {
-    if (event.currentTarget instanceof HTMLImageElement) {
-      event.currentTarget.hidden = true;
-    }
-  }
 </script>
 
 <svelte:head>
@@ -281,45 +277,10 @@
       </p>
     </div>
   {:else if hits.length > 0}
-    <div class="mt-6 grid gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5">
+    <div class={["mt-6", gridClasses[viewing.appearance.density]]}>
       {#each hits as hit (hit.media.mediaGuid)}
-        <article class="group min-w-0">
-          <a
-            href={`/watch/${hit.media.mediaGuid}`}
-            class={`relative block aspect-video w-full overflow-hidden rounded-box bg-gradient-to-br ${accentFor(hit.media.mediaGuid)} text-left shadow-lg shadow-black/20 transition duration-300 group-hover:-translate-y-1 group-hover:shadow-xl group-hover:shadow-black/30`}
-            aria-label={`Play ${hit.media.title}`}
-          >
-            <span class="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 text-3xl font-black text-base-content/30">
-              {initialsFor(hit.media.account.accountName)}
-            </span>
-            {#if thumbnailUrl(hit)}
-              <img
-                src={thumbnailUrl(hit)}
-                alt=""
-                loading="lazy"
-                decoding="async"
-                class="absolute inset-0 h-full w-full object-cover"
-                onerror={hideBrokenImage}
-              />
-            {/if}
-            <span
-              class="absolute left-3 top-3 rounded-field bg-neutral px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-neutral-content"
-            >
-              {hit.media.account.platform}
-            </span>
-            {#if formatDuration(hit.media.durationSeconds)}
-              <span
-                class="absolute bottom-3 right-3 rounded bg-neutral px-1.5 py-0.5 text-[10px] font-semibold text-neutral-content"
-              >
-                {formatDuration(hit.media.durationSeconds)}
-              </span>
-            {/if}
-            <span
-              class="absolute left-1/2 top-1/2 grid h-12 w-12 -translate-x-1/2 -translate-y-1/2 scale-90 place-items-center rounded-full bg-neutral text-neutral-content opacity-0 shadow-xl transition duration-200 group-hover:scale-100 group-hover:opacity-100"
-            >
-              <Play class="ml-0.5 h-5 w-5" />
-            </span>
-          </a>
+        <MediaCardFrame mediaGuid={hit.media.mediaGuid} title={hit.media.title} creator={hit.media.account.accountName}
+            duration={hit.media.durationSeconds} thumbnail={thumbnailUrl(hit)} platform={hit.media.account.platform}>
           <div class="mt-3 flex min-w-0 gap-3 px-1">
             <span
               class={`mt-0.5 grid h-8 w-8 shrink-0 place-items-center rounded-full bg-gradient-to-br ${accentFor(hit.media.mediaGuid)} text-[10px] font-bold text-base-content`}
@@ -345,7 +306,7 @@
               {/if}
             </div>
           </div>
-        </article>
+        </MediaCardFrame>
       {/each}
     </div>
 

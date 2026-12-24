@@ -11,7 +11,7 @@
 </script>
 
 <script lang="ts">
-  import { onMount, tick } from 'svelte';
+  import { onMount, tick, type Snippet } from 'svelte';
   import type JASSUB from 'jassub';
   import type { HlsJsVideoElement } from '@videojs/html/media/hlsjs-video';
 
@@ -42,7 +42,8 @@
     onFocusToFullscreen = undefined,
     onProgress = undefined,
     onEnded = undefined,
-    onPlaybackStalled = undefined
+    onPlaybackStalled = undefined,
+    overlay = undefined
   }: {
     src: string;
     hls?: boolean;
@@ -72,6 +73,7 @@
     onProgress?: (positionSeconds: number, durationSeconds: number | null) => void;
     onEnded?: () => void;
     onPlaybackStalled?: () => void;
+    overlay?: Snippet;
   } = $props();
 
   // The custom elements touch browser globals at import time, so registration is client-only.
@@ -354,9 +356,9 @@
 
   function applyStartTime(event: Event) {
     const video = event.currentTarget as PlayerVideo;
-    if (!startTimeApplied && startTime && startTime > 0) {
+    if (!startTimeApplied && startTime !== null && startTime >= 0) {
       const duration = videoDuration(video);
-      if (duration === null || startTime < duration) {
+      if (duration === null || startTime <= duration) {
         video.currentTime = startTime;
       }
     }
@@ -388,7 +390,7 @@
   <video-player class="block h-full w-full">
     <video-skin
       bind:this={skinElement}
-      class="block h-full w-full"
+      class="relative block h-full w-full"
       style="--media-border-radius: 1rem; --media-video-border-radius: 1rem;"
     >
       <!-- svelte-ignore a11y_media_has_caption — tracks are only present when captions were archived -->
@@ -436,6 +438,7 @@
           />
         {/each}
       </svelte:element>
+      {@render overlay?.()}
     </video-skin>
   </video-player>
 {:else}

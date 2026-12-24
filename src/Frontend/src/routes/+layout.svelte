@@ -1,5 +1,6 @@
 <script lang="ts">
   import '../app.css';
+  import { togglePrivateViewing, viewing } from '#lib/viewing.svelte.js';
   import { onMount } from 'svelte';
   import { goto } from '$app/navigation';
   import { page } from '$app/state';
@@ -9,6 +10,10 @@
   import { searchMedia, type SearchHit } from '#lib/api/search.js';
   import { accentFor, formatDuration, initialsFor } from '#lib/media.js';
   import {
+    Bookmark,
+    Clock,
+    ListMusic,
+    EyeOff,
     ClipboardList,
     Cog,
     Download,
@@ -43,6 +48,9 @@
     { label: 'Library', icon: LayoutList, href: '/library' },
     { label: 'Channels', icon: Users, href: '/library/creators' },
     { label: 'Playlists', icon: ClipboardList, href: '/library?tab=Playlists' },
+    { label: 'Watch Later', icon: Clock, href: '/watch-later' },
+    { label: 'Bookmarks', icon: Bookmark, href: '/bookmarks' },
+    { label: 'Queue', icon: ListMusic, href: '/queue' },
     { label: 'History', icon: History, href: '/library?tab=History' },
     { label: 'Liked', icon: Heart, href: '/library?tab=Liked' }
   ];
@@ -381,6 +389,12 @@
       <Download class="mr-1.5 h-4 w-4" />
       Download
     </a>
+    <button type="button" class={['btn btn-sm', viewing.privateMode ? 'btn-primary' : 'btn-ghost']}
+      aria-pressed={viewing.privateMode} aria-label="Private viewing"
+      title="Private viewing in this tab" onclick={togglePrivateViewing}>
+      <EyeOff class="h-4 w-4" />
+      {#if viewing.privateMode}<span class="hidden sm:inline">Private viewing</span>{/if}
+    </button>
     {#if data.user}
       <a
         href="/settings"

@@ -28,31 +28,46 @@ public sealed class UserNotesRepository(DataBridgeDbContext db, IClock clock) : 
         if (normalizedNote is null)
             return UserNoteMutationResult.Fail("validation", "note is required.");
 
-        var existing = await db.UserNotes.FirstOrDefaultAsync(x =>
-            x.OwnerSubject == ownerSubject &&
-            x.TargetType == normalized.TargetType &&
-            x.TargetId == normalized.TargetId, ct);
-
+        var owner = ownerSubject.Trim();
+        var existing = await FindTrackedNoteAsync(owner, normalized.TargetType!, normalized.TargetId!, ct);
         if (existing is null)
         {
-            existing = new UserNoteEntity
+            var added = new UserNoteEntity
             {
-                OwnerSubject = ownerSubject.Trim(),
+                OwnerSubject = owner,
                 TargetType = normalized.TargetType!,
                 TargetId = normalized.TargetId!,
                 Note = normalizedNote
             };
-            db.UserNotes.Add(existing);
-        }
-        else
-        {
-            existing.Note = normalizedNote;
-            existing.UpdatedAt = clock.GetCurrentInstant();
+            db.UserNotes.Add(added);
+            try
+            {
+                await db.SaveChangesAsync(ct);
+                return UserNoteMutationResult.Ok(added);
+            }
+            catch (DbUpdateException ex) when (ApplicationDatabaseErrors.IsUniqueViolation(ex))
+            {
+                // Another request may have saved this Watch Later entry or note first.
+                db.Entry(added).State = EntityState.Detached;
+                existing = await FindTrackedNoteAsync(owner, added.TargetType, added.TargetId, ct);
+                if (existing is null)
+                    throw;
+            }
         }
 
+        if (existing.TargetType == UserNoteTargetTypes.WatchLater)
+            return UserNoteMutationResult.Ok(existing);
+
+        existing.Note = normalizedNote;
+        existing.UpdatedAt = clock.GetCurrentInstant();
         await db.SaveChangesAsync(ct);
         return UserNoteMutationResult.Ok(existing);
     }
+
+    private Task<UserNoteEntity?> FindTrackedNoteAsync(
+        string ownerSubject, string targetType, string targetId, CancellationToken ct)
+        => db.UserNotes.FirstOrDefaultAsync(x =>
+            x.OwnerSubject == ownerSubject && x.TargetType == targetType && x.TargetId == targetId, ct);
 
     public async Task<UserNoteEntity?> GetAsync(
         string ownerSubject,
@@ -82,10 +97,7 @@ public sealed class UserNotesRepository(DataBridgeDbContext db, IClock clock) : 
         if (string.IsNullOrWhiteSpace(ownerSubject) || normalized is null)
             return false;
 
-        var existing = await db.UserNotes.FirstOrDefaultAsync(x =>
-            x.OwnerSubject == ownerSubject &&
-            x.TargetType == normalized.Value.TargetType &&
-            x.TargetId == normalized.Value.TargetId, ct);
+        var existing = await FindTrackedNoteAsync(ownerSubject, normalized.Value.TargetType, normalized.Value.TargetId, ct);
         if (existing is null)
             return false;
 
@@ -100,7 +112,8 @@ public sealed class UserNotesRepository(DataBridgeDbContext db, IClock clock) : 
         string? targetType,
         int pageSize,
         int pageOffset,
-        CancellationToken ct = default)
+        CancellationToken ct = default,
+        Guid? bookmarkMediaGuid = null)
     {
         var normalizedType = string.IsNullOrWhiteSpace(targetType)
             ? null
@@ -118,6 +131,15 @@ public sealed class UserNotesRepository(DataBridgeDbContext db, IClock clock) : 
 
         if (normalizedType is not null)
             notes = notes.Where(x => x.TargetType == normalizedType);
+        else
+            notes = notes.Where(x => x.TargetType != UserNoteTargetTypes.Bookmark
+                && x.TargetType != UserNoteTargetTypes.WatchLater);
+
+        if (bookmarkMediaGuid is { } mediaGuid && normalizedType == UserNoteTargetTypes.Bookmark)
+        {
+            var prefix = mediaGuid.ToString("N");
+            notes = notes.Where(x => x.TargetId.StartsWith(prefix));
+        }
 
         if (!string.IsNullOrWhiteSpace(normalizedQuery))
             notes = ApplyNoteSearch(notes, normalizedQuery);
@@ -125,6 +147,7 @@ public sealed class UserNotesRepository(DataBridgeDbContext db, IClock clock) : 
         var total = await notes.CountAsync(ct);
         var items = await notes
             .OrderByDescending(x => x.UpdatedAt)
+            .ThenBy(x => x.Id)
             .Skip(offset)
             .Take(size)
             .ToListAsync(ct);
@@ -251,11 +274,19 @@ public sealed class UserNotesRepository(DataBridgeDbContext db, IClock clock) : 
     {
         return targetType switch
         {
-            UserNoteTargetTypes.Video => await db.Media.AnyAsync(x => x.MediaGuid == Guid.ParseExact(targetId, "N"), ct),
+            UserNoteTargetTypes.Video or UserNoteTargetTypes.WatchLater
+                => await db.Media.AnyAsync(x => x.MediaGuid == Guid.ParseExact(targetId, "N"), ct),
+            UserNoteTargetTypes.Bookmark => await BookmarkMediaExistsAsync(targetId, ct),
             UserNoteTargetTypes.Playlist => await PlaylistExistsAsync(ownerSubject, Guid.ParseExact(targetId, "N"), ct),
             UserNoteTargetTypes.Channel => await ChannelExistsAsync(long.Parse(targetId, CultureInfo.InvariantCulture), ct),
             _ => false
         };
+    }
+
+    private Task<bool> BookmarkMediaExistsAsync(string targetId, CancellationToken ct)
+    {
+        var mediaGuid = Guid.ParseExact(targetId[..32], "N");
+        return db.Media.AnyAsync(x => x.MediaGuid == mediaGuid, ct);
     }
 
     private async Task<bool> PlaylistExistsAsync(string ownerSubject, Guid playlistId, CancellationToken ct)
@@ -296,7 +327,12 @@ public sealed class UserNotesRepository(DataBridgeDbContext db, IClock clock) : 
         var trimmedId = targetId.Trim();
         return type switch
         {
-            UserNoteTargetTypes.Video when Guid.TryParse(trimmedId, out var id) => (type, id.ToString("N")),
+            UserNoteTargetTypes.Video or UserNoteTargetTypes.WatchLater when Guid.TryParse(trimmedId, out var id)
+                => (type, id.ToString("N")),
+            UserNoteTargetTypes.Bookmark when trimmedId.Length == 64
+                && Guid.TryParseExact(trimmedId[..32], "N", out var mediaGuid)
+                && Guid.TryParseExact(trimmedId[32..], "N", out var bookmarkId)
+                => (type, mediaGuid.ToString("N") + bookmarkId.ToString("N")),
             UserNoteTargetTypes.Playlist when Guid.TryParse(trimmedId, out var id) => (type, id.ToString("N")),
             UserNoteTargetTypes.Channel when long.TryParse(trimmedId, NumberStyles.None, CultureInfo.InvariantCulture, out var id) && id > 0
                 => (type, id.ToString(CultureInfo.InvariantCulture)),

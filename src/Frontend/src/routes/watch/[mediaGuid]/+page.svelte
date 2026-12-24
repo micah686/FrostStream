@@ -1,7 +1,7 @@
 <script lang="ts">
   import { requiresLogin, hasFrontendPermission } from '#lib/frontendAccess.js';
   import { page } from '$app/state';
-  import { tick } from 'svelte';
+  import { tick, untrack } from 'svelte';
   import { goto } from '$app/navigation';
   import { browser } from '$app/env';
   import {
@@ -18,7 +18,12 @@
   } from '@lucide/svelte';
   import VideoJs10Player, { type TextTrackSource } from '#lib/components/players/VideoJs10Player.svelte';
   import CastDropdown from '#lib/components/players/CastDropdown.svelte';
-  import SaveToPlaylistButton from '#lib/components/SaveToPlaylistButton.svelte';
+  import SavedVideos from '#lib/components/SavedVideos.svelte';
+  import MediaActions from '#lib/components/MediaActions.svelte';
+  import SessionQueue from '#lib/components/watch/SessionQueue.svelte';
+  import ShareTimestamp from '#lib/components/watch/ShareTimestamp.svelte';
+  import TranscriptPanel from '#lib/components/watch/TranscriptPanel.svelte';
+  import { dequeue, guidKey, viewing } from '#lib/viewing.svelte.js';
   import PlaylistPanel from '#lib/components/PlaylistPanel.svelte';
   import ChatReplayPanel from '#lib/components/chat/ChatReplayPanel.svelte';
   import TargetNotePanel from '#lib/components/TargetNotePanel.svelte';
@@ -203,7 +208,7 @@
   // Live local playback position for the server cast menu's "start from current position".
   let livePosition = $state(0);
   // Sidebar tab; chat is the default for live archives that have an ingested replay.
-  let sidebarTab = $state<'chat' | 'upNext'>('upNext');
+  let sidebarTab = $state<'chat' | 'upNext' | 'transcript'>('upNext');
   const chatAvailable = $derived(detail?.hasLiveChat === true);
   let focusMode = $state(false);
   let focusContainer = $state<HTMLElement | undefined>();
@@ -338,6 +343,11 @@
   // a looping video never fires "ended", so autoplay simply never triggers.
   const playbackModesKey = 'froststream:playback-modes';
   let autoplayEnabled = $state(false);
+  let confirmNext = $state(false);
+  let countdown = $state(5);
+  let pendingNext = $state<{ url: string; guid: string; title: string; queued: boolean } | null>(null);
+  let nextRequest = 0;
+  const skippedNext = new Set<string>();
   let repeatEnabled = $state(false);
   let shuffleEnabled = $state(false);
   // Ordered guids of the active playlist (null = entry not downloaded yet), reported by PlaylistPanel.
@@ -347,6 +357,7 @@
     try {
       const saved = JSON.parse(localStorage.getItem(playbackModesKey) ?? '{}') as Record<string, unknown>;
       autoplayEnabled = saved.autoplay === true;
+      confirmNext = saved.confirmNext === true;
       repeatEnabled = saved.repeat === true;
       shuffleEnabled = saved.shuffle === true;
     } catch {
@@ -357,11 +368,12 @@
   $effect(() => {
     const prefs = JSON.stringify({
       autoplay: autoplayEnabled,
+      confirmNext,
       repeat: repeatEnabled,
       shuffle: shuffleEnabled
     });
     if (browser) {
-      localStorage.setItem(playbackModesKey, prefs);
+      try { localStorage.setItem(playbackModesKey, prefs); } catch { /* Storage is optional. */ }
     }
   });
 
@@ -523,14 +535,14 @@
   const startAtParam = $derived.by(() => {
     const raw = page.url.searchParams.get('t');
     const value = raw === null ? NaN : Number(raw);
-    return Number.isFinite(value) && value > 0 ? value : null;
+    return raw?.trim() && Number.isFinite(value) && value >= 0 ? value : null;
   });
   const resumeTime = $derived.by(() => {
     if (startAtParam !== null) {
       return startAtParam;
     }
     const state = watchState;
-    if (!state || state.completed || !state.positionSeconds || state.positionSeconds < 5) {
+    if (viewing.privateMode || !state || state.completed || !state.positionSeconds || state.positionSeconds < 5) {
       return null;
     }
     if (state.durationSeconds && state.positionSeconds >= state.durationSeconds * 0.95) {
@@ -538,6 +550,33 @@
     }
     return state.positionSeconds;
   });
+  let latestTimestampUrl = '';
+  $effect(() => {
+    const url = page.url;
+    const time = startAtParam;
+    const previousUrl = latestTimestampUrl;
+    latestTimestampUrl = url.pathname;
+    if (previousUrl === url.pathname && time !== null) {
+      untrack(() => player?.seekTo(time, false));
+    }
+  });
+
+  $effect(() => {
+    if (!pendingNext) return;
+    if (repeatEnabled || (!pendingNext.queued && !autoplayEnabled)) {
+      cancelNext();
+      return;
+    }
+    if (confirmNext) return;
+    const deadline = Date.now() + 5000;
+    countdown = 5;
+    const timer = setInterval(() => {
+      countdown = Math.max(0, Math.ceil((deadline - Date.now()) / 1000));
+      if (countdown === 0) void playPendingNext();
+    }, 150);
+    return () => clearInterval(timer);
+  });
+
   const posterUrl = $derived(detail?.thumbnailStoragePath ? `/api/media/watch/${mediaGuid}/thumbnail` : null);
   const captionTracks = $derived.by((): TextTrackSource[] => {
     const current = detail;
@@ -562,6 +601,11 @@
 
   $effect(() => {
     const guid = mediaGuid;
+    if (guid && page.url.searchParams.get('queue') === '1') untrack(() => dequeue(guid));
+  });
+
+  $effect(() => {
+    const guid = mediaGuid;
     const url = streamUrl;
     if (!guid || loadError) {
       return;
@@ -573,6 +617,10 @@
   });
 
   async function loadAll(guid: string) {
+    cancelNext();
+    skippedNext.clear();
+    livePosition = 0;
+    upNext = [];
     detail = null;
     captionTracksAvailable = [];
     loadError = null;
@@ -609,7 +657,7 @@
       loadCaptionTracks(guid),
       loadComments(guid),
       loadUpNext(guid),
-      loadWatchState(guid),
+      untrack(() => loadWatchState(guid)),
       loadLikeState(guid),
       loadVersions(guid)
     ]);
@@ -716,13 +764,17 @@
   }
 
   async function loadWatchState(guid: string) {
-    try {
-      watchState = await getWatchState(guid);
-    } catch {
-      // Playback works without a saved state; resume and the toggle just start blank.
-      watchState = null;
-    } finally {
+    if (viewing.privateMode) {
       watchStateLoaded = true;
+      return;
+    }
+    try {
+      const state = await getWatchState(guid);
+      if (guid === mediaGuid && !viewing.privateMode) watchState = state;
+    } catch {
+      // Playback works without saved progress.
+    } finally {
+      if (guid === mediaGuid) watchStateLoaded = true;
     }
   }
 
@@ -738,6 +790,7 @@
 
   function handlePlaybackProgress(positionSeconds: number, durationSeconds: number | null) {
     livePosition = positionSeconds;
+    if (viewing.privateMode) return;
     const now = Date.now();
     if (now - lastProgressSentAt < 10_000 || Math.abs(positionSeconds - lastSentPosition) < 2) {
       return;
@@ -762,63 +815,98 @@
   function handlePlaybackEnded() {
     suppressAutoComplete = false;
     const guid = mediaGuid;
-    const duration = watchState?.durationSeconds ?? detail?.durationSeconds ?? null;
-    updateWatchState(guid, { positionSeconds: duration, durationSeconds: duration, completed: true })
-      .then((state) => {
-        if (guid === mediaGuid) {
-          watchState = state;
-        }
-      })
-      .catch(() => {});
-    void advanceAfterEnd(guid);
+    if (!viewing.privateMode) {
+      const duration = watchState?.durationSeconds ?? detail?.durationSeconds ?? null;
+      void updateWatchState(guid, { positionSeconds: duration, durationSeconds: duration, completed: true })
+        .then((state) => {
+          if (guid === mediaGuid && !viewing.privateMode) watchState = state;
+        })
+        .catch(() => {});
+    }
+    skippedNext.clear();
+    void offerNext(guid);
   }
 
-  async function advanceAfterEnd(current: string) {
-    // Repeat is handled by the video element's loop attribute; "ended" only fires
-    // here if repeat was switched off, in which case autoplay may take over.
-    if (repeatEnabled || !autoplayEnabled) {
+  function cancelNext() {
+    ++nextRequest;
+    pendingNext = null;
+  }
+
+  async function playPendingNext() {
+    const target = pendingNext;
+    if (!target) return;
+    cancelNext();
+    if (target.queued && !viewing.queue.some((entry) => guidKey(entry.mediaGuid) === guidKey(target.guid))) {
+      await offerNext(mediaGuid);
       return;
     }
-    const target = await pickNextTarget(current);
-    if (target && current === mediaGuid) {
-      await goto(target);
-    }
+    await goto(target.url);
   }
 
-  async function pickNextTarget(current: string): Promise<string | null> {
+  function skipPendingNext() {
+    const target = pendingNext;
+    if (!target) return;
+    cancelNext();
+    skippedNext.add(guidKey(target.guid));
+    if (target.queued) dequeue(target.guid);
+    void offerNext(mediaGuid);
+  }
+
+  async function offerNext(current: string) {
+    const request = ++nextRequest;
+    if (repeatEnabled) return;
+
+    const eligible = (guid: string) => guidKey(guid) !== guidKey(current) && !skippedNext.has(guidKey(guid));
+    const queued = viewing.queue.find((entry) => eligible(entry.mediaGuid));
+    let target = queued ? `/watch/${queued.mediaGuid}?queue=1` : null;
+    if (!target && autoplayEnabled) target = await pickNextTarget(current, eligible);
+    if (!target || current !== mediaGuid || request !== nextRequest) return;
+
+    const guid = target.split(/[/?]/)[2];
+    let title = queued?.title ?? upNext.find((card) => guidKey(card.mediaGuid) === guidKey(guid))?.title;
+    if (!title) {
+      try {
+        const response = await fetch(`/api/metadata/${guid}`, { signal: AbortSignal.timeout(3000) });
+        if (response.ok) title = ((await response.json()) as { title?: string }).title;
+      } catch {
+        // The next item remains playable without its preview metadata.
+      }
+    }
+    if (current !== mediaGuid || request !== nextRequest) return;
+    countdown = 5;
+    pendingNext = { url: target, guid, title: title ?? 'Next video', queued: Boolean(queued) };
+  }
+
+  async function pickNextTarget(current: string, eligible: (guid: string) => boolean): Promise<string | null> {
     if (userListId || platformListId) {
       const listQuery = userListId
         ? `?ulist=${encodeURIComponent(userListId)}`
         : `?list=${encodeURIComponent(platformListId ?? '')}`;
-      if (shuffleEnabled) {
-        const pool = playlistGuids.filter((guid): guid is string => guid !== null && guid !== current);
-        if (pool.length === 0) {
-          return null;
-        }
-        return `/watch/${pool[Math.floor(Math.random() * pool.length)]}${listQuery}`;
-      }
-      const index = playlistGuids.indexOf(current);
-      const next = playlistGuids.slice(index + 1).find((guid) => guid !== null);
-      return next ? `/watch/${next}${listQuery}` : null;
+      const index = playlistGuids.findIndex((guid) => guid !== null && guidKey(guid) === guidKey(current));
+      const pool = (shuffleEnabled ? playlistGuids : playlistGuids.slice(index + 1))
+        .filter((guid): guid is string => guid !== null && eligible(guid));
+      if (!pool.length) return null;
+      const next = shuffleEnabled ? pool[Math.floor(Math.random() * pool.length)] : pool[0];
+      return `/watch/${next}${listQuery}`;
     }
 
     if (shuffleEnabled) {
       try {
         const response = await fetch(`/api/metadata/random?exclude=${encodeURIComponent(current)}`);
-        if (!response.ok) {
-          return null;
+        if (response.ok) {
+          const data = await response.json() as { mediaGuid?: string };
+          if (data.mediaGuid && eligible(data.mediaGuid)) return `/watch/${data.mediaGuid}`;
         }
-        const data = await response.json() as { mediaGuid?: string };
-        return data.mediaGuid && data.mediaGuid !== current ? `/watch/${data.mediaGuid}` : null;
       } catch {
-        return null;
+        // Fall back to the archived suggestions.
       }
     }
-    return upNext.length > 0 ? `/watch/${upNext[0].mediaGuid}` : null;
+    const next = upNext.find((card) => eligible(card.mediaGuid));
+    return next ? `/watch/${next.mediaGuid}` : null;
   }
 
   async function toggleWatched() {
-    if (watchedBusy || !watchStateLoaded) {
+    if (viewing.privateMode || watchedBusy || !watchStateLoaded) {
       return;
     }
     watchedBusy = true;
@@ -962,7 +1050,7 @@
         return;
       }
       const data = await response.json() as { items: UpNextCard[] };
-      upNext = data.items.filter((item) => item.mediaGuid !== guid).slice(0, 10);
+      if (guid === mediaGuid) upNext = data.items.filter((item) => guidKey(item.mediaGuid) !== guidKey(guid)).slice(0, 10);
     } catch {
       // The rail is optional.
     }
@@ -1126,6 +1214,26 @@
   }
 </script>
 
+{#snippet upNextOverlay()}
+  {#if pendingNext}
+    <div class="absolute inset-0 z-20 grid place-items-center overflow-auto bg-black/85 p-2 text-white sm:p-5">
+      <div class="flex max-w-xl flex-wrap items-center justify-center gap-3" aria-label="Up next">
+        <img class="hidden aspect-video w-36 rounded object-cover sm:block"
+          src={`/api/media/watch/${pendingNext.guid}/thumbnail`} alt="" onerror={hideBrokenImage} />
+        <div class="min-w-0 space-y-2">
+          <p class="text-xs text-white/70">{confirmNext ? 'Up next' : `Up next in ${countdown}s`}</p>
+          <p class="line-clamp-2 font-semibold">{pendingNext.title}</p>
+          <div class="flex flex-wrap gap-1">
+            <button type="button" class="btn btn-xs btn-primary sm:btn-sm" onclick={playPendingNext}>Play now</button>
+            <button type="button" class="btn btn-xs btn-neutral sm:btn-sm" onclick={skipPendingNext}>Skip</button>
+            <button type="button" class="btn btn-xs btn-neutral sm:btn-sm" onclick={cancelNext}>Cancel</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  {/if}
+{/snippet}
+
 <svelte:head>
   <title>{detail ? `${detail.title} · FrostStream` : 'Watch · FrostStream'}</title>
 </svelte:head>
@@ -1146,7 +1254,7 @@
         <span>{loadError}</span>
       </div>
     {:else}
-      <div class={focusMode ? 'h-full min-h-0 overflow-hidden rounded-box bg-black shadow-2xl shadow-black/30' : 'aspect-video overflow-hidden rounded-box bg-black shadow-2xl shadow-black/30'}>
+      <div class={focusMode ? 'relative h-full min-h-0 overflow-hidden rounded-box bg-black shadow-2xl shadow-black/30' : 'relative aspect-video overflow-hidden rounded-box bg-black shadow-2xl shadow-black/30'}>
         {#if !watchStateLoaded || streamChecking || hlsPreparing}
           <div class="grid h-full w-full place-items-center">
             <div class="text-center text-sm text-white/70">
@@ -1172,7 +1280,7 @@
               tracks={captionTracks}
               startTime={resumeTime}
               loop={repeatEnabled}
-              autoplay={autoplayEnabled}
+              autoplay={autoplayEnabled || page.url.searchParams.get('queue') === '1'}
               repeatEnabled={repeatEnabled}
               shuffleEnabled={shuffleEnabled}
               focusAvailable={chatAvailable}
@@ -1184,6 +1292,7 @@
               onProgress={handlePlaybackProgress}
               onEnded={handlePlaybackEnded}
               onPlaybackStalled={prepareCompatibleStream}
+              overlay={upNextOverlay}
             />
           {/key}
         {/if}
@@ -1243,7 +1352,7 @@
             <button
               type="button"
               onclick={toggleWatched}
-              disabled={!watchStateLoaded || watchedBusy}
+              disabled={viewing.privateMode || !watchStateLoaded || watchedBusy}
               aria-pressed={watched}
               title={watched ? 'Mark as unwatched' : 'Mark as watched'}
               class="btn btn-sm btn-neutral text-xs disabled:opacity-60"
@@ -1367,7 +1476,11 @@
                 </div>
               {/if}
             </div>
-            <SaveToPlaylistButton mediaGuid={mediaGuid} />
+            {#key mediaGuid}
+              <MediaActions {mediaGuid} title={detail.title} creator={detail.account.accountName}
+                seconds={livePosition} duration={detail.durationSeconds} queue={false} />
+              <ShareTimestamp {mediaGuid} position={livePosition} duration={detail.durationSeconds} />
+            {/key}
             <div class="relative" bind:this={moreMenuContainer}>
               <button
                 type="button"
@@ -1403,7 +1516,7 @@
                   >
                     <span class="flex items-center gap-2.5">
                     <Pencil class={['h-4 w-4', detail.userNote ? 'text-primary' : 'text-base-content/50']} />
-                      Note
+                      Notes and bookmarks
                     </span>
                     {#if noteMenuOpen}
                       <ChevronUp class="h-3.5 w-3.5 text-base-content/50" />
@@ -1426,6 +1539,10 @@
                           }
                         }}
                       />
+                      <div class="mt-3 border-t border-base-300 pt-3">
+                        <SavedVideos type="bookmark" {mediaGuid} duration={detail.durationSeconds}
+                          onSeek={(seconds) => { player?.seekTo(seconds); moreMenuOpen = false; }} />
+                      </div>
                     </div>
                   {/if}
                 </div>
@@ -1696,42 +1813,26 @@
         onSeek={(seconds) => player?.seekTo(seconds)}
       />
     {:else}
-      {#if chatAvailable}
-        <div role="tablist" class="mb-5 grid grid-cols-2 gap-2">
-          <button
-            type="button"
-            role="tab"
-            aria-selected={sidebarTab === 'chat'}
-            class={[
-              'btn btn-sm text-xs',
-              sidebarTab === 'chat' ? 'btn-primary' : 'btn-neutral'
-            ]}
-            onclick={() => sidebarTab = 'chat'}
-          >Chat</button>
-
-          <button
-            type="button"
-            role="tab"
-            aria-selected={sidebarTab === 'upNext'}
-            class={[
-              'btn btn-sm text-xs',
-              sidebarTab === 'upNext' ? 'btn-primary' : 'btn-neutral'
-            ]}
-            onclick={() => sidebarTab = 'upNext'}
-          >Up next</button>
-        </div>
-
-        {#if sidebarTab === 'chat'}
-          <ChatReplayPanel
-            mediaGuid={mediaGuid}
-            positionSeconds={livePosition}
-            heightPx={sidebarHeightPx}
-            onSeek={(seconds) => player?.seekTo(seconds)}
-          />
+      <div class="mb-5 flex flex-wrap gap-2" aria-label="Watch sidebar">
+        {#if chatAvailable}
+          <button type="button" class={['btn btn-sm', sidebarTab === 'chat' && 'btn-primary']}
+            aria-pressed={sidebarTab === 'chat'} onclick={() => sidebarTab = 'chat'}>Chat</button>
         {/if}
-      {/if}
+        <button type="button" class={['btn btn-sm', sidebarTab === 'upNext' && 'btn-primary']}
+          aria-pressed={sidebarTab === 'upNext'} onclick={() => sidebarTab = 'upNext'}>Up next</button>
+        <button type="button" class={['btn btn-sm', sidebarTab === 'transcript' && 'btn-primary']}
+          aria-pressed={sidebarTab === 'transcript'} onclick={() => sidebarTab = 'transcript'}>Transcript</button>
+      </div>
 
-      {#if !chatAvailable || sidebarTab === 'upNext'}
+      {#if sidebarTab === 'chat' && chatAvailable}
+        <ChatReplayPanel mediaGuid={mediaGuid} positionSeconds={livePosition} heightPx={sidebarHeightPx}
+          onSeek={(seconds) => player?.seekTo(seconds)} />
+      {:else if sidebarTab === 'transcript'}
+        {#key mediaGuid}
+          <TranscriptPanel tracks={captionTracksAvailable} onSeek={(seconds) => player?.seekTo(seconds)} />
+        {/key}
+      {:else}
+        <SessionQueue />
         {#if userListId || platformListId}
           <div class="mb-6">
             {#key `${userListId ?? platformListId}`}
@@ -1756,10 +1857,15 @@
           />
         </div>
 
-    <h2 class="text-sm font-bold uppercase tracking-[0.08em] text-base-content/50">Up next</h2>
+        <label class="mb-5 flex items-center gap-2 text-sm">
+          <input type="checkbox" class="checkbox checkbox-sm" bind:checked={confirmNext} />
+          Ask before playing the next video
+        </label>
+
+        <h2 class="text-sm font-bold uppercase tracking-[0.08em] text-base-content/50">Up next</h2>
         <ul class="mt-4 space-y-4">
           {#each upNext as card (card.mediaGuid)}
-            <li>
+            <li class="space-y-1">
           <a href={`/watch/${card.mediaGuid}`} class="group flex gap-3 rounded-box focus-visible:outline-offset-4">
                 <span
                   class={`relative block aspect-video w-40 shrink-0 overflow-hidden rounded-box bg-gradient-to-br ${accentFor(card.mediaGuid)} shadow-lg shadow-black/20`}
@@ -1793,6 +1899,8 @@
                   {/if}
                 </span>
               </a>
+              <MediaActions mediaGuid={card.mediaGuid} title={card.title} creator={card.account.accountName}
+                duration={card.durationSeconds} compact />
             </li>
           {:else}
             <li class="text-sm text-base-content/40">Nothing else on the server yet.</li>

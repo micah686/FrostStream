@@ -2,8 +2,10 @@ import { ApiRequestError, getJson, sendEmpty, sendJson } from './http';
 
 export type NoteTargetType = 'video' | 'playlist' | 'channel';
 
+export type SavedTargetType = NoteTargetType | 'bookmark' | 'watch-later';
+
 export interface UserNote {
-  targetType: NoteTargetType;
+  targetType: SavedTargetType;
   targetId: string;
   note: string;
   targetTitle: string | null;
@@ -43,13 +45,14 @@ export interface NotesSearchPage {
 
 export interface NotesSearchOptions {
   query?: string;
-  targetType?: NoteTargetType | 'all';
+  targetType?: SavedTargetType | 'all';
   page?: number;
   pageSize?: number;
+  bookmarkMediaGuid?: string;
 }
 
 export async function getNote(
-  targetType: NoteTargetType,
+  targetType: SavedTargetType,
   targetId: string,
   fetchImpl: typeof fetch = fetch
 ): Promise<UserNote | null> {
@@ -66,7 +69,7 @@ export async function getNote(
 }
 
 export async function saveNote(
-  targetType: NoteTargetType,
+  targetType: SavedTargetType,
   targetId: string,
   note: string,
   fetchImpl: typeof fetch = fetch
@@ -76,7 +79,7 @@ export async function saveNote(
 }
 
 export async function deleteNote(
-  targetType: NoteTargetType,
+  targetType: SavedTargetType,
   targetId: string,
   fetchImpl: typeof fetch = fetch
 ): Promise<void> {
@@ -96,6 +99,7 @@ export async function searchNotes(
   params.set('pageSize', String(pageSize));
   params.set('pageOffset', String((page - 1) * pageSize));
 
+  if (options.bookmarkMediaGuid) params.set('bookmarkMediaGuid', options.bookmarkMediaGuid);
   const endpoint = query ? '/api/user/notes/search' : '/api/user/notes';
   const raw = await getJson<RawNotesSearch | RawUserNote[]>(`${endpoint}?${params}`, fetchImpl);
   if (Array.isArray(raw)) {
@@ -116,11 +120,11 @@ export async function searchNotes(
   };
 }
 
-function noteUrl(targetType: NoteTargetType, targetId: string): string {
+function noteUrl(targetType: SavedTargetType, targetId: string): string {
   return `/api/user/notes/${encodeURIComponent(targetType)}/${encodeURIComponent(targetId)}`;
 }
 
-function normalizeNote(raw: RawUserNote, fallbackType: NoteTargetType = 'video', fallbackId = ''): UserNote {
+function normalizeNote(raw: RawUserNote, fallbackType: SavedTargetType = 'video', fallbackId = ''): UserNote {
   const targetType = normalizeTargetType(raw.targetType, fallbackType);
   return {
     targetType,
@@ -133,7 +137,7 @@ function normalizeNote(raw: RawUserNote, fallbackType: NoteTargetType = 'video',
   };
 }
 
-function normalizeTargetType(value: string | null | undefined, fallback: NoteTargetType): NoteTargetType {
+function normalizeTargetType(value: string | null | undefined, fallback: SavedTargetType): SavedTargetType {
   const normalized = value?.toLowerCase();
-  return normalized === 'playlist' || normalized === 'channel' || normalized === 'video' ? normalized : fallback;
+  return normalized === 'playlist' || normalized === 'channel' || normalized === 'video' || normalized === 'bookmark' || normalized === 'watch-later' ? normalized : fallback;
 }

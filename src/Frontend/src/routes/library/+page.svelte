@@ -1,4 +1,6 @@
 <script lang="ts">
+  import MediaCardFrame from '#lib/components/MediaCardFrame.svelte';
+  import { gridClasses, viewing } from '#lib/viewing.svelte.js';
   import SearchStatusBanner from '#lib/components/SearchStatusBanner.svelte';
   import { requiresLogin } from '#lib/frontendAccess.js';
   import { page } from '$app/state';
@@ -305,7 +307,6 @@
       const state = historyStates[card.mediaGuid];
       return [
         state?.positionSeconds ? `at ${formatDuration(state.positionSeconds)}` : null,
-        state?.completed ? 'watched' : null,
         state?.lastPlayedAt ? formatRelativeDate(state.lastPlayedAt) : null
       ]
         .filter(Boolean)
@@ -467,47 +468,10 @@
         {/if}
       </div>
     {:else}
-      <div class="mt-5 grid gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5">
+      <div class={["mt-5", gridClasses[viewing.appearance.density]]}>
         {#each items as card (card.mediaGuid)}
-          <article class="group min-w-0">
-            <a
-              href={cardHref(card)}
-              class={`relative block aspect-video w-full overflow-hidden rounded-box bg-gradient-to-br ${accentFor(card.mediaGuid)} text-left shadow-lg shadow-black/20 transition duration-300 group-hover:-translate-y-1 group-hover:shadow-xl group-hover:shadow-black/30`}
-              aria-label={`Play ${card.title}`}
-            >
-              <span
-                class="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 text-3xl font-black text-base-content/30"
-              >
-                {initialsFor(card.account.accountName)}
-              </span>
-              {#if thumbnailUrl(card)}
-                <img
-                  src={thumbnailUrl(card)}
-                  alt=""
-                  loading="lazy"
-                  decoding="async"
-                  class="absolute inset-0 h-full w-full object-cover"
-                  onerror={hideBrokenImage}
-                />
-              {/if}
-              <span
-                class="absolute left-3 top-3 rounded-field bg-neutral px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-neutral-content"
-              >
-                {card.account.platform}
-              </span>
-              {#if formatDuration(card.durationSeconds)}
-                <span
-                  class="absolute bottom-3 right-3 rounded bg-neutral px-1.5 py-0.5 text-[10px] font-semibold text-neutral-content"
-                >
-                  {formatDuration(card.durationSeconds)}
-                </span>
-              {/if}
-              <span
-                class="absolute left-1/2 top-1/2 grid h-12 w-12 -translate-x-1/2 -translate-y-1/2 scale-90 place-items-center rounded-full bg-neutral text-neutral-content opacity-0 shadow-xl transition duration-200 group-hover:scale-100 group-hover:opacity-100"
-              >
-                <Play class="ml-0.5 h-5 w-5" />
-              </span>
-            </a>
+          <MediaCardFrame mediaGuid={card.mediaGuid} title={card.title} creator={card.account.accountName}
+            duration={card.durationSeconds} thumbnail={thumbnailUrl(card)} href={cardHref(card)} platform={card.account.platform} initialWatchState={historyStates[card.mediaGuid]}>
             <div class="mt-3 flex min-w-0 gap-3 px-1">
               <a
                 href={`/channel/${card.account.accountId}`}
@@ -538,7 +502,7 @@
                 </p>
               </div>
             </div>
-          </article>
+          </MediaCardFrame>
         {/each}
       </div>
 
@@ -589,7 +553,7 @@
           </p>
         </div>
       {:else}
-        <div class="mt-4 grid gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5">
+        <div class={["mt-4", gridClasses[viewing.appearance.density]]}>
           {#each userPlaylistCards as card (card.playlist.playlistId)}
             <article class="group min-w-0">
               <a
@@ -675,7 +639,7 @@
           </p>
         </div>
       {:else}
-        <div class="mt-4 grid gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5">
+        <div class={["mt-4", gridClasses[viewing.appearance.density]]}>
           {#each platformPlaylistCards as card (card.playlist.playlistId)}
             <article class="group min-w-0">
               {#if card.playlist.firstMediaGuid}

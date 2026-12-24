@@ -121,7 +121,8 @@ public sealed class UserNoteConsumerService(
                 context.Message.Query,
                 context.Message.TargetType,
                 context.Message.PageSize,
-                context.Message.PageOffset));
+                context.Message.PageOffset,
+                bookmarkMediaGuid: context.Message.BookmarkMediaGuid));
 
             await context.RespondAsync(new UserNoteSearchResponseMessage
             {

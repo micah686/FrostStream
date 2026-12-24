@@ -30,7 +30,8 @@ public interface IUserNotesRepository
         string? targetType,
         int pageSize,
         int pageOffset,
-        CancellationToken ct = default);
+        CancellationToken ct = default,
+        Guid? bookmarkMediaGuid = null);
 
     Task<IReadOnlyDictionary<Guid, string>> GetVideoNotesAsync(
         string ownerSubject,
