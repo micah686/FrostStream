@@ -1,5 +1,6 @@
 <script lang="ts">
   import '../app.css';
+  import { hiddenVideo, loadPersonalLibrary } from '#lib/personalLibrary.svelte.js';
   import { togglePrivateViewing, viewing } from '#lib/viewing.svelte.js';
   import { onMount } from 'svelte';
   import { goto } from '$app/navigation';
@@ -48,6 +49,7 @@
     { label: 'Library', icon: LayoutList, href: '/library' },
     { label: 'Channels', icon: Users, href: '/library/creators' },
     { label: 'Playlists', icon: ClipboardList, href: '/library?tab=Playlists' },
+    { label: 'Personal library', icon: LayoutList, href: '/library/organize' },
     { label: 'Watch Later', icon: Clock, href: '/watch-later' },
     { label: 'Bookmarks', icon: Bookmark, href: '/bookmarks' },
     { label: 'Queue', icon: ListMusic, href: '/queue' },
@@ -70,6 +72,11 @@
   onMount(() => {
     installApiFetch();
     initTheme();
+  });
+
+  $effect(() => {
+    const subject = data.user?.subject;
+    if (subject) void loadPersonalLibrary(subject);
   });
 
   const closeDrawer = () => {
@@ -102,6 +109,7 @@
 
   let searchQuery = $state('');
   let suggestions = $state<SearchHit[]>([]);
+  const visibleSuggestions = $derived(suggestions.filter((hit) => !hiddenVideo(hit.media)));
   let suggestionsOpen = $state(false);
   let suggestionsLoading = $state(false);
   let suggestionTimer: ReturnType<typeof setTimeout> | null = null;
@@ -324,15 +332,15 @@
         role="listbox"
         aria-label="Search suggestions"
       >
-        {#if suggestionsLoading && suggestions.length === 0}
+        {#if suggestionsLoading && visibleSuggestions.length === 0}
           <div class="flex justify-center p-5">
             <span class="loading loading-spinner loading-sm"></span>
           </div>
-        {:else if suggestions.length === 0}
+        {:else if visibleSuggestions.length === 0}
           <p class="p-4 text-sm text-base-content/50">No matches yet — press Enter for a full search.</p>
         {:else}
           <ul>
-            {#each suggestions as hit (hit.media.mediaGuid)}
+            {#each visibleSuggestions as hit (hit.media.mediaGuid)}
               <li>
                 <a
                   href={`/watch/${hit.media.mediaGuid}`}

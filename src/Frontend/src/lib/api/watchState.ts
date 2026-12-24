@@ -18,6 +18,7 @@ export interface WatchStateUpdate {
 export interface MediaCard {
   mediaGuid: string;
   title: string;
+  description?: string | null;
   thumbnailStoragePath?: string | null;
   durationSeconds?: number | null;
   releaseDate?: string | null;

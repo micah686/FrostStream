@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { hiddenVideo } from '#lib/personalLibrary.svelte.js';
   import MediaCardFrame from '#lib/components/MediaCardFrame.svelte';
   import { gridClasses, viewing } from '#lib/viewing.svelte.js';
   import SearchStatusBanner from '#lib/components/SearchStatusBanner.svelte';
@@ -40,6 +41,7 @@
   const sort = $derived(pageState.url.searchParams.get('sort') || 'relevance');
 
   let hits = $state<SearchHit[]>([]);
+  const visibleHits = $derived(hits.filter((hit) => !hiddenVideo(hit.media)));
   let totalCount = $state(0);
   let hasMore = $state(false);
   let loading = $state(false);
@@ -277,9 +279,12 @@
       </p>
     </div>
   {:else if hits.length > 0}
+    {#if !visibleHits.length}
+      <p class="mt-5 text-sm text-base-content/65">No visible videos on this page.</p>
+    {/if}
     <div class={["mt-6", gridClasses[viewing.appearance.density]]}>
-      {#each hits as hit (hit.media.mediaGuid)}
-        <MediaCardFrame mediaGuid={hit.media.mediaGuid} title={hit.media.title} creator={hit.media.account.accountName}
+      {#each visibleHits as hit (hit.media.mediaGuid)}
+        <MediaCardFrame mediaGuid={hit.media.mediaGuid} title={hit.media.title} creator={hit.media.account.accountName} accountId={hit.media.account.accountId} description={hit.media.description}
             duration={hit.media.durationSeconds} thumbnail={thumbnailUrl(hit)} platform={hit.media.account.platform}>
           <div class="mt-3 flex min-w-0 gap-3 px-1">
             <span

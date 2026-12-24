@@ -1,4 +1,7 @@
 <script lang="ts">
+  import PlaylistOptions from '#lib/components/library/PlaylistOptions.svelte';
+  import SmartPlaylistVideos from '#lib/components/library/SmartPlaylistVideos.svelte';
+  import { playlistPreferences } from '#lib/personalLibrary.svelte.js';
   import { onMount } from 'svelte';
   import { ArrowLeft, Check, CircleAlert } from '@lucide/svelte';
   import PlaylistItemsManager from '#lib/components/profile/PlaylistItemsManager.svelte';
@@ -13,6 +16,7 @@
 
 
   let playlist = $state<UserPlaylist | null>(null);
+  const matcher = $derived(playlist ? playlistPreferences(playlist.playlistId)?.smart : null);
   let loading = $state(true);
   let loadError = $state<string | null>(null);
 
@@ -149,18 +153,26 @@
         />
       </div>
 
+      <div class="mt-5 border-t border-base-300 pt-5">
+        {#key playlist.playlistId}<PlaylistOptions id={playlist.playlistId} />{/key}
+      </div>
+
       <section class="mt-5 border-t border-base-300/70 pt-5" aria-label="Playlist items">
         <div class="flex flex-wrap items-center justify-between gap-2">
           <h2 class="text-base font-bold text-base-content">
             Videos
             <span class="ml-1.5 text-sm font-medium text-base-content/50">
-              {playlist.itemCount} {playlist.itemCount === 1 ? 'item' : 'items'}
+              {matcher ? 'Smart playlist' : `${playlist.itemCount} ${playlist.itemCount === 1 ? "item" : "items"}`}
             </span>
           </h2>
         </div>
 
         <div class="mt-4">
-          <PlaylistItemsManager {playlist} onUpdated={onItemsUpdated} />
+          {#if matcher}
+            <SmartPlaylistVideos id={playlist.playlistId} {matcher} />
+          {:else}
+            <PlaylistItemsManager {playlist} onUpdated={onItemsUpdated} />
+          {/if}
         </div>
       </section>
 

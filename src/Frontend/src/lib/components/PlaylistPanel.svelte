@@ -1,4 +1,8 @@
 <script lang="ts">
+  import { untrack } from 'svelte';
+  import { guidKey } from '#lib/viewing.svelte.js';
+  import { personalLibrary, playlistPreferences, smartPlaylistItems, type SmartPlaylistRule } from '#lib/personalLibrary.svelte.js';
+  import PlaylistBadge from './library/PlaylistBadge.svelte';
   import { CircleAlert, ListMusic, Play } from '@lucide/svelte';
   import { accentFor, formatDuration } from '#lib/media.js';
   import { getUserPlaylist } from '#lib/api/userPlaylists.js';
@@ -36,15 +40,20 @@
   let listElement = $state<HTMLOListElement | null>(null);
 
   const queryParam = $derived(kind === 'user' ? 'ulist' : 'list');
-  const currentIndex = $derived(entries.findIndex((entry) => entry.mediaGuid === mediaGuid));
+  const currentIndex = $derived(entries.findIndex((entry) => entry.mediaGuid !== null && guidKey(entry.mediaGuid) === guidKey(mediaGuid)));
   const playableCount = $derived(entries.filter((entry) => entry.mediaGuid !== null).length);
 
-  // Reload only when the playlist itself changes; navigating between videos in the
-  // same playlist just moves the highlight.
   $effect(() => {
-    void playlistId;
-    void kind;
-    void load();
+    const id = playlistId;
+    const source = kind;
+    const matcher = source === 'user' ? playlistPreferences(id)?.smart : null;
+    if (source === 'user') {
+      void personalLibrary.ready;
+      if (matcher) void personalLibrary.revision;
+    }
+    const controller = new AbortController();
+    untrack(() => void load(id, source, matcher, controller.signal));
+    return () => controller.abort();
   });
 
   // Keep the active row visible when the panel loads or the video changes.
@@ -56,63 +65,77 @@
     row?.scrollIntoView({ block: 'nearest' });
   });
 
-  async function load() {
+  async function load(id: string, source: Props['kind'], matcher: SmartPlaylistRule | null | undefined, signal: AbortSignal) {
     loading = true;
     loadError = null;
     entries = [];
+    onEntriesChange?.([]);
     try {
-      if (kind === 'user') {
-        await loadUserPlaylist();
-      } else {
-        await loadPlatformPlaylist();
+      const result = source === 'user' ? await loadUserPlaylist(id, matcher, signal) : await loadPlatformPlaylist(id);
+      if (!signal.aborted) {
+        title = result.title;
+        subtitle = result.subtitle;
+        entries = result.entries;
+        onEntriesChange?.(entries.map((entry) => entry.mediaGuid));
       }
     } catch (err) {
-      loadError = err instanceof Error ? err.message : 'Could not load the playlist.';
+      if (!signal.aborted) loadError = err instanceof Error ? err.message : 'Could not load the playlist.';
     } finally {
-      loading = false;
-      onEntriesChange?.(entries.map((entry) => entry.mediaGuid));
+      if (!signal.aborted) loading = false;
     }
   }
 
-  async function loadUserPlaylist() {
-    const playlist = await getUserPlaylist(playlistId);
-    title = playlist.name;
-    subtitle = 'Your playlist';
-
+  async function loadUserPlaylist(id: string, matcher: SmartPlaylistRule | null | undefined, signal: AbortSignal) {
+    const playlist = await getUserPlaylist(id);
+    if (matcher) {
+      const media = await smartPlaylistItems(matcher, signal);
+      return {
+        title: playlist.name,
+        subtitle: 'Smart playlist',
+        entries: media.map((item) => ({
+          mediaGuid: item.mediaGuid, title: item.title, subtitle: item.account.accountName,
+          durationSeconds: item.durationSeconds ?? null
+        }))
+      };
+    }
     const items = playlist.items ?? [];
     const summaries = await Promise.all(
       items.map(async (item): Promise<MediaSummary | null> => {
         try {
-          const response = await fetch(`/api/metadata/${item.mediaGuid}`);
+          const response = await fetch(`/api/metadata/${item.mediaGuid}`, { signal });
           return response.ok ? ((await response.json()) as MediaSummary) : null;
         } catch {
           return null;
         }
       })
     );
-
-    entries = items.map((item, index) => ({
-      mediaGuid: item.mediaGuid,
-      title: summaries[index]?.title ?? 'Media unavailable',
-      subtitle: summaries[index]?.account.accountName ?? null,
-      durationSeconds: summaries[index]?.durationSeconds ?? null
-    }));
+    return {
+      title: playlist.name,
+      subtitle: 'Your playlist',
+      entries: items.map((item, index) => ({
+        mediaGuid: item.mediaGuid,
+        title: summaries[index]?.title ?? 'Media unavailable',
+        subtitle: summaries[index]?.account.accountName ?? null,
+        durationSeconds: summaries[index]?.durationSeconds ?? null
+      }))
+    };
   }
 
-  async function loadPlatformPlaylist() {
-    const playlist = await getPlatformPlaylist(playlistId);
-    title = playlist.title || playlist.sourceUrl;
-    subtitle = 'Downloaded playlist';
-
-    entries = (playlist.items ?? [])
-      .slice()
-      .sort((a, b) => a.playlistIndex - b.playlistIndex)
-      .map((item) => ({
-        mediaGuid: item.mediaGuid,
-        title: item.entryTitle || item.entryUrl,
-        subtitle: item.mediaGuid ? null : statusLabel(item.jobStatus),
-        durationSeconds: null
-      }));
+  async function loadPlatformPlaylist(id: string) {
+    const playlist = await getPlatformPlaylist(id);
+    return {
+      title: playlist.title || playlist.sourceUrl,
+      subtitle: 'Downloaded playlist',
+      entries: (playlist.items ?? [])
+        .slice()
+        .sort((a, b) => a.playlistIndex - b.playlistIndex)
+        .map((item) => ({
+          mediaGuid: item.mediaGuid,
+          title: item.entryTitle || item.entryUrl,
+          subtitle: item.mediaGuid ? null : statusLabel(item.jobStatus),
+          durationSeconds: null
+        }))
+    };
   }
 
   function statusLabel(jobStatus: string): string {
@@ -137,7 +160,7 @@
 >
   <header class="border-b border-base-300 px-4 py-3">
     <p class="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-[0.08em] text-base-content/50">
-      <ListMusic class="h-3.5 w-3.5" />
+      {#if kind === 'user'}<PlaylistBadge id={playlistId} />{:else}<ListMusic class="h-3.5 w-3.5" />{/if}
       {subtitle ?? 'Playlist'}
     </p>
     <h2 class="mt-1 truncate text-sm font-bold text-base-content" {title}>{title}</h2>

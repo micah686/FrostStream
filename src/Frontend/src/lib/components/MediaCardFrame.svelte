@@ -4,15 +4,19 @@
   import { getWatchState, type WatchState } from '#lib/api/watchState.js';
   import { accentFor, formatDuration, initialsFor } from '#lib/media.js';
   import { viewing } from '#lib/viewing.svelte.js';
+  import { effectiveTags, hiddenVideo, videoPreferences } from '#lib/personalLibrary.svelte.js';
+  import OrganizeVideo from './library/OrganizeVideo.svelte';
   import MediaActions from './MediaActions.svelte';
 
   let {
-    mediaGuid, title, creator, duration = null, thumbnail = null, platform,
+    mediaGuid, title, creator, accountId, description, duration = null, thumbnail = null, platform,
     href = `/watch/${mediaGuid}`, initialWatchState, children
   }: {
     mediaGuid: string;
     title: string;
     creator: string;
+    accountId?: number;
+    description?: string | null;
     duration?: number | null;
     thumbnail?: string | null;
     platform?: string;
@@ -20,6 +24,11 @@
     initialWatchState?: Pick<WatchState, 'completed' | 'positionSeconds' | 'durationSeconds'>;
     children?: Snippet;
   } = $props();
+
+  const media = $derived({ mediaGuid, title, description, durationSeconds: duration,
+    account: { accountId, accountName: creator, platform } });
+  const tags = $derived(effectiveTags(media).all);
+  const hidden = $derived(hiddenVideo(media));
 
   let fetchedState = $state<WatchState | null>(null);
   const watchState = $derived(initialWatchState ?? fetchedState);
@@ -30,7 +39,7 @@
 
   $effect(() => {
     const guid = mediaGuid;
-    if (initialWatchState) return;
+    if (initialWatchState || hidden) return;
     let active = true;
     void getWatchState(guid).then((result) => {
       if (active) fetchedState = result;
@@ -39,7 +48,7 @@
   });
 </script>
 
-{#if !(watched && appearance === 'hide')}
+{#if !hidden && !(watched && appearance === 'hide')}
   <article class="group min-w-0">
     <div class="relative">
       <a {href} aria-label={`Play ${title}`}
@@ -79,9 +88,18 @@
       </a>
       <div class="absolute inset-x-1 top-1 flex justify-end opacity-100 transition-opacity
         [@media(hover:hover)]:opacity-0 group-hover:opacity-100 group-focus-within:opacity-100">
+        <OrganizeVideo {media} compact />
         <MediaActions {mediaGuid} {title} {creator} {duration} seconds={watchState?.positionSeconds ?? 0} compact />
       </div>
     </div>
     {@render children?.()}
+    {#if videoPreferences(mediaGuid)?.pinned || tags.length}
+      <div class="mt-1 flex flex-wrap gap-1 px-1">
+        {#if videoPreferences(mediaGuid)?.pinned}<span class="badge badge-sm badge-primary">Pinned</span>{/if}
+        {#each tags as tag}
+          <a class="badge badge-sm link-hover" href={`/library/organize?tab=tags&tag=${encodeURIComponent(tag)}`}>{tag}</a>
+        {/each}
+      </div>
+    {/if}
   </article>
 {/if}

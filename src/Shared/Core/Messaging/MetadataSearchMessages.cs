@@ -16,6 +16,7 @@ public sealed record MetadataCardDto
 {
     public required Guid MediaGuid { get; init; }
     public required string Title { get; init; }
+    public string? Description { get; init; }
     public string? ThumbnailStoragePath { get; init; }
     public double? DurationSeconds { get; init; }
     public Instant? ReleaseDate { get; init; }

@@ -1,4 +1,6 @@
 <script lang="ts">
+  import OrganizeVideo from '#lib/components/library/OrganizeVideo.svelte';
+  import { hiddenVideo } from '#lib/personalLibrary.svelte.js';
   import { requiresLogin, hasFrontendPermission } from '#lib/frontendAccess.js';
   import { page } from '$app/state';
   import { tick, untrack } from 'svelte';
@@ -172,7 +174,8 @@
     durationSeconds?: number | null;
     releaseDate?: string | null;
     viewCount?: number | null;
-    account: { accountName: string };
+    description?: string | null;
+    account: { accountName: string; accountId?: number; platform?: string };
   }
 
   interface MediaVersionOption {
@@ -189,6 +192,7 @@
   let commentsHaveMore = $state(false);
   let commentPage = $state(1);
   let upNext = $state<UpNextCard[]>([]);
+  const visibleUpNext = $derived(upNext.filter((item) => !hiddenVideo(item)).slice(0, 10));
   let descriptionExpanded = $state(false);
   let metaTab = $state<'details' | 'technical'>('details');
   let technical = $state<Technical | null>(null);
@@ -485,6 +489,7 @@
   // Playlist context: ?ulist= plays through a user playlist, ?list= through a
   // platform (downloaded provider) playlist. Only one panel is shown; ulist wins.
   const userListId = $derived(page.url.searchParams.get('ulist'));
+  let playlistEntriesFor = $state<string | null>(null);
   const platformListId = $derived(page.url.searchParams.get('list'));
   const streamUrl = $derived.by(() => {
     const params = new URLSearchParams();
@@ -879,6 +884,7 @@
 
   async function pickNextTarget(current: string, eligible: (guid: string) => boolean): Promise<string | null> {
     if (userListId || platformListId) {
+      if (playlistEntriesFor !== (userListId ?? platformListId)) return null;
       const listQuery = userListId
         ? `?ulist=${encodeURIComponent(userListId)}`
         : `?list=${encodeURIComponent(platformListId ?? '')}`;
@@ -895,13 +901,19 @@
         const response = await fetch(`/api/metadata/random?exclude=${encodeURIComponent(current)}`);
         if (response.ok) {
           const data = await response.json() as { mediaGuid?: string };
-          if (data.mediaGuid && eligible(data.mediaGuid)) return `/watch/${data.mediaGuid}`;
+          if (data.mediaGuid && eligible(data.mediaGuid)) {
+            const metadata = await fetch(`/api/metadata/${data.mediaGuid}`);
+            if (metadata.ok) {
+              const item = await metadata.json() as UpNextCard;
+              if (!hiddenVideo(item)) return `/watch/${data.mediaGuid}`;
+            }
+          }
         }
       } catch {
         // Fall back to the archived suggestions.
       }
     }
-    const next = upNext.find((card) => eligible(card.mediaGuid));
+    const next = visibleUpNext.find((card) => eligible(card.mediaGuid));
     return next ? `/watch/${next.mediaGuid}` : null;
   }
 
@@ -1050,7 +1062,7 @@
         return;
       }
       const data = await response.json() as { items: UpNextCard[] };
-      if (guid === mediaGuid) upNext = data.items.filter((item) => guidKey(item.mediaGuid) !== guidKey(guid)).slice(0, 10);
+      if (guid === mediaGuid) upNext = data.items.filter((item) => guidKey(item.mediaGuid) !== guidKey(guid));
     } catch {
       // The rail is optional.
     }
@@ -1479,6 +1491,7 @@
             {#key mediaGuid}
               <MediaActions {mediaGuid} title={detail.title} creator={detail.account.accountName}
                 seconds={livePosition} duration={detail.durationSeconds} queue={false} />
+              <OrganizeVideo media={detail} />
               <ShareTimestamp {mediaGuid} position={livePosition} duration={detail.durationSeconds} />
             {/key}
             <div class="relative" bind:this={moreMenuContainer}>
@@ -1824,6 +1837,25 @@
           aria-pressed={sidebarTab === 'transcript'} onclick={() => sidebarTab = 'transcript'}>Transcript</button>
       </div>
 
+      {#if sidebarTab === 'upNext'}
+        <SessionQueue />
+      {/if}
+      {#if userListId || platformListId}
+        <div class="mb-6" hidden={sidebarTab !== 'upNext'}>
+          {#key `${userListId ?? platformListId}`}
+            <PlaylistPanel
+              mediaGuid={mediaGuid}
+              playlistId={userListId ?? platformListId ?? ''}
+              kind={userListId ? 'user' : 'platform'}
+              onEntriesChange={(guids) => {
+                playlistEntriesFor = userListId ?? platformListId;
+                playlistGuids = guids;
+              }}
+            />
+          {/key}
+        </div>
+      {/if}
+
       {#if sidebarTab === 'chat' && chatAvailable}
         <ChatReplayPanel mediaGuid={mediaGuid} positionSeconds={livePosition} heightPx={sidebarHeightPx}
           onSeek={(seconds) => player?.seekTo(seconds)} />
@@ -1832,20 +1864,6 @@
           <TranscriptPanel tracks={captionTracksAvailable} onSeek={(seconds) => player?.seekTo(seconds)} />
         {/key}
       {:else}
-        <SessionQueue />
-        {#if userListId || platformListId}
-          <div class="mb-6">
-            {#key `${userListId ?? platformListId}`}
-              <PlaylistPanel
-                mediaGuid={mediaGuid}
-                playlistId={userListId ?? platformListId ?? ''}
-                kind={userListId ? 'user' : 'platform'}
-                onEntriesChange={(guids) => playlistGuids = guids}
-              />
-            {/key}
-          </div>
-        {/if}
-
     <div class="mb-5 flex items-center justify-between gap-3 rounded-box border-[length:var(--border)] border-base-300/80 bg-base-200/40 px-4 py-3">
           <span class="text-sm font-semibold text-base-content/80">Autoplay</span>
           <input
@@ -1864,7 +1882,7 @@
 
         <h2 class="text-sm font-bold uppercase tracking-[0.08em] text-base-content/50">Up next</h2>
         <ul class="mt-4 space-y-4">
-          {#each upNext as card (card.mediaGuid)}
+          {#each visibleUpNext as card (card.mediaGuid)}
             <li>
           <a href={`/watch/${card.mediaGuid}`} class="group flex gap-3 rounded-box focus-visible:outline-offset-4">
                 <span

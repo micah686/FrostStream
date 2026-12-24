@@ -51,22 +51,22 @@ YT Zero provides several layers of personal organization beyond conventional pla
 | ID | Feature | Status | Priority | Recommended FrostStream behavior | Implemented |
 |---|---|---|---|---|---|
 | LIB-01 | Watch Later | New | 🟢 | Dedicated personal collection with a one-click save action. | ✅ |
-| LIB-02 | Scheduled watching | New | 🟢 | Schedule videos for Today, Tonight, Tomorrow, Weekend or a custom date. | ❌ |
-| LIB-03 | Personal video tags | New | 🟢 | Create custom tags independently of provider-supplied metadata. | ❌ |
-| LIB-04 | Personal channel tags | New | 🟢 | Assign organizational tags to channels and creators. | ❌ |
-| LIB-05 | Inherited tags | New | 🟢 | Automatically apply channel tags to its videos while preserving manually assigned tags. | ❌ |
-| LIB-06 | Bulk tagging | New | 🟢 | Add or remove tags from multiple channels or videos simultaneously. | ❌ |
-| LIB-07 | Automatic tagging rules | New | 🟢 | Apply tags based on titles, descriptions, creators and other metadata. | ❌ |
-| LIB-08 | Smart playlists | Extend | 🟢 | Automatically populate personal playlists using configurable rules. | ❌ |
-| LIB-09 | Pin videos | New | 🟢 | Keep important videos accessible from a dedicated section. | ❌ |
-| LIB-10 | Dismissed videos | New | 🟢 | Remove videos from a user's primary browsing experience without deleting the underlying archive. | ❌ |
-| LIB-11 | Restore dismissed videos | New | 🟢 | Browse and restore previously dismissed content. | ❌ |
-| LIB-12 | Bulk library cleanup | Extend | 🟢 | Preview matching videos before marking watched, dismissing or restoring them. | ❌ |
+| LIB-02 | Scheduled watching | New | 🟢 | Schedule videos for Today, Tonight, Tomorrow, Weekend or a custom date. | ✅ |
+| LIB-03 | Personal video tags | New | 🟢 | Create custom tags independently of provider-supplied metadata. | ✅ |
+| LIB-04 | Personal channel tags | New | 🟢 | Assign organizational tags to channels and creators. | ✅ |
+| LIB-05 | Inherited tags | New | 🟢 | Automatically apply channel tags to its videos while preserving manually assigned tags. | ✅ |
+| LIB-06 | Bulk tagging | New | 🟢 | Add or remove tags from multiple channels or videos simultaneously. | ✅ |
+| LIB-07 | Automatic tagging rules | New | 🟢 | Apply tags based on titles, descriptions, creators and other metadata. | ✅ |
+| LIB-08 | Smart playlists | Extend | 🟢 | Automatically populate personal playlists using configurable rules. | ✅ |
+| LIB-09 | Pin videos | New | 🟢 | Keep important videos accessible from a dedicated section. | ✅ |
+| LIB-10 | Dismissed videos | New | 🟢 | Remove videos from a user's primary browsing experience without deleting the underlying archive. | ✅ |
+| LIB-11 | Restore dismissed videos | New | 🟢 | Browse and restore previously dismissed content. | ✅ |
+| LIB-12 | Bulk library cleanup | Extend | 🟢 | Preview matching videos before marking watched, dismissing or restoring them. | ✅ |
 | LIB-13 | Custom channel display names | New | 🟡 | Allow users to rename channels locally while retaining the original name. | ❌ |
-| LIB-14 | Custom playlist icons | Extend | 🟡 | Choose icons and colors for personal playlists. | ❌ |
+| LIB-14 | Custom playlist icons | Extend | 🟡 | Choose icons and colors for personal playlists. | ✅ |
 | LIB-15 | Timestamped bookmarks | Extend | 🟢 | Save multiple named positions within a video alongside existing notes. | ✅ |
 | LIB-16 | Central bookmark library | New | 🟢 | Browse bookmarks grouped by video, channel, day or month. | ✅ |
-| LIB-17 | Personal visibility rules | New | 🟢 | Automatically hide matching content from an individual user's browsing views. | ❌ |
+| LIB-17 | Personal visibility rules | New | 🟢 | Automatically hide matching content from an individual user's browsing views. | ✅ |
 | LIB-18 | Personal channel subscriptions | Extend | 🟢 | Let users follow channels already available in FrostStream independently of administrator-managed archival monitoring. | ❌ |
 
 **Important distinction for LIB-10 and LIB-11:** YT Zero calls this action archiving or rejecting. Since FrostStream is itself an archiver, I would use **Dismiss** and **Dismissed** to avoid confusion with physical media deletion.
@@ -606,11 +606,14 @@ The foundation for more sophisticated discovery and automation.
 | Automatic tagging | LIB-07 | ✅ |
 | Smart playlists | LIB-08 | ✅ |
 | Scheduled watching | LIB-02 | ✅ |
-| Dismiss and restore | LIB-10–12 | ✅ |
-| Personal subscriptions | LIB-18 | ✅ |
-| Personalized inbox | DSC-01–05 | ✅ |
-| Library filters | UI-20–24 | ✅ |
-| Customizable navigation | UI-01–04, UI-08 | ✅ |
+| Pin videos | LIB-09 | ✅ |
+| Dismiss, restore, and bulk cleanup | LIB-10–12 | ✅ |
+| Personal playlist icons and colors | LIB-14 | ✅ |
+| Personal visibility rules | LIB-17 | ✅ |
+| Personal subscriptions | LIB-18 | ❌ |
+| Personalized inbox | DSC-01–05 | ❌ |
+| Library filters | UI-20–24 | ❌ |
+| Customizable navigation | UI-01–04, UI-08 | ❌ |
 
 ## Phase 3 — Advanced playback
 

@@ -19,6 +19,9 @@
     lastPlayedAt: string;
     title: string;
     creator: string;
+    creatorId?: number;
+    platform?: string;
+    description?: string | null;
     hasThumbnail: boolean;
   }
 
@@ -26,7 +29,8 @@
     title: string;
     thumbnailStoragePath?: string | null;
     durationSeconds?: number | null;
-    account: { accountName: string };
+    description?: string | null;
+    account: { accountName: string; accountId?: number; platform?: string };
   }
 
   let continueCards = $state<ContinueCard[]>([]);
@@ -72,6 +76,9 @@
             lastPlayedAt: state.lastPlayedAt,
             title: summary.title,
             creator: summary.account.accountName,
+            creatorId: summary.account.accountId,
+            platform: summary.account.platform,
+            description: summary.description,
             hasThumbnail: Boolean(summary.thumbnailStoragePath)
           };
         })
@@ -141,7 +148,8 @@
   {:else}
     <div class={["", gridClasses[viewing.appearance.density]]}>
       {#each continueCards as item (item.mediaGuid)}
-        <MediaCardFrame mediaGuid={item.mediaGuid} title={item.title} creator={item.creator}
+        <MediaCardFrame mediaGuid={item.mediaGuid} title={item.title} creator={item.creator} accountId={item.creatorId}
+            platform={item.platform} description={item.description}
             duration={item.durationSeconds} thumbnail={item.hasThumbnail ? `/api/media/watch/${item.mediaGuid}/thumbnail` : null} href={resumeHref(item)} initialWatchState={{ completed: false, positionSeconds: item.positionSeconds, durationSeconds: item.durationSeconds }}>
           <div class="mt-3 min-w-0 px-1">
             <h3 class="truncate text-sm font-semibold text-base-content/90">{item.title}</h3>

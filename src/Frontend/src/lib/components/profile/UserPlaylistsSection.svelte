@@ -1,4 +1,7 @@
 <script lang="ts">
+  import PlaylistBadge from '#lib/components/library/PlaylistBadge.svelte';
+  import SmartPlaylistVideos from '#lib/components/library/SmartPlaylistVideos.svelte';
+  import { playlistPreferences } from '#lib/personalLibrary.svelte.js';
   import { onMount } from 'svelte';
   import {
     ArrowLeft,
@@ -29,6 +32,7 @@
 
   // Detail view
   let selected = $state<UserPlaylist | null>(null);
+  const smart = $derived(selected ? playlistPreferences(selected.playlistId)?.smart : null);
   let detailLoading = $state(false);
   let detailError = $state<string | null>(null);
 
@@ -159,13 +163,11 @@
               onclick={() => openDetail(playlist)}
               aria-label={`Open playlist ${playlist.name}`}
             >
-              <span class="grid h-9 w-9 shrink-0 place-items-center rounded-field bg-base-300/70 text-primary">
-                <ListMusic class="h-4.5 w-4.5" />
-              </span>
+              <PlaylistBadge id={playlist.playlistId} />
               <span class="min-w-0">
                 <span class="block truncate text-sm font-semibold text-base-content">{playlist.name}</span>
                 <span class="mt-0.5 block truncate text-xs text-base-content/60">
-                  {playlist.description || playlistMeta(playlist)}
+                  {playlist.description || (playlistPreferences(playlist.playlistId)?.smart ? 'Smart playlist' : playlistMeta(playlist))}
                 </span>
               </span>
             </button>
@@ -210,7 +212,7 @@
         {#if selected.description}
           <p class="mt-1 max-w-3xl text-sm leading-6 text-base-content/60">{selected.description}</p>
         {/if}
-        <p class="mt-1 text-xs text-base-content/50">{playlistMeta(selected)}</p>
+        <p class="mt-1 text-xs text-base-content/50">{smart ? 'Smart playlist' : playlistMeta(selected)}</p>
       </div>
 
       <div class="flex shrink-0 gap-2">
@@ -239,7 +241,11 @@
       </div>
     {:else}
       <div class="mt-5">
-        <PlaylistItemsManager playlist={selected} onUpdated={applyUpdatedDetail} />
+        {#if smart}
+          <SmartPlaylistVideos id={selected.playlistId} matcher={smart} />
+        {:else}
+          <PlaylistItemsManager playlist={selected} onUpdated={applyUpdatedDetail} />
+        {/if}
       </div>
     {/if}
   {/if}

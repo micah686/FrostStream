@@ -4,6 +4,7 @@ export type SearchMatch = 'metadata' | 'subtitles' | 'comments' | 'notes' | 'sim
 export interface SearchMediaCard {
   mediaGuid: string;
   title: string;
+  description?: string | null;
   thumbnailStoragePath: string | null;
   durationSeconds: number | null;
   releaseDate: string | null;

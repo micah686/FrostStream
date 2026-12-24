@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { playlistPreferences } from '#lib/personalLibrary.svelte.js';
   import Modal from '#lib/components/ui/Modal.svelte';
   import {
     Check,
@@ -39,7 +40,8 @@
 
   let container = $state<HTMLDivElement | null>(null);
 
-  const savedCount = $derived(playlists.filter((p) => membership[p.playlistId]).length);
+  const manualPlaylists = $derived(playlists.filter((playlist) => !playlistPreferences(playlist.playlistId)?.smart));
+  const savedCount = $derived(manualPlaylists.filter((p) => membership[p.playlistId]).length);
   const isSaved = $derived(loaded && savedCount > 0);
 
   // Membership belongs to one video; navigating to another (e.g. via Up next) must reset it.
@@ -210,11 +212,11 @@
       </div>
     {/if}
 
-    {#if playlists.length === 0}
-      <p class="px-2 py-3 text-center text-xs text-base-content/50">You have no playlists yet.</p>
+    {#if manualPlaylists.length === 0}
+      <p class="px-2 py-3 text-center text-xs text-base-content/50">You have no manual playlists yet.</p>
     {:else}
       <ul class="max-h-64 space-y-0.5 overflow-y-auto">
-        {#each playlists as playlist (playlist.playlistId)}
+        {#each manualPlaylists as playlist (playlist.playlistId)}
           <li>
             <button
               type="button"

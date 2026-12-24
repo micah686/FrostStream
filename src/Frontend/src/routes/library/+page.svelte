@@ -1,4 +1,6 @@
 <script lang="ts">
+  import PlaylistBadge from '#lib/components/library/PlaylistBadge.svelte';
+  import { hiddenVideo, playlistPreferences } from '#lib/personalLibrary.svelte.js';
   import MediaCardFrame from '#lib/components/MediaCardFrame.svelte';
   import { gridClasses, viewing } from '#lib/viewing.svelte.js';
   import SearchStatusBanner from '#lib/components/SearchStatusBanner.svelte';
@@ -36,6 +38,7 @@
   interface MediaCard {
     mediaGuid: string;
     title: string;
+    description?: string | null;
     thumbnailStoragePath?: string | null;
     durationSeconds?: number | null;
     releaseDate?: string | null;
@@ -104,6 +107,7 @@
   let platformPlaylistsError = $state<string | null>(null);
   let currentPage = $state(1);
   let items = $state<MediaCard[]>([]);
+  const visibleItems = $derived(items.filter((item) => !hiddenVideo(item)));
   let totalCount = $state(0);
   let hasMore = $state(false);
   let loading = $state(true);
@@ -468,9 +472,12 @@
         {/if}
       </div>
     {:else}
+      {#if !visibleItems.length}
+        <p class="mt-5 text-sm text-base-content/65">No visible videos on this page.</p>
+      {/if}
       <div class={["mt-5", gridClasses[viewing.appearance.density]]}>
-        {#each items as card (card.mediaGuid)}
-          <MediaCardFrame mediaGuid={card.mediaGuid} title={card.title} creator={card.account.accountName}
+        {#each visibleItems as card (card.mediaGuid)}
+          <MediaCardFrame mediaGuid={card.mediaGuid} title={card.title} creator={card.account.accountName} accountId={card.account.accountId} description={card.description}
             duration={card.durationSeconds} thumbnail={thumbnailUrl(card)} href={cardHref(card)} platform={card.account.platform} initialWatchState={historyStates[card.mediaGuid]}>
             <div class="mt-3 flex min-w-0 gap-3 px-1">
               <a
@@ -555,13 +562,14 @@
       {:else}
         <div class={["mt-4", gridClasses[viewing.appearance.density]]}>
           {#each userPlaylistCards as card (card.playlist.playlistId)}
+            {@const isSmart = Boolean(playlistPreferences(card.playlist.playlistId)?.smart)}
             <article class="group min-w-0">
               <a
-                href={card.firstGuid
+                href={card.firstGuid && !isSmart
                   ? `/watch/${card.firstGuid}?ulist=${encodeURIComponent(card.playlist.playlistId)}`
                   : `/profile/playlists/${encodeURIComponent(card.playlist.playlistId)}`}
                 class={`relative block aspect-video w-full overflow-hidden rounded-box bg-gradient-to-br ${accentFor(card.playlist.playlistId)} text-left shadow-lg shadow-black/20 transition duration-300 group-hover:-translate-y-1 group-hover:shadow-xl group-hover:shadow-black/30`}
-                aria-label={card.firstGuid ? `Play playlist ${card.playlist.name}` : `Edit playlist ${card.playlist.name}`}
+                aria-label={card.firstGuid && !isSmart ? `Play playlist ${card.playlist.name}` : `Edit playlist ${card.playlist.name}`}
               >
                 <ListMusic
                   class="absolute left-1/2 top-1/2 h-10 w-10 -translate-x-1/2 -translate-y-1/2 text-base-content/30"
@@ -596,9 +604,10 @@
               <div class="mt-3 flex min-w-0 items-start justify-between gap-2 px-1">
                 <div class="min-w-0">
                   <h3 class="line-clamp-2 text-sm font-semibold leading-snug text-base-content/90">
+                    <PlaylistBadge id={card.playlist.playlistId} />
                     {card.playlist.name}
                   </h3>
-                  <p class="mt-1 truncate text-xs text-base-content/40">{userPlaylistMeta(card)}</p>
+                  <p class="mt-1 truncate text-xs text-base-content/40">{isSmart ? 'Smart playlist' : userPlaylistMeta(card)}</p>
                 </div>
                 <a
                   href={`/profile/playlists/${encodeURIComponent(card.playlist.playlistId)}`}

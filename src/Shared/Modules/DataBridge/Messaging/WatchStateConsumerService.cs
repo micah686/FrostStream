@@ -499,6 +499,7 @@ public sealed class WatchStateConsumerService(
         {
             MediaGuid = GetGuid(reader, "media_guid"),
             Title = GetString(reader, "title"),
+            Description = GetNullableString(reader, "description"),
             ThumbnailStoragePath = GetNullableString(reader, "thumbnail_storage_path"),
             DurationSeconds = GetNullableDouble(reader, "duration"),
             ReleaseDate = GetNullableInstant(reader, "release_date"),

@@ -2,7 +2,9 @@ import { ApiRequestError, getJson, sendEmpty, sendJson } from './http';
 
 export type NoteTargetType = 'video' | 'playlist' | 'channel';
 
-export type SavedTargetType = NoteTargetType | 'bookmark' | 'watch-later';
+export type LibraryTargetType = 'library-video' | 'library-channel' | 'library-playlist' | 'library-rule';
+
+export type SavedTargetType = NoteTargetType | 'bookmark' | 'watch-later' | LibraryTargetType;
 
 export interface UserNote {
   targetType: SavedTargetType;
@@ -139,5 +141,12 @@ function normalizeNote(raw: RawUserNote, fallbackType: SavedTargetType = 'video'
 
 function normalizeTargetType(value: string | null | undefined, fallback: SavedTargetType): SavedTargetType {
   const normalized = value?.toLowerCase();
+  switch (normalized) {
+    case 'library-video':
+    case 'library-channel':
+    case 'library-playlist':
+    case 'library-rule':
+      return normalized;
+  }
   return normalized === 'playlist' || normalized === 'channel' || normalized === 'video' || normalized === 'bookmark' || normalized === 'watch-later' ? normalized : fallback;
 }

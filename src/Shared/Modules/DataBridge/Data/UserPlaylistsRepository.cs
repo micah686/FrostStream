@@ -2,6 +2,7 @@ using DataBridge.Persistence;
 using Microsoft.EntityFrameworkCore;
 using NodaTime;
 using Shared.Database;
+using Shared.Messaging;
 
 namespace DataBridge.Data;
 
@@ -72,6 +73,13 @@ public sealed class UserPlaylistsRepository(DataBridgeDbContext db, IClock clock
             .FirstOrDefaultAsync(x => x.PlaylistId == playlistId && x.OwnerSubject == ownerSubject, ct);
         if (playlist is null)
             return false;
+
+        var targetId = playlistId.ToString("N");
+        var preferences = await db.UserNotes.FirstOrDefaultAsync(x =>
+            x.OwnerSubject == ownerSubject && x.TargetType == UserNoteTargetTypes.LibraryPlaylist
+                && x.TargetId == targetId, ct);
+        if (preferences is not null)
+            db.UserNotes.Remove(preferences);
 
         db.UserPlaylists.Remove(playlist);
         await db.SaveChangesAsync(ct);

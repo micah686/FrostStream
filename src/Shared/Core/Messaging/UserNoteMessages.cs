@@ -18,6 +18,11 @@ public static class UserNoteTargetTypes
     public const string Bookmark = "bookmark";
     public const string WatchLater = "watch-later";
 
+    public const string LibraryVideo = "library-video";
+    public const string LibraryChannel = "library-channel";
+    public const string LibraryPlaylist = "library-playlist";
+    public const string LibraryRule = "library-rule";
+
     public static string? Normalize(string? value)
         => value?.Trim().ToLowerInvariant() switch
         {
@@ -26,6 +31,10 @@ public static class UserNoteTargetTypes
             "playlist" or "playlists" => Playlist,
             Bookmark => Bookmark,
             WatchLater => WatchLater,
+            LibraryVideo => LibraryVideo,
+            LibraryChannel => LibraryChannel,
+            LibraryPlaylist => LibraryPlaylist,
+            LibraryRule => LibraryRule,
             _ => null
         };
 }

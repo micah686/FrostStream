@@ -52,7 +52,7 @@ public sealed class MetadataListConsumerService(
                 SortBy = new SearchSort(SearchHelpers.MapMediaSortField(request.SortBy), SearchHelpers.NormalizeSortOrder(request.SortOrder) == "desc"),
                 Page = page,
                 PerPage = pageSize,
-                IncludeFields = "id,title,thumbnail_storage_path,account_avatar_storage_path,duration_seconds,release_date_unix,view_count,availability,was_live,platform,account_id,account_name,account_handle"
+                IncludeFields = SearchHelpers.MediaCardIncludeFields
             };
 
             var result = await search.SearchAsync<MediaDocument>(

@@ -24,6 +24,9 @@ public sealed class UserNotesRepository(DataBridgeDbContext db, IClock clock) : 
         if (!normalized.Success)
             return UserNoteMutationResult.Fail(normalized.ErrorCode!, normalized.ErrorMessage!);
 
+        if (normalized.TargetType!.StartsWith("library-", StringComparison.Ordinal) && note is { Length: > MaxNoteLength })
+            return UserNoteMutationResult.Fail("validation", "Library preferences exceed the storage limit.");
+
         var normalizedNote = NormalizeNote(note);
         if (normalizedNote is null)
             return UserNoteMutationResult.Fail("validation", "note is required.");
@@ -97,6 +100,13 @@ public sealed class UserNotesRepository(DataBridgeDbContext db, IClock clock) : 
         if (string.IsNullOrWhiteSpace(ownerSubject) || normalized is null)
             return false;
 
+        if (normalized.Value.TargetType.StartsWith("library-", StringComparison.Ordinal) && !IsInMemory())
+        {
+            var count = await db.UserNotes.Where(x => x.OwnerSubject == ownerSubject
+                && x.TargetType == normalized.Value.TargetType && x.TargetId == normalized.Value.TargetId).ExecuteDeleteAsync(ct);
+            return count > 0;
+        }
+
         var existing = await FindTrackedNoteAsync(ownerSubject, normalized.Value.TargetType, normalized.Value.TargetId, ct);
         if (existing is null)
             return false;
@@ -132,8 +142,9 @@ public sealed class UserNotesRepository(DataBridgeDbContext db, IClock clock) : 
         if (normalizedType is not null)
             notes = notes.Where(x => x.TargetType == normalizedType);
         else
-            notes = notes.Where(x => x.TargetType != UserNoteTargetTypes.Bookmark
-                && x.TargetType != UserNoteTargetTypes.WatchLater);
+            notes = notes.Where(x => x.TargetType == UserNoteTargetTypes.Video
+                || x.TargetType == UserNoteTargetTypes.Channel
+                || x.TargetType == UserNoteTargetTypes.Playlist);
 
         if (bookmarkMediaGuid is { } mediaGuid && normalizedType == UserNoteTargetTypes.Bookmark)
         {
@@ -274,11 +285,14 @@ public sealed class UserNotesRepository(DataBridgeDbContext db, IClock clock) : 
     {
         return targetType switch
         {
-            UserNoteTargetTypes.Video or UserNoteTargetTypes.WatchLater
+            UserNoteTargetTypes.Video or UserNoteTargetTypes.WatchLater or UserNoteTargetTypes.LibraryVideo
                 => await db.Media.AnyAsync(x => x.MediaGuid == Guid.ParseExact(targetId, "N"), ct),
             UserNoteTargetTypes.Bookmark => await BookmarkMediaExistsAsync(targetId, ct),
             UserNoteTargetTypes.Playlist => await PlaylistExistsAsync(ownerSubject, Guid.ParseExact(targetId, "N"), ct),
-            UserNoteTargetTypes.Channel => await ChannelExistsAsync(long.Parse(targetId, CultureInfo.InvariantCulture), ct),
+            UserNoteTargetTypes.LibraryPlaylist => await db.UserPlaylists.AnyAsync(
+                x => x.OwnerSubject == ownerSubject && x.PlaylistId == Guid.ParseExact(targetId, "N"), ct),
+            UserNoteTargetTypes.LibraryRule => true,
+            UserNoteTargetTypes.Channel or UserNoteTargetTypes.LibraryChannel => await ChannelExistsAsync(long.Parse(targetId, CultureInfo.InvariantCulture), ct),
             _ => false
         };
     }
@@ -327,14 +341,14 @@ public sealed class UserNotesRepository(DataBridgeDbContext db, IClock clock) : 
         var trimmedId = targetId.Trim();
         return type switch
         {
-            UserNoteTargetTypes.Video or UserNoteTargetTypes.WatchLater when Guid.TryParse(trimmedId, out var id)
+            UserNoteTargetTypes.Video or UserNoteTargetTypes.WatchLater or UserNoteTargetTypes.LibraryVideo when Guid.TryParse(trimmedId, out var id)
                 => (type, id.ToString("N")),
             UserNoteTargetTypes.Bookmark when trimmedId.Length == 64
                 && Guid.TryParseExact(trimmedId[..32], "N", out var mediaGuid)
                 && Guid.TryParseExact(trimmedId[32..], "N", out var bookmarkId)
                 => (type, mediaGuid.ToString("N") + bookmarkId.ToString("N")),
-            UserNoteTargetTypes.Playlist when Guid.TryParse(trimmedId, out var id) => (type, id.ToString("N")),
-            UserNoteTargetTypes.Channel when long.TryParse(trimmedId, NumberStyles.None, CultureInfo.InvariantCulture, out var id) && id > 0
+            UserNoteTargetTypes.Playlist or UserNoteTargetTypes.LibraryPlaylist or UserNoteTargetTypes.LibraryRule when Guid.TryParse(trimmedId, out var id) => (type, id.ToString("N")),
+            UserNoteTargetTypes.Channel or UserNoteTargetTypes.LibraryChannel when long.TryParse(trimmedId, NumberStyles.None, CultureInfo.InvariantCulture, out var id) && id > 0
                 => (type, id.ToString(CultureInfo.InvariantCulture)),
             _ => null
         };
