@@ -1865,7 +1865,7 @@
         <h2 class="text-sm font-bold uppercase tracking-[0.08em] text-base-content/50">Up next</h2>
         <ul class="mt-4 space-y-4">
           {#each upNext as card (card.mediaGuid)}
-            <li class="space-y-1">
+            <li>
           <a href={`/watch/${card.mediaGuid}`} class="group flex gap-3 rounded-box focus-visible:outline-offset-4">
                 <span
                   class={`relative block aspect-video w-40 shrink-0 overflow-hidden rounded-box bg-gradient-to-br ${accentFor(card.mediaGuid)} shadow-lg shadow-black/20`}
@@ -1899,8 +1899,6 @@
                   {/if}
                 </span>
               </a>
-              <MediaActions mediaGuid={card.mediaGuid} title={card.title} creator={card.account.accountName}
-                duration={card.durationSeconds} compact />
             </li>
           {:else}
             <li class="text-sm text-base-content/40">Nothing else on the server yet.</li>
