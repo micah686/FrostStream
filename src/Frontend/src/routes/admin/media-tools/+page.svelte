@@ -21,7 +21,7 @@
   }
 </script>
 
-<svelte:head><title>Media tools · Administration · FrostStream</title></svelte:head>
+<svelte:head><title>Media tools · Settings · FrostStream</title></svelte:head>
 
 <section class="max-w-3xl space-y-5" aria-labelledby="media-tools-title">
   <div>

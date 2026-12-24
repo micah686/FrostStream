@@ -20,8 +20,6 @@
     Menu,
     Search,
     Server,
-    ShieldCheck,
-    User,
     Users,
     X
   } from '@lucide/svelte';
@@ -56,7 +54,7 @@
   ];
 
   const accountNavigation: NavItem[] = [
-    { label: 'Profile', icon: User, href: '/profile' }
+    { label: 'Settings', icon: Cog, href: '/settings' }
   ];
 
   let drawerOpen = $state(false);
@@ -73,6 +71,10 @@
   const isActive = (item: NavItem) => {
     if (item.href === undefined) {
       return false;
+    }
+
+    if (item.href === '/settings') {
+      return /^\/(settings|profile|admin)(\/|$)/.test(page.url.pathname);
     }
 
     const target = new URL(item.href, page.url.href);
@@ -381,16 +383,8 @@
     </a>
     {#if data.user}
       <a
-        class="btn btn-square btn-sm btn-primary"
-        href="/admin"
-        aria-label="Administration"
-        title="Administration"
-      >
-        <ShieldCheck class="h-5 w-5 shrink-0" />
-      </a>
-      <a
-        href="/profile"
-        aria-label={`Open profile for ${data.user.name}`}
+        href="/settings"
+        aria-label={`Open settings for ${data.user.name}`}
         title={data.user.name}
         class="btn btn-square btn-sm btn-primary text-xs font-bold"
       >

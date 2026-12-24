@@ -4,7 +4,7 @@ import { customCssEnabled, theme, themes, themeLabels, setCustomCssEnabled, setT
 </script>
 
 <svelte:head>
-  <title>Appearance · Profile · FrostStream</title>
+  <title>Appearance · Settings · FrostStream</title>
 </svelte:head>
 
 <section class="max-w-3xl" aria-labelledby="appearance-title">

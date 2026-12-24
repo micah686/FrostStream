@@ -39,7 +39,7 @@ test('profile overview displays account details and navigation', async ({ page }
   await expect(page.getByText('test@example.com')).toBeVisible();
   await expect(page.getByText('user-123')).toBeVisible();
   await expect(page.getByText('viewers')).toBeVisible();
-  const sections = page.getByLabel('Profile sections');
+  const sections = page.getByLabel('Settings sections');
   await expect(sections.getByRole('link', { name: 'Overview' })).toHaveAttribute('aria-current', 'page');
   await sections.getByRole('link', { name: 'Appearance' }).click();
   await expect(sections.getByRole('link', { name: 'Appearance' })).toHaveAttribute('aria-current', 'page');
@@ -119,7 +119,7 @@ test('notifications can toggle a provider and open its editor', async ({ page })
   await expect(page.getByLabel('Provider key')).toHaveValue('alerts');
   await expect(page.getByLabel('Provider key')).toBeDisabled();
   await expect(page.getByLabel('Display name')).toHaveValue('Alerts');
-  await expect(page.getByLabel('Profile sections').getByRole('link', { name: 'Notifications' })).toHaveAttribute('aria-current', 'page');
+  await expect(page.getByLabel('Settings sections').getByRole('link', { name: 'Notifications' })).toHaveAttribute('aria-current', 'page');
   await page.goto('/profile/notification-providers/new');
   await expect(page.getByLabel('Provider key')).toBeEditable();
   await expect(page.getByRole('heading', { name: /New notification provider/ })).toBeVisible();
@@ -178,4 +178,36 @@ test('shows a profile section API error', async ({ page }) => {
   await page.route(url => url.pathname === '/api/user/option-presets', route => route.fulfill({ status: 503, body: 'Presets unavailable' }));
   await page.goto('/profile/option-presets');
   await expect(page.getByRole('alert')).toContainText('Presets unavailable');
+});
+
+test('settings group personal and server pages in one menu', async ({ page }) => {
+  await page.goto('/profile');
+  await expect(page).toHaveURL(/\/settings$/);
+  const menu = page.getByRole('navigation', { name: 'Settings sections' });
+  await expect(menu.getByRole('heading')).toHaveText([
+    'Library', 'Archiving', 'Experience', 'Administration', 'System'
+  ]);
+  await expect(menu.getByRole('link')).toHaveText([
+    'Overview', 'Playlists', 'Notes', 'Config sets', 'Option presets', 'Cookie management',
+    'Appearance', 'Notifications', 'Storage', 'Access control', 'Metadata', 'Import',
+    'Statistics', 'Workers', 'Media tools', 'Backups', 'Schedules'
+  ]);
+  await expect(menu.getByText('Planned')).toHaveCount(3);
+  await menu.getByRole('link', { name: 'Storage' }).click();
+  await expect(menu.getByRole('link', { name: 'Storage' })).toHaveAttribute('aria-current', 'page');
+  await menu.getByRole('link', { name: 'Notes' }).click();
+  await expect(page).toHaveURL(/\/profile\/notes$/);
+});
+
+test('compact Lite settings hide unavailable features and close after navigation', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.route('**/api/system/capabilities', route => route.fulfill({
+    json: { deploymentMode: 'Lite', accessManagement: { enabled: false }, integrations: {}, backups: {} }
+  }));
+  await page.goto('/settings');
+  await page.getByRole('button', { name: 'Settings / Overview' }).click();
+  const menu = page.getByRole('navigation', { name: 'Settings sections' });
+  await expect(menu.getByRole('link', { name: /Access control|Backups/ })).toHaveCount(0);
+  await menu.getByRole('link', { name: 'Appearance' }).click();
+  await expect(page.getByRole('button', { name: 'Settings / Appearance' })).toHaveAttribute('aria-expanded', 'false');
 });
