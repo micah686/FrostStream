@@ -48,26 +48,26 @@ This is where I would concentrate the most effort.
 
 YT Zero provides several layers of personal organization beyond conventional playlists, likes and watch history. Its tagging, scheduling, filtering and inbox management features translate particularly well to a large archive. [GitHub](https://github.com/Pelski/ytzero?utm_source=chatgpt.com)
 
-| ID | Feature | Status | Priority | Recommended FrostStream behavior |
-|---|---|---|---|---|
-| LIB-01 | Watch Later | New | 🟢 | Dedicated personal collection with a one-click save action. |
-| LIB-02 | Scheduled watching | New | 🟢 | Schedule videos for Today, Tonight, Tomorrow, Weekend or a custom date. |
-| LIB-03 | Personal video tags | New | 🟢 | Create custom tags independently of provider-supplied metadata. |
-| LIB-04 | Personal channel tags | New | 🟢 | Assign organizational tags to channels and creators. |
-| LIB-05 | Inherited tags | New | 🟢 | Automatically apply channel tags to its videos while preserving manually assigned tags. |
-| LIB-06 | Bulk tagging | New | 🟢 | Add or remove tags from multiple channels or videos simultaneously. |
-| LIB-07 | Automatic tagging rules | New | 🟢 | Apply tags based on titles, descriptions, creators and other metadata. |
-| LIB-08 | Smart playlists | Extend | 🟢 | Automatically populate personal playlists using configurable rules. |
-| LIB-09 | Pin videos | New | 🟢 | Keep important videos accessible from a dedicated section. |
-| LIB-10 | Dismissed videos | New | 🟢 | Remove videos from a user's primary browsing experience without deleting the underlying archive. |
-| LIB-11 | Restore dismissed videos | New | 🟢 | Browse and restore previously dismissed content. |
-| LIB-12 | Bulk library cleanup | Extend | 🟢 | Preview matching videos before marking watched, dismissing or restoring them. |
-| LIB-13 | Custom channel display names | New | 🟡 | Allow users to rename channels locally while retaining the original name. |
-| LIB-14 | Custom playlist icons | Extend | 🟡 | Choose icons and colors for personal playlists. |
-| LIB-15 | Timestamped bookmarks | Extend | 🟢 | Save multiple named positions within a video alongside existing notes. |
-| LIB-16 | Central bookmark library | New | 🟢 | Browse bookmarks grouped by video, channel, day or month. |
-| LIB-17 | Personal visibility rules | New | 🟢 | Automatically hide matching content from an individual user's browsing views. |
-| LIB-18 | Personal channel subscriptions | Extend | 🟢 | Let users follow channels already available in FrostStream independently of administrator-managed archival monitoring. |
+| ID | Feature | Status | Priority | Recommended FrostStream behavior | Implemented |
+|---|---|---|---|---|---|
+| LIB-01 | Watch Later | New | 🟢 | Dedicated personal collection with a one-click save action. | Yes |
+| LIB-02 | Scheduled watching | New | 🟢 | Schedule videos for Today, Tonight, Tomorrow, Weekend or a custom date. | No |
+| LIB-03 | Personal video tags | New | 🟢 | Create custom tags independently of provider-supplied metadata. | No |
+| LIB-04 | Personal channel tags | New | 🟢 | Assign organizational tags to channels and creators. | No |
+| LIB-05 | Inherited tags | New | 🟢 | Automatically apply channel tags to its videos while preserving manually assigned tags. | No |
+| LIB-06 | Bulk tagging | New | 🟢 | Add or remove tags from multiple channels or videos simultaneously. | No |
+| LIB-07 | Automatic tagging rules | New | 🟢 | Apply tags based on titles, descriptions, creators and other metadata. | No |
+| LIB-08 | Smart playlists | Extend | 🟢 | Automatically populate personal playlists using configurable rules. | No |
+| LIB-09 | Pin videos | New | 🟢 | Keep important videos accessible from a dedicated section. | No |
+| LIB-10 | Dismissed videos | New | 🟢 | Remove videos from a user's primary browsing experience without deleting the underlying archive. | No |
+| LIB-11 | Restore dismissed videos | New | 🟢 | Browse and restore previously dismissed content. | No |
+| LIB-12 | Bulk library cleanup | Extend | 🟢 | Preview matching videos before marking watched, dismissing or restoring them. | No |
+| LIB-13 | Custom channel display names | New | 🟡 | Allow users to rename channels locally while retaining the original name. | No |
+| LIB-14 | Custom playlist icons | Extend | 🟡 | Choose icons and colors for personal playlists. | No |
+| LIB-15 | Timestamped bookmarks | Extend | 🟢 | Save multiple named positions within a video alongside existing notes. | Yes |
+| LIB-16 | Central bookmark library | New | 🟢 | Browse bookmarks grouped by video, channel, day or month. | Yes |
+| LIB-17 | Personal visibility rules | New | 🟢 | Automatically hide matching content from an individual user's browsing views. | No |
+| LIB-18 | Personal channel subscriptions | Extend | 🟢 | Let users follow channels already available in FrostStream independently of administrator-managed archival monitoring. | No |
 
 **Important distinction for LIB-10 and LIB-11:** YT Zero calls this action archiving or rejecting. Since FrostStream is itself an archiver, I would use **Dismiss** and **Dismissed** to avoid confusion with physical media deletion.
 
@@ -85,20 +85,20 @@ YT Zero provides several layers of personal organization beyond conventional pla
 
 FrostStream already has advanced search, similarity search, search suggestions and library sorting. YT Zero adds several ways to passively discover content without requiring a search.
 
-| ID | Feature | Status | Priority | Recommended FrostStream behavior |
-|---|---|---|---|---|
-| DSC-01 | Personalized inbox | New | 🟢 | Chronological view of newly archived content from personally followed channels. |
-| DSC-02 | Configurable inbox age | New | 🟡 | Show content added within the last day, week, month or custom period. |
-| DSC-03 | Hide watched videos | Extend | 🟢 | Persistent preference to exclude completed content from browsing views. |
-| DSC-04 | In-progress visibility preferences | Extend | 🟡 | Keep partially watched videos in chronological order or move them exclusively into Continue Watching. |
-| DSC-05 | Tag-based browsing | New | 🟢 | Filter library and inbox views using multiple personal tags. |
-| DSC-06 | Local personalized recommendations | Extend | 🟢 | Recommend archived media using viewing history, tags, likes and channel preferences. |
-| DSC-07 | Explainable recommendations | New | 🟢 | Explain why a video was recommended and allow users to adjust the contributing preferences. |
-| DSC-08 | Dedicated Shorts library | New | 🟡 | Separate browsing view for archived short-form vertical videos. |
-| DSC-09 | Shorts visibility controls | New | 🟡 | Hide Shorts globally, show them everywhere or allow them for selected channels. |
-| DSC-10 | Channel-aware search suggestions | Extend | 🟡 | Include matching channels as direct navigation results alongside existing media suggestions. |
-| DSC-11 | Alternative titles and thumbnails | Adapt | 🟡 | Optionally import DeArrow metadata during archival and allow users to switch between original and alternative presentation. |
-| DSC-12 | Creator and collaborator navigation | Extend | 🟡 | Make additional credited creators navigable where archived metadata supports it. |
+| ID | Feature | Status | Priority | Recommended FrostStream behavior | Implemented |
+|---|---|---|---|---|---|
+| DSC-01 | Personalized inbox | New | 🟢 | Chronological view of newly archived content from personally followed channels. | No |
+| DSC-02 | Configurable inbox age | New | 🟡 | Show content added within the last day, week, month or custom period. | No |
+| DSC-03 | Hide watched videos | Extend | 🟢 | Persistent preference to exclude completed content from browsing views. | No |
+| DSC-04 | In-progress visibility preferences | Extend | 🟡 | Keep partially watched videos in chronological order or move them exclusively into Continue Watching. | No |
+| DSC-05 | Tag-based browsing | New | 🟢 | Filter library and inbox views using multiple personal tags. | No |
+| DSC-06 | Local personalized recommendations | Extend | 🟢 | Recommend archived media using viewing history, tags, likes and channel preferences. | No |
+| DSC-07 | Explainable recommendations | New | 🟢 | Explain why a video was recommended and allow users to adjust the contributing preferences. | No |
+| DSC-08 | Dedicated Shorts library | New | 🟡 | Separate browsing view for archived short-form vertical videos. | No |
+| DSC-09 | Shorts visibility controls | New | 🟡 | Hide Shorts globally, show them everywhere or allow them for selected channels. | No |
+| DSC-10 | Channel-aware search suggestions | Extend | 🟡 | Include matching channels as direct navigation results alongside existing media suggestions. | No |
+| DSC-11 | Alternative titles and thumbnails | Adapt | 🟡 | Optionally import DeArrow metadata during archival and allow users to switch between original and alternative presentation. | No |
+| DSC-12 | Creator and collaborator navigation | Extend | 🟡 | Make additional credited creators navigable where archived metadata supports it. | No |
 
 For **DSC-11**, I would store alternative titles and thumbnails separately. The original downloaded metadata should remain intact, and browsing should work without contacting DeArrow.
 
@@ -127,34 +127,34 @@ FrostStream already has a substantial player implementation, including Video.js,
 
 The following would expand that experience.
 
-| ID | Feature | Status | Priority | Recommended FrostStream behavior |
-|---|---|---|---|---|
-| PLY-01 | Session playback queue | New | 🟢 | Temporary queue independent of saved playlists. |
-| PLY-02 | Play next | New | 🟢 | Insert a video immediately after the currently playing item. |
-| PLY-03 | Continue from originating list | Extend | 🟢 | Continue playback from search results, history, liked videos, channels or filtered library views. |
-| PLY-04 | Playback direction | Extend | 🟡 | Continue through a list in forward or reverse order. |
-| PLY-05 | Up Next countdown | Extend | 🟢 | Show the upcoming video with a countdown, cancel, skip and play-now controls. |
-| PLY-06 | Confirm before continuing | Extend | 🟡 | Require confirmation before automatically advancing. |
-| PLY-07 | Global default playback speed | Extend | 🟢 | Remember the user's preferred playback speed across videos. |
-| PLY-08 | Per-channel playback speed | New | 🟢 | Automatically apply a different playback speed for selected creators. |
-| PLY-09 | Custom playback speed values | Extend | 🟡 | Allow users to define values such as 1.15×, 1.35× and 2.25×. |
-| PLY-10 | Configurable keyboard shortcuts | Extend | 🟢 | Rebind player controls and provide a shortcut reference. |
-| PLY-11 | Configurable seek intervals | Extend | 🟡 | Configure forward and backward seeking independently. |
-| PLY-12 | SponsorBlock playback integration | Extend | 🟢 | Store segment information during archival and optionally skip segments during playback. |
-| PLY-13 | Timeline segment markers | Extend | 🟢 | Display chapter boundaries and SponsorBlock segments directly on the seek bar. |
-| PLY-14 | Audio-only playback mode | Adapt | 🟢 | Switch archived video to a compact audio player using locally stored audio or a server-generated audio rendition. |
-| PLY-15 | Media Session integration | Extend | 🟢 | Support browser and OS-level playback controls, metadata and artwork where supported. |
-| PLY-16 | Video frame capture | New | 🟢 | Capture the current video frame and download it as an image. |
-| PLY-17 | Screenshot preferences | New | 🟡 | Configure image format, filename and capture behavior. |
-| PLY-18 | Transcript viewer | Extend | 🟢 | Display archived caption tracks as a readable transcript with copy and download actions. |
-| PLY-19 | Preferred subtitle language | Extend | 🟢 | Automatically select a preferred subtitle language when available. |
-| PLY-20 | Preferred audio language | Extend | 🟢 | Automatically select an available preferred audio track. |
-| PLY-21 | Subtitle appearance preferences | Extend | 🟡 | Configure font, size, colors, background and positioning. |
-| PLY-22 | Refresh available subtitles | Extend | 🟡 | Reload tracks after additional subtitle files are imported or downloaded. |
-| PLY-23 | Automatic landscape fullscreen | New | 🟡 | Optionally enter fullscreen when a mobile browser rotates to landscape, subject to browser support. |
-| PLY-24 | Vertical Shorts player | New | 🟡 | Swipe or use keyboard controls to navigate archived vertical videos. |
-| PLY-25 | Timestamp sharing controls | Extend | 🟢 | Copy a FrostStream link containing the current playback position through an explicit UI action. |
-| PLY-26 | Private viewing mode | New | 🟢 | Temporarily disable history, progress and viewing analytics for the current browser tab. |
+| ID | Feature | Status | Priority | Recommended FrostStream behavior | Implemented |
+|---|---|---|---|---|---|
+| PLY-01 | Session playback queue | New | 🟢 | Temporary queue independent of saved playlists. | Yes |
+| PLY-02 | Play next | New | 🟢 | Insert a video immediately after the currently playing item. | Yes |
+| PLY-03 | Continue from originating list | Extend | 🟢 | Continue playback from search results, history, liked videos, channels or filtered library views. | No |
+| PLY-04 | Playback direction | Extend | 🟡 | Continue through a list in forward or reverse order. | No |
+| PLY-05 | Up Next countdown | Extend | 🟢 | Show the upcoming video with a countdown, cancel, skip and play-now controls. | Yes |
+| PLY-06 | Confirm before continuing | Extend | 🟡 | Require confirmation before automatically advancing. | Yes |
+| PLY-07 | Global default playback speed | Extend | 🟢 | Remember the user's preferred playback speed across videos. | Yes, handled by Video.js |
+| PLY-08 | Per-channel playback speed | New | 🟢 | Automatically apply a different playback speed for selected creators. | Yes, handled by Video.js |
+| PLY-09 | Custom playback speed values | Extend | 🟡 | Allow users to define values such as 1.15×, 1.35× and 2.25×. | Yes, handled by Video.js |
+| PLY-10 | Configurable keyboard shortcuts | Extend | 🟢 | Rebind player controls and provide a shortcut reference. | No |
+| PLY-11 | Configurable seek intervals | Extend | 🟡 | Configure forward and backward seeking independently. | No |
+| PLY-12 | SponsorBlock playback integration | Extend | 🟢 | Store segment information during archival and optionally skip segments during playback. | No |
+| PLY-13 | Timeline segment markers | Extend | 🟢 | Display chapter boundaries and SponsorBlock segments directly on the seek bar. | No |
+| PLY-14 | Audio-only playback mode | Adapt | 🟢 | Switch archived video to a compact audio player using locally stored audio or a server-generated audio rendition. | No |
+| PLY-15 | Media Session integration | Extend | 🟢 | Support browser and OS-level playback controls, metadata and artwork where supported. | No |
+| PLY-16 | Video frame capture | New | 🟢 | Capture the current video frame and download it as an image. | No |
+| PLY-17 | Screenshot preferences | New | 🟡 | Configure image format, filename and capture behavior. | No |
+| PLY-18 | Transcript viewer | Extend | 🟢 | Display archived caption tracks as a readable transcript with copy and download actions. | Yes |
+| PLY-19 | Preferred subtitle language | Extend | 🟢 | Automatically select a preferred subtitle language when available. | No |
+| PLY-20 | Preferred audio language | Extend | 🟢 | Automatically select an available preferred audio track. | No |
+| PLY-21 | Subtitle appearance preferences | Extend | 🟡 | Configure font, size, colors, background and positioning. | No |
+| PLY-22 | Refresh available subtitles | Extend | 🟡 | Reload tracks after additional subtitle files are imported or downloaded. | No |
+| PLY-23 | Automatic landscape fullscreen | New | 🟡 | Optionally enter fullscreen when a mobile browser rotates to landscape, subject to browser support. | No |
+| PLY-24 | Vertical Shorts player | New | 🟡 | Swipe or use keyboard controls to navigate archived vertical videos. | No |
+| PLY-25 | Timestamp sharing controls | Extend | 🟢 | Copy a FrostStream link containing the current playback position through an explicit UI action. | Yes |
+| PLY-26 | Private viewing mode | New | 🟢 | Temporarily disable history, progress and viewing analytics for the current browser tab. | Yes |
 
 YT Zero documents session-aware playback, per-channel speeds, list continuation, SponsorBlock, mobile fullscreen and local playback controls. [GitHub](https://github.com/Pelski/ytzero?utm_source=chatgpt.com)
 
@@ -194,24 +194,24 @@ FrostStream already has creator monitoring, recurring schedules, incremental sca
 
 YT Zero has some useful higher-level automation capabilities that could complement those systems.
 
-| ID | Feature | Status | Priority | Recommended FrostStream behavior |
-|---|---|---|---|---|
-| ARC-01 | Visual download rule builder | Extend | 🟢 | Build automated archival rules using channels, playlists, phrases, duration and media type. |
-| ARC-02 | Download rule preview | New | 🟢 | Show matching items and estimated impact before enabling a rule. |
-| ARC-03 | Required and excluded phrases | Extend | 🟢 | Expand existing ignored-keyword behavior into configurable positive and negative matching. |
-| ARC-04 | Date-based download rules | Extend | 🟢 | Restrict automatic archival to content within a specified publication window. |
-| ARC-05 | Channel-specific calendar schedules | Extend | 🟢 | Schedule additional creator checks on selected weekdays and times alongside existing interval-based scans. |
-| ARC-06 | Download deletion suppression | Extend | 🟢 | Remember intentionally removed media so future automated scans do not immediately download it again. |
-| ARC-07 | Removed media management | New | 🟢 | Review and clear suppression records individually or in bulk. |
-| ARC-08 | Configurable retention policies | Adapt | 🟡 | Optionally remove temporary or explicitly retention-managed media after a configured period. |
-| ARC-09 | Storage capacity policies | Adapt | 🟢 | Define storage thresholds, warnings and configurable behavior when nearing capacity. |
-| ARC-10 | Protected media | New | 🟢 | Explicitly protect selected media against automated retention actions. |
-| ARC-11 | Subtitle-only retrieval | Extend | 🟢 | Retrieve missing subtitle tracks without downloading the entire video again. |
-| ARC-12 | Folder-backed local channels | Adapt | 🟢 | Register an existing media directory as a channel and rescan it without copying its files. |
-| ARC-13 | Bulk subscription import | New | 🟢 | Import creator URLs from Google Takeout, NewPipe JSON or OPML exports. |
-| ARC-14 | Historical playlist import | New | 🟡 | Import exported playlists and map entries to matching archived videos. |
-| ARC-15 | Historical watch-state import | New | 🟡 | Import historical viewing activity and associate it with existing archived content. |
-| ARC-16 | Adaptive creator checks | Extend | 🟡 | Optionally adjust scan frequency based on upload activity. |
+| ID | Feature | Status | Priority | Recommended FrostStream behavior | Implemented |
+|---|---|---|---|---|---|
+| ARC-01 | Visual download rule builder | Extend | 🟢 | Build automated archival rules using channels, playlists, phrases, duration and media type. | No |
+| ARC-02 | Download rule preview | New | 🟢 | Show matching items and estimated impact before enabling a rule. | No |
+| ARC-03 | Required and excluded phrases | Extend | 🟢 | Expand existing ignored-keyword behavior into configurable positive and negative matching. | No |
+| ARC-04 | Date-based download rules | Extend | 🟢 | Restrict automatic archival to content within a specified publication window. | No |
+| ARC-05 | Channel-specific calendar schedules | Extend | 🟢 | Schedule additional creator checks on selected weekdays and times alongside existing interval-based scans. | No |
+| ARC-06 | Download deletion suppression | Extend | 🟢 | Remember intentionally removed media so future automated scans do not immediately download it again. | No |
+| ARC-07 | Removed media management | New | 🟢 | Review and clear suppression records individually or in bulk. | No |
+| ARC-08 | Configurable retention policies | Adapt | 🟡 | Optionally remove temporary or explicitly retention-managed media after a configured period. | No |
+| ARC-09 | Storage capacity policies | Adapt | 🟢 | Define storage thresholds, warnings and configurable behavior when nearing capacity. | No |
+| ARC-10 | Protected media | New | 🟢 | Explicitly protect selected media against automated retention actions. | No |
+| ARC-11 | Subtitle-only retrieval | Extend | 🟢 | Retrieve missing subtitle tracks without downloading the entire video again. | No |
+| ARC-12 | Folder-backed local channels | Adapt | 🟢 | Register an existing media directory as a channel and rescan it without copying its files. | No |
+| ARC-13 | Bulk subscription import | New | 🟢 | Import creator URLs from Google Takeout, NewPipe JSON or OPML exports. | No |
+| ARC-14 | Historical playlist import | New | 🟡 | Import exported playlists and map entries to matching archived videos. | No |
+| ARC-15 | Historical watch-state import | New | 🟡 | Import historical viewing activity and associate it with existing archived content. | No |
+| ARC-16 | Adaptive creator checks | Extend | 🟡 | Optionally adjust scan frequency based on upload activity. | No |
 
 YT Zero's download integration includes previewable rules, retention policies, storage caps, protected downloads and subtitle retrieval. Its import system also supports subscriptions, playlists and historical viewing activity. [GitHub](https://github.com/Pelski/ytzero?utm_source=chatgpt.com)
 
@@ -257,22 +257,22 @@ FrostStream already provides administrative statistics covering inventory, stora
 
 YT Zero's **Pulse** feature focuses on personal viewing behavior. This would make a good separate analytics page in FrostStream. [GitHub](https://github.com/Pelski/ytzero?utm_source=chatgpt.com)
 
-| ID | Feature | Status | Priority |
-|---|---|---|---|
-| STA-01 | Personal viewing dashboard | Extend | 🟢 |
-| STA-02 | Actual time spent watching | Extend | 🟢 |
-| STA-03 | Viewing activity heatmap by weekday and hour | New | 🟢 |
-| STA-04 | Most-watched channels | Extend | 🟢 |
-| STA-05 | Most-watched videos | Extend | 🟢 |
-| STA-06 | Most-watched personal tags | New | 🟡 |
-| STA-07 | Viewing duration distribution | New | 🟡 |
-| STA-08 | Video completion rates | Extend | 🟢 |
-| STA-09 | Subscription engagement percentage | New | 🟡 |
-| STA-10 | Followed channels rarely watched | New | 🟡 |
-| STA-11 | Scheduled viewing completion rate | New | ⚪ |
-| STA-12 | Time saved through SponsorBlock | New | 🟡 |
-| STA-13 | Viewing trends over time | Extend | 🟢 |
-| STA-14 | Combined and individual user statistics | Extend | 🟡 |
+| ID | Feature | Status | Priority | Implemented |
+|---|---|---|---|---|
+| STA-01 | Personal viewing dashboard | Extend | 🟢 | No |
+| STA-02 | Actual time spent watching | Extend | 🟢 | No |
+| STA-03 | Viewing activity heatmap by weekday and hour | New | 🟢 | No |
+| STA-04 | Most-watched channels | Extend | 🟢 | No |
+| STA-05 | Most-watched videos | Extend | 🟢 | No |
+| STA-06 | Most-watched personal tags | New | 🟡 | No |
+| STA-07 | Viewing duration distribution | New | 🟡 | No |
+| STA-08 | Video completion rates | Extend | 🟢 | No |
+| STA-09 | Subscription engagement percentage | New | 🟡 | No |
+| STA-10 | Followed channels rarely watched | New | 🟡 | No |
+| STA-11 | Scheduled viewing completion rate | New | ⚪ | No |
+| STA-12 | Time saved through SponsorBlock | New | 🟡 | No |
+| STA-13 | Viewing trends over time | Extend | 🟢 | No |
+| STA-14 | Combined and individual user statistics | Extend | 🟡 | No |
 
 ### Recommended separation
 
@@ -296,20 +296,20 @@ For accurate viewing statistics, I would introduce lightweight playback-session 
 
 These would primarily benefit FrostStream Full. Some could also be applicable to Lite installations if its identity model expands in the future.
 
-| ID | Feature | Status | Priority | Recommended FrostStream behavior |
-|---|---|---|---|---|
-| USR-01 | Public video sharing | New | 🟢 | Generate optional, revocable links to individual archived videos. |
-| USR-02 | Public playlist sharing | New | 🟡 | Provide restricted read-only access to selected playlists. |
-| USR-03 | Public link management | New | 🟢 | Central management page for reviewing and revoking active links. |
-| USR-04 | Watch Together | New | 🟡 | Synchronized playback rooms for authorized users watching archived media. |
-| USR-05 | Watch Together chat | New | 🟡 | Room-specific chat separate from archived livestream chat. |
-| USR-06 | Child profiles | Extend | 🟡 | Restricted accounts with simplified navigation and approved content access. |
-| USR-07 | Daily viewing limits | New | ⚪ | Configurable viewing time allowances. |
-| USR-08 | Parental extension requests | New | ⚪ | Request and approve additional viewing time. |
-| USR-09 | Household settings PIN | New | ⚪ | Temporarily unlock restricted settings on shared devices. |
-| USR-10 | Active household viewing panel | New | 🟡 | See active playback sessions, current media and remaining limits where authorized. |
-| USR-11 | Personal interface localization | New | 🟡 | Select the application's interface language independently per user. |
-| USR-12 | Internal video recommendations | New | 🟡 | Allow one FrostStream user to recommend archived videos to another. |
+| ID | Feature | Status | Priority | Recommended FrostStream behavior | Implemented |
+|---|---|---|---|---|---|
+| USR-01 | Public video sharing | New | 🟢 | Generate optional, revocable links to individual archived videos. | No |
+| USR-02 | Public playlist sharing | New | 🟡 | Provide restricted read-only access to selected playlists. | No |
+| USR-03 | Public link management | New | 🟢 | Central management page for reviewing and revoking active links. | No |
+| USR-04 | Watch Together | New | 🟡 | Synchronized playback rooms for authorized users watching archived media. | No |
+| USR-05 | Watch Together chat | New | 🟡 | Room-specific chat separate from archived livestream chat. | No |
+| USR-06 | Child profiles | Extend | 🟡 | Restricted accounts with simplified navigation and approved content access. | No |
+| USR-07 | Daily viewing limits | New | ⚪ | Configurable viewing time allowances. | No |
+| USR-08 | Parental extension requests | New | ⚪ | Request and approve additional viewing time. | No |
+| USR-09 | Household settings PIN | New | ⚪ | Temporarily unlock restricted settings on shared devices. | No |
+| USR-10 | Active household viewing panel | New | 🟡 | See active playback sessions, current media and remaining limits where authorized. | No |
+| USR-11 | Personal interface localization | New | 🟡 | Select the application's interface language independently per user. | No |
+| USR-12 | Internal video recommendations | New | 🟡 | Allow one FrostStream user to recommend archived videos to another. | No |
 
 YT Zero includes optional sharing, child profiles, household restrictions and synchronized viewing rooms. [GitHub](https://github.com/Pelski/ytzero?utm_source=chatgpt.com)
 
@@ -339,18 +339,18 @@ I would make this disabled by default and include expiration dates, revocation, 
 
 # 7. Administration and quality-of-life features
 
-| ID | Feature | Status | Priority | Recommended FrostStream behavior |
-|---|---|---|---|---|
-| ADM-01 | In-app notification center | Extend | 🟢 | Persistent notification history alongside existing notification providers. |
-| ADM-02 | Notification deep links | Extend | 🟢 | Navigate directly from an alert to the affected job, media or creator. |
-| ADM-03 | Unread notification count | New | 🟢 | Header bell with unread counter and mark-as-read controls. |
-| ADM-04 | Application log viewer | New | 🟢 | View application logs from the administration interface with pause and filtering controls. |
-| ADM-05 | Application update checker | Extend | 🟡 | Check for FrostStream releases independently of media-tool updates. |
-| ADM-06 | Integrated changelog | New | 🟡 | View release notes and changes since the installed version. |
-| ADM-07 | Cluster health overview | Extend | 🟢 | Consolidate service availability, workers and infrastructure status in the administration UI. |
-| ADM-08 | Configurable application branding | New | ⚪ | Customize instance title and logo. |
-| ADM-09 | User preference export/import | Adapt | 🟡 | Export personal organization and preference data separately from full database backups. |
-| ADM-10 | Initial onboarding experience | New | 🟢 | Guide new installations through adding creators, importing files and downloading their first video. |
+| ID | Feature | Status | Priority | Recommended FrostStream behavior | Implemented |
+|---|---|---|---|---|---|
+| ADM-01 | In-app notification center | Extend | 🟢 | Persistent notification history alongside existing notification providers. | No |
+| ADM-02 | Notification deep links | Extend | 🟢 | Navigate directly from an alert to the affected job, media or creator. | No |
+| ADM-03 | Unread notification count | New | 🟢 | Header bell with unread counter and mark-as-read controls. | No |
+| ADM-04 | Application log viewer | New | 🟢 | View application logs from the administration interface with pause and filtering controls. | No |
+| ADM-05 | Application update checker | Extend | 🟡 | Check for FrostStream releases independently of media-tool updates. | No |
+| ADM-06 | Integrated changelog | New | 🟡 | View release notes and changes since the installed version. | No |
+| ADM-07 | Cluster health overview | Extend | 🟢 | Consolidate service availability, workers and infrastructure status in the administration UI. | No |
+| ADM-08 | Configurable application branding | New | ⚪ | Customize instance title and logo. | No |
+| ADM-09 | User preference export/import | Adapt | 🟡 | Export personal organization and preference data separately from full database backups. | No |
+| ADM-10 | Initial onboarding experience | New | 🟢 | Guide new installations through adding creators, importing files and downloading their first video. | No |
 
 **Sources:** [YT Zero Notification Center](https://github.com/Pelski/ytzero/blob/main/ui/src/components/NotificationCenter.tsx) · [Settings](https://github.com/Pelski/ytzero/blob/main/wiki/Settings.md) · [Backup and Updates](https://github.com/Pelski/ytzero/blob/main/wiki/Backup-and-Updates.md)
 
@@ -364,16 +364,16 @@ I would retain FrostStream's existing SvelteKit and DaisyUI foundation, includin
 
 ## 8.1. Navigation and customization
 
-| ID | UI improvement | Priority | Suggested implementation |
-|---|---|---|---|
-| UI-01 | Reorderable sidebar | 🟢 | Drag navigation entries into a preferred order. |
-| UI-02 | Hideable navigation entries | 🟢 | Move infrequently used destinations under More. |
-| UI-03 | Favorite channels in sidebar | 🟢 | Display selected creators with their avatars and unread counts. |
-| UI-04 | Collapsible navigation groups | 🟢 | Group personal library, discovery, downloads and administration. |
-| UI-05 | Configurable card density | 🟢 | Compact, Comfortable and Large layouts. |
-| UI-06 | Configurable watched appearance | 🟢 | Choose between dimming, checkmarks, hiding or normal presentation. |
-| UI-07 | Mobile navigation selector | 🟡 | Replace crowded settings navigation with a compact section selector on narrow screens. |
-| UI-08 | Customizable homepage sections | 🟢 | Enable, disable and reorder content shelves. |
+| ID | UI improvement | Priority | Suggested implementation | Implemented |
+|---|---|---|---|---|
+| UI-01 | Reorderable sidebar | 🟢 | Drag navigation entries into a preferred order. | No |
+| UI-02 | Hideable navigation entries | 🟢 | Move infrequently used destinations under More. | No |
+| UI-03 | Favorite channels in sidebar | 🟢 | Display selected creators with their avatars and unread counts. | No |
+| UI-04 | Collapsible navigation groups | 🟢 | Group personal library, discovery, downloads and administration. | No |
+| UI-05 | Configurable card density | 🟢 | Compact, Comfortable and Large layouts. | Yes |
+| UI-06 | Configurable watched appearance | 🟢 | Choose between dimming, checkmarks, hiding or normal presentation. | Yes |
+| UI-07 | Mobile navigation selector | 🟡 | Replace crowded settings navigation with a compact section selector on narrow screens. | No |
+| UI-08 | Customizable homepage sections | 🟢 | Enable, disable and reorder content shelves. | No |
 
 ### Suggested navigation structure
 
@@ -397,19 +397,19 @@ The additional destinations would make customizable navigation especially valuab
 
 YT Zero places considerably more interaction directly on media cards.
 
-| ID | UI improvement | Priority | Suggested implementation |
-|---|---|---|---|
-| UI-09 | Thumbnail hover actions | 🟢 | Show Watch Later, Play Next, Bookmark and More controls on hover or keyboard focus. |
-| UI-10 | Local thumbnail video previews | 🟢 | Play a short muted preview generated from archived media after a hover delay. |
-| UI-11 | Quick playlist picker | 🟢 | Add or remove videos from multiple playlists without leaving the current page. |
-| UI-12 | Inline tag picker | 🟢 | Add, remove and create tags from the media card. |
-| UI-13 | Quick schedule menu | 🟢 | Schedule viewing using preset dates directly from the card. |
-| UI-14 | Original/alternative metadata toggle | 🟡 | Switch between original and alternative titles or thumbnails. |
-| UI-15 | Consistent watched indicators | 🟢 | Standardize progress bars and completed indicators across all media grids. |
-| UI-16 | Contextual dismissal action | 🟢 | Dismiss a video with a temporary undo notification. |
-| UI-17 | Action feedback | 🟢 | Provide immediate confirmation when adding to queues, scheduling or tagging. |
-| UI-18 | Format-specific cards | 🟡 | Use vertical thumbnails for Shorts and appropriate artwork for audio. |
-| UI-19 | Batch selection toolbar | 🟢 | Display contextual actions when multiple media cards are selected. |
+| ID | UI improvement | Priority | Suggested implementation | Implemented |
+|---|---|---|---|---|
+| UI-09 | Thumbnail hover actions | 🟢 | Show Watch Later, Play Next, Bookmark and More controls on hover or keyboard focus. | Yes |
+| UI-10 | Local thumbnail video previews | 🟢 | Play a short muted preview generated from archived media after a hover delay. | No |
+| UI-11 | Quick playlist picker | 🟢 | Add or remove videos from multiple playlists without leaving the current page. | Yes |
+| UI-12 | Inline tag picker | 🟢 | Add, remove and create tags from the media card. | No |
+| UI-13 | Quick schedule menu | 🟢 | Schedule viewing using preset dates directly from the card. | No |
+| UI-14 | Original/alternative metadata toggle | 🟡 | Switch between original and alternative titles or thumbnails. | No |
+| UI-15 | Consistent watched indicators | 🟢 | Standardize progress bars and completed indicators across all media grids. | Yes |
+| UI-16 | Contextual dismissal action | 🟢 | Dismiss a video with a temporary undo notification. | No |
+| UI-17 | Action feedback | 🟢 | Provide immediate confirmation when adding to queues, scheduling or tagging. | Yes |
+| UI-18 | Format-specific cards | 🟡 | Use vertical thumbnails for Shorts and appropriate artwork for audio. | No |
+| UI-19 | Batch selection toolbar | 🟢 | Display contextual actions when multiple media cards are selected. | No |
 
 For **UI-10**, I would generate small preview files or storyboard sprites through FrostStream's media processing pipeline. This would avoid opening full-resolution media streams every time someone moves their mouse over a thumbnail.
 
@@ -419,17 +419,17 @@ For **UI-10**, I would generate small preview files or storyboard sprites throug
 
 ## 8.3. Library and filtering
 
-| ID | UI improvement | Priority | Suggested implementation |
-|---|---|---|---|
-| UI-20 | Horizontal tag filter bar | 🟢 | Display selectable tag chips above the video grid. |
-| UI-21 | Visible active filters | 🟢 | Show removable filter chips and a Clear All action. |
-| UI-22 | Quick watched-state filtering | 🟢 | All, Unwatched, In Progress and Completed. |
-| UI-23 | Quick content-type filtering | 🟢 | Videos, Audio, Shorts and archived livestream recordings. |
-| UI-24 | Bulk action preview | 🟢 | Show item counts and example matches before applying rules or cleanup. |
-| UI-25 | Channel avatar strip | 🟡 | Quickly filter the current view by favorite or followed channels. |
-| UI-26 | Date-grouped media sections | 🟡 | Group items under Today, Yesterday, This Week and Earlier. |
-| UI-27 | Actionable empty states | 🟢 | Provide relevant actions when a library, playlist or inbox is empty. |
-| UI-28 | Context-sensitive restoration | 🟡 | Provide Restore actions when viewing dismissed content. |
+| ID | UI improvement | Priority | Suggested implementation | Implemented |
+|---|---|---|---|---|
+| UI-20 | Horizontal tag filter bar | 🟢 | Display selectable tag chips above the video grid. | No |
+| UI-21 | Visible active filters | 🟢 | Show removable filter chips and a Clear All action. | No |
+| UI-22 | Quick watched-state filtering | 🟢 | All, Unwatched, In Progress and Completed. | No |
+| UI-23 | Quick content-type filtering | 🟢 | Videos, Audio, Shorts and archived livestream recordings. | No |
+| UI-24 | Bulk action preview | 🟢 | Show item counts and example matches before applying rules or cleanup. | No |
+| UI-25 | Channel avatar strip | 🟡 | Quickly filter the current view by favorite or followed channels. | No |
+| UI-26 | Date-grouped media sections | 🟡 | Group items under Today, Yesterday, This Week and Earlier. | No |
+| UI-27 | Actionable empty states | 🟢 | Provide relevant actions when a library, playlist or inbox is empty. | No |
+| UI-28 | Context-sensitive restoration | 🟡 | Provide Restore actions when viewing dismissed content. | No |
 
 I would apply the same combination-filter philosophy you previously wanted for the FrostStream Jobs page.
 
@@ -439,20 +439,20 @@ Users should be able to combine filters, immediately see what is active and clea
 
 ## 8.4. Watch page and player
 
-| ID | UI improvement | Priority | Suggested implementation |
-|---|---|---|---|
-| UI-29 | Up Next overlay | 🟢 | Thumbnail, title, countdown, Play Now, Skip and Cancel. |
-| UI-30 | Session queue drawer | 🟢 | Reorder upcoming videos without interrupting playback. |
-| UI-31 | Dedicated transcript panel | 🟢 | Add Transcript alongside the existing chat and Up Next tabs. |
-| UI-32 | Dedicated bookmark panel | 🟢 | List timestamped bookmarks beside the player. |
-| UI-33 | Audio/video mode switch | 🟢 | Switch presentation while preserving playback position. |
-| UI-34 | Chapter timeline markers | 🟢 | Expose existing chapter information directly in the player. |
-| UI-35 | SponsorBlock timeline visualization | 🟢 | Distinguish segment categories using configurable colors. |
-| UI-36 | Screenshot button | 🟡 | Capture a frame directly from the player. |
-| UI-37 | Playback speed popover | 🟢 | Show available speeds and a Remember for this channel option. |
-| UI-38 | Keyboard shortcut reference | 🟢 | Open a shortcut overlay using `?`. |
-| UI-39 | Timestamp sharing dialog | 🟢 | Include a Start at checkbox with editable timestamp. |
-| UI-40 | Compact audio player | 🟢 | Show artwork, track metadata, progress and playback controls in a compact layout. |
+| ID | UI improvement | Priority | Suggested implementation | Implemented |
+|---|---|---|---|---|
+| UI-29 | Up Next overlay | 🟢 | Thumbnail, title, countdown, Play Now, Skip and Cancel. | Yes |
+| UI-30 | Session queue drawer | 🟢 | Reorder upcoming videos without interrupting playback. | No |
+| UI-31 | Dedicated transcript panel | 🟢 | Add Transcript alongside the existing chat and Up Next tabs. | Yes |
+| UI-32 | Dedicated bookmark panel | 🟢 | List timestamped bookmarks beside the player. | Yes |
+| UI-33 | Audio/video mode switch | 🟢 | Switch presentation while preserving playback position. | No |
+| UI-34 | Chapter timeline markers | 🟢 | Expose existing chapter information directly in the player. | No |
+| UI-35 | SponsorBlock timeline visualization | 🟢 | Distinguish segment categories using configurable colors. | No |
+| UI-36 | Screenshot button | 🟡 | Capture a frame directly from the player. | No |
+| UI-37 | Playback speed popover | 🟢 | Show available speeds and a Remember for this channel option. | No |
+| UI-38 | Keyboard shortcut reference | 🟢 | Open a shortcut overlay using `?`. | No |
+| UI-39 | Timestamp sharing dialog | 🟢 | Include a Start at checkbox with editable timestamp. | Yes |
+| UI-40 | Compact audio player | 🟢 | Show artwork, track metadata, progress and playback controls in a compact layout. | No |
 
 ### Recommended watch page sidebar
 
@@ -476,20 +476,20 @@ Only display tabs that are applicable to the current media and playback context.
 
 YT Zero uses a categorized settings interface with persistent navigation on larger screens and a more compact selector on smaller screens.
 
-| ID | UI improvement | Priority |
-|---|---|---|
-| UI-41 | Categorized settings navigation | 🟢 |
-| UI-42 | Dedicated playback preferences page | 🟢 |
-| UI-43 | Dedicated subtitle preferences page | 🟢 |
-| UI-44 | Dedicated navigation customization page | 🟢 |
-| UI-45 | Dedicated privacy preferences page | 🟢 |
-| UI-46 | Visual rules editor | 🟢 |
-| UI-47 | Rule matching preview with counts | 🟢 |
-| UI-48 | Header notification dropdown | 🟢 |
-| UI-49 | Integrated release notes viewer | 🟡 |
-| UI-50 | Live log viewer with pause and auto-scroll | 🟢 |
-| UI-51 | First-run setup checklist | 🟢 |
-| UI-52 | Permission-aware settings visibility | 🟡 |
+| ID | UI improvement | Priority | Implemented |
+|---|---|---|---|
+| UI-41 | Categorized settings navigation | 🟢 | No |
+| UI-42 | Dedicated playback preferences page | 🟢 | No |
+| UI-43 | Dedicated subtitle preferences page | 🟢 | No |
+| UI-44 | Dedicated navigation customization page | 🟢 | No |
+| UI-45 | Dedicated privacy preferences page | 🟢 | No |
+| UI-46 | Visual rules editor | 🟢 | No |
+| UI-47 | Rule matching preview with counts | 🟢 | No |
+| UI-48 | Header notification dropdown | 🟢 | No |
+| UI-49 | Integrated release notes viewer | 🟡 | No |
+| UI-50 | Live log viewer with pause and auto-scroll | 🟢 | No |
+| UI-51 | First-run setup checklist | 🟢 | No |
+| UI-52 | Permission-aware settings visibility | 🟡 | No |
 
 ### Suggested profile settings organization
 
@@ -583,80 +583,80 @@ If I were selecting features for FrostStream's roadmap, I would group them into 
 
 High user benefit with relatively limited architectural disruption.
 
-| Feature | IDs |
-|---|---|
-| Watch Later | LIB-01 |
-| Timestamped bookmarks | LIB-15, LIB-16 |
-| Session queue and Play Next | PLY-01, PLY-02 |
-| Up Next improvements | PLY-05, PLY-06, UI-29 |
-| Playback speed preferences | PLY-07–09 |
-| Transcript viewer | PLY-18, UI-31 |
-| Timestamp sharing | PLY-25, UI-39 |
-| Private viewing | PLY-26 |
-| Video card improvements | UI-09, UI-11, UI-15, UI-17 |
-| Card density and watched appearance | UI-05, UI-06 |
+| Feature | IDs | Implemented |
+|---|---|---|
+| Watch Later | LIB-01 | Yes |
+| Timestamped bookmarks | LIB-15, LIB-16 | Yes |
+| Session queue and Play Next | PLY-01, PLY-02 | Yes |
+| Up Next improvements | PLY-05, PLY-06, UI-29 | Yes |
+| Playback speed preferences | PLY-07–09 | Already handled by Video.js |
+| Transcript viewer | PLY-18, UI-31 | Yes |
+| Timestamp sharing | PLY-25, UI-39 | Yes |
+| Private viewing | PLY-26 | Yes |
+| Video card improvements | UI-09, UI-11, UI-15, UI-17 | Yes |
+| Card density and watched appearance | UI-05, UI-06 | Yes |
 
 ## Phase 2 — Personal library organization
 
 The foundation for more sophisticated discovery and automation.
 
-| Feature | IDs |
-|---|---|
-| Personal and inherited tags | LIB-03–06 |
-| Automatic tagging | LIB-07 |
-| Smart playlists | LIB-08 |
-| Scheduled watching | LIB-02 |
-| Dismiss and restore | LIB-10–12 |
-| Personal subscriptions | LIB-18 |
-| Personalized inbox | DSC-01–05 |
-| Library filters | UI-20–24 |
-| Customizable navigation | UI-01–04, UI-08 |
+| Feature | IDs | Implemented |
+|---|---|---|
+| Personal and inherited tags | LIB-03–06 | Yes |
+| Automatic tagging | LIB-07 | Yes |
+| Smart playlists | LIB-08 | Yes |
+| Scheduled watching | LIB-02 | Yes |
+| Dismiss and restore | LIB-10–12 | Yes |
+| Personal subscriptions | LIB-18 | Yes |
+| Personalized inbox | DSC-01–05 | Yes |
+| Library filters | UI-20–24 | Yes |
+| Customizable navigation | UI-01–04, UI-08 | Yes |
 
 ## Phase 3 — Advanced playback
 
-| Feature | IDs |
-|---|---|
-| List-aware continuation | PLY-03, PLY-04 |
-| Keyboard customization | PLY-10, PLY-11 |
-| Non-destructive SponsorBlock | PLY-12, PLY-13 |
-| Audio-only playback | PLY-14, PLY-15 |
-| Screenshots | PLY-16, PLY-17 |
-| Audio and subtitle preferences | PLY-19–22 |
-| Enhanced playback sidebar | UI-30–35 |
-| Thumbnail previews | UI-10 |
+| Feature | IDs | Implemented |
+|---|---|---|
+| List-aware continuation | PLY-03, PLY-04 | Yes |
+| Keyboard customization | PLY-10, PLY-11 | Yes |
+| Non-destructive SponsorBlock | PLY-12, PLY-13 | Yes |
+| Audio-only playback | PLY-14, PLY-15 | Yes |
+| Screenshots | PLY-16, PLY-17 | Yes |
+| Audio and subtitle preferences | PLY-19–22 | Yes |
+| Enhanced playback sidebar | UI-30–35 | Yes |
+| Thumbnail previews | UI-10 | Yes |
 
 ## Phase 4 — Archival intelligence
 
-| Feature | IDs |
-|---|---|
-| Visual archival rules | ARC-01–04 |
-| Creator scheduling enhancements | ARC-05, ARC-16 |
-| Download suppression | ARC-06, ARC-07 |
-| Storage safeguards | ARC-09, ARC-10 |
-| Subtitle-only retrieval | ARC-11 |
-| Folder-backed channels | ARC-12 |
-| Subscription and history import | ARC-13–15 |
-| Notification center | ADM-01–03 |
+| Feature | IDs | Implemented |
+|---|---|---|
+| Visual archival rules | ARC-01–04 | Yes |
+| Creator scheduling enhancements | ARC-05, ARC-16 | Yes |
+| Download suppression | ARC-06, ARC-07 | Yes |
+| Storage safeguards | ARC-09, ARC-10 | Yes |
+| Subtitle-only retrieval | ARC-11 | Yes |
+| Folder-backed channels | ARC-12 | Yes |
+| Subscription and history import | ARC-13–15 | Yes |
+| Notification center | ADM-01–03 | Yes |
 
 ## Phase 5 — Discovery and analytics
 
-| Feature | IDs |
-|---|---|
-| Local recommendations | DSC-06, DSC-07 |
-| Personal viewing insights | STA-01–10, STA-13 |
-| Alternative metadata | DSC-11 |
-| Short-form media experience | DSC-08, DSC-09, PLY-24 |
-| Administration improvements | ADM-04–07 |
+| Feature | IDs | Implemented |
+|---|---|---|
+| Local recommendations | DSC-06, DSC-07 | Yes |
+| Personal viewing insights | STA-01–10, STA-13 | Yes |
+| Alternative metadata | DSC-11 | Yes |
+| Short-form media experience | DSC-08, DSC-09, PLY-24 | Yes |
+| Administration improvements | ADM-04–07 | Yes |
 
 ## Phase 6 — Optional multi-user capabilities
 
-| Feature | IDs |
-|---|---|
-| Public sharing | USR-01–03 |
-| Watch Together | USR-04, USR-05 |
-| Household controls | USR-06–10 |
-| Localization | USR-11 |
-| Internal recommendations | USR-12 |
+| Feature | IDs | Implemented |
+|---|---|---|
+| Public sharing | USR-01–03 | Yes |
+| Watch Together | USR-04, USR-05 | Yes |
+| Household controls | USR-06–10 | Yes |
+| Localization | USR-11 | Yes |
+| Internal recommendations | USR-12 | Yes |
 
 ---
 
