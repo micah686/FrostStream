@@ -57,6 +57,17 @@ internal sealed class PostgresSchemaInitializer(NpgsqlDataSource source) : IAppl
         }
         command.Parameters.Clear();
         command.CommandText = """
+            CREATE TABLE IF NOT EXISTS media.viewing_minutes (
+                owner_subject varchar(255) NOT NULL,
+                media_guid uuid NOT NULL REFERENCES media.media(media_guid) ON DELETE CASCADE,
+                session_id uuid NOT NULL,
+                minute bigint NOT NULL,
+                watched_ms integer NOT NULL CHECK (watched_ms BETWEEN 0 AND 60000),
+                saved_ms integer NOT NULL CHECK (saved_ms BETWEEN 0 AND 86400000),
+                PRIMARY KEY (owner_subject, media_guid, session_id, minute)
+            );
+            CREATE INDEX IF NOT EXISTS ix_viewing_minutes_minute ON media.viewing_minutes(minute);
+            CREATE INDEX IF NOT EXISTS ix_viewing_minutes_media ON media.viewing_minutes(media_guid);
             -- Grants can precede the first session, so there is deliberately no local user FK.
             CREATE TABLE IF NOT EXISTS auth.external_identities (
                 issuer varchar(512) COLLATE "C" NOT NULL CHECK (btrim(issuer) <> ''),

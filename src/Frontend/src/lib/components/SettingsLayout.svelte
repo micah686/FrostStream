@@ -43,6 +43,7 @@
     ] },
     { label: 'System', items: [
       { label: 'Statistics', icon: ChartColumn, href: '/admin/stats' },
+      ...(data.singleUser ? [] : [{ label: 'User viewing insights', icon: ChartColumn, href: '/admin/viewing-insights' }]),
       { label: 'Workers', icon: Server, href: '/admin/workers' },
       { label: 'Media tools', icon: Wrench, href: '/admin/media-tools' },
       ...(data.lite ? [] : [{ label: 'Backups', icon: CloudUpload, href: '/admin/backups' }]),

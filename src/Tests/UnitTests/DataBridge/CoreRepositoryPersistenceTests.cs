@@ -411,6 +411,76 @@ public sealed class CoreRepositoryPersistenceTests
     });
 
     [Test]
+    public Task Viewing_Insights_Deduplicate_Activity_And_Keep_Personal_Stats_Scoped() => Both(async f =>
+    {
+        var now = Instant.FromUtc(2026, 12, 24, 12, 15);
+        var clock = new FixedClock(now);
+        var minute = now.ToUnixTimeMilliseconds() / 60_000;
+        var media = await f.SeedMetadata();
+        var account = (await new MetadataReadService(f.Database).GetDetailAsync(media))!.Account.AccountId;
+        var notes = new UserNotesRepository(f.Db, clock);
+        (await notes.UpsertAsync("alice", "library-channel", account.ToString(),
+            """{"followed":true,"tags":["Inherited"]}""")).Success.ShouldBeTrue();
+        (await notes.UpsertAsync("alice", "library-video", media.ToString("N"),
+            """{"tags":["Personal","inherited"],"scheduledAt":"2026-12-24T10:00:00Z"}""")).Success.ShouldBeTrue();
+        (await notes.UpsertAsync("alice", "library-rule", Guid.NewGuid().ToString("N"),
+            """{"action":"tag","field":"title","text":"portable","tag":"Automatic"}""")).Success.ShouldBeTrue();
+
+        var bus = new UnitTests.Storage.FakeMessageBus();
+        using var watch = new WatchStateConsumerService(bus, f.Database, clock, NullLogger<WatchStateConsumerService>.Instance);
+        using var insights = new ViewingInsightsConsumer(f.Database, bus, clock, NullLogger<ViewingInsightsConsumer>.Instance);
+        await watch.StartAsync(default);
+        await insights.StartAsync(default);
+        try
+        {
+            await Task.WhenAll(watch.RegistrationCompleted, insights.RegistrationCompleted);
+            await bus.InvokeAsync<WatchStateUpsertRequest, WatchStateResponse>(WatchStateSubjects.Upsert,
+                new() { OwnerSubject = "alice", MediaGuid = media, Completed = true });
+
+            var alice = new ViewingActivityRequest("alice", media, Guid.NewGuid(), [new(minute, 45_000, 10_000), new(minute - 1, 30_000, 0)]);
+            async Task<ViewingActivityResponse> Record(ViewingActivityRequest request)
+                => (await bus.InvokeAsync<ViewingActivityRequest, ViewingActivityResponse>(ViewingInsightsSubjects.Record, request))!;
+
+            (await Record(alice)).Success.ShouldBeTrue();
+            (await Record(alice)).Success.ShouldBeTrue();
+            (await Record(alice with { Minutes = [new(minute, 10_000, 0)] })).Success.ShouldBeTrue();
+            (await Record(alice with { Minutes = [new(minute, 60_001, 0)] })).Invalid.ShouldBeTrue();
+            (await Record(alice with { OwnerSubject = "bob", Minutes = [new(minute, 20_000, 0)] })).Success.ShouldBeTrue();
+
+            async Task<ViewingInsightsDto> Read(string? owner)
+                => (await bus.InvokeAsync<ViewingInsightsRequest, ViewingInsightsResponse>(ViewingInsightsSubjects.Get,
+                    new(owner, 7, "Asia/Kolkata", IncludeUsers: owner is null)))!.Insights.ShouldNotBeNull();
+
+            var personal = await Read("alice");
+            personal.WatchedMs.ShouldBe(75_000);
+            personal.SavedMs.ShouldBe(10_000);
+            personal.Sessions.ShouldBe(1);
+            personal.SessionDurations[1].ShouldBe(1);
+            personal.Heatmap[3][17].ShouldBe(75_000);
+            personal.Trend.Last().WatchedMs.ShouldBe(75_000);
+            personal.CompletedVideos.ShouldBe(1);
+            personal.FollowedChannels.ShouldBe(1);
+            personal.EngagedChannels.ShouldBe(1);
+            personal.RarelyWatchedChannels.Single().WatchedMs.ShouldBe(75_000);
+            personal.Scheduled.ShouldBe(new ViewingCompletion(1, 1));
+            personal.TagsByTime.Length.ShouldBe(3);
+            personal.TagsByTime.ShouldAllBe(tag => tag.WatchedMs == 75_000);
+            (await Read("bob")).TagsByTime.ShouldBeEmpty();
+
+            var combined = await Read(null);
+            combined.WatchedMs.ShouldBe(95_000);
+            combined.Videos.ShouldBe(2);
+            combined.CompletedVideos.ShouldBe(1);
+            combined.VideosByTime.Single().WatchedMs.ShouldBe(95_000);
+        }
+        finally
+        {
+            await insights.StopAsync(default);
+            await watch.StopAsync(default);
+        }
+    });
+
+    [Test]
     public Task Search_Predicates_Handle_Unicode_Nulls_Escapes_And_Long_Patterns() => Both(async f =>
     {
         (string? Value, string Pattern, bool? Match)[] cases =

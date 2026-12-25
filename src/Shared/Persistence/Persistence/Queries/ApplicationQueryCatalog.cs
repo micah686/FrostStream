@@ -17,5 +17,6 @@ internal static class ApplicationQueryCatalog
         RenditionsQueries.Statements,
         StatisticsQueries.Statements,
         WatchStatesQueries.Statements,
+        ViewingInsightsQueries.Statements,
     }.SelectMany(statements => statements).ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.Ordinal);
 }

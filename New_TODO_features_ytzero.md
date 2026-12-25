@@ -257,24 +257,24 @@ Unlike an external streaming integration, FrostStream would retain direct access
 
 FrostStream already provides administrative statistics covering inventory, storage, downloads, media types and watch progress.
 
-YT Zero's **Pulse** feature focuses on personal viewing behavior. This would make a good separate analytics page in FrostStream. [GitHub](https://github.com/Pelski/ytzero?utm_source=chatgpt.com)
+FrostStream's **Viewing insights** page covers personal viewing behavior, similar to YT Zero's **Pulse** feature. [GitHub](https://github.com/Pelski/ytzero?utm_source=chatgpt.com)
 
 | ID | Feature | Status | Priority | Implemented |
 |---|---|---|---|---|
-| STA-01 | Personal viewing dashboard | Extend | 🟢 | ❌ |
-| STA-02 | Actual time spent watching | Extend | 🟢 | ❌ |
-| STA-03 | Viewing activity heatmap by weekday and hour | New | 🟢 | ❌ |
-| STA-04 | Most-watched channels | Extend | 🟢 | ❌ |
-| STA-05 | Most-watched videos | Extend | 🟢 | ❌ |
-| STA-06 | Most-watched personal tags | New | 🟡 | ❌ |
-| STA-07 | Viewing duration distribution | New | 🟡 | ❌ |
-| STA-08 | Video completion rates | Extend | 🟢 | ❌ |
-| STA-09 | Subscription engagement percentage | New | 🟡 | ❌ |
-| STA-10 | Followed channels rarely watched | New | 🟡 | ❌ |
-| STA-11 | Scheduled viewing completion rate | New | ⚪ | ❌ |
-| STA-12 | Time saved through SponsorBlock | New | 🟡 | ❌ |
-| STA-13 | Viewing trends over time | Extend | 🟢 | ❌ |
-| STA-14 | Combined and individual user statistics | Extend | 🟡 | ❌ |
+| STA-01 | Personal viewing dashboard | Extend | 🟢 | ✅ |
+| STA-02 | Actual time spent watching | Extend | 🟢 | ✅ |
+| STA-03 | Viewing activity heatmap by weekday and hour | New | 🟢 | ✅ |
+| STA-04 | Most-watched channels | Extend | 🟢 | ✅ |
+| STA-05 | Most-watched videos | Extend | 🟢 | ✅ |
+| STA-06 | Most-watched personal tags | New | 🟡 | ✅ |
+| STA-07 | Viewing duration distribution | New | 🟡 | ✅ |
+| STA-08 | Video completion rates | Extend | 🟢 | ✅ |
+| STA-09 | Subscription engagement percentage | New | 🟡 | ✅ |
+| STA-10 | Followed channels rarely watched | New | 🟡 | ✅ |
+| STA-11 | Scheduled viewing completion rate | New | ⚪ | ✅ |
+| STA-12 | Time saved through SponsorBlock | New | 🟡 | ✅ |
+| STA-13 | Viewing trends over time | Extend | 🟢 | ✅ |
+| STA-14 | Combined and individual user statistics | Extend | 🟡 | ✅ |
 
 ### Recommended separation
 
@@ -288,7 +288,7 @@ YT Zero's **Pulse** feature focuses on personal viewing behavior. This would mak
 | Watch Later completion | Storage growth |
 | SponsorBlock savings | Media format distribution |
 
-For accurate viewing statistics, I would introduce lightweight playback-session accounting. A video's last saved playback position alone cannot reliably distinguish watching, seeking, replaying and skipping.
+Viewing insights measures active playback in the FrostStream web player from the time the feature is enabled. Private viewing is excluded. SponsorBlock savings count explicit skips of archived chapters labeled with the default SponsorBlock prefix. Scheduled and Watch Later completion use current collections and watch state. The Administration area provides combined and per-user reports through the management permission bundle.
 
 **Sources:** [YT Zero Insights](https://github.com/Pelski/ytzero/blob/main/ui/src/pages/InsightsPage.tsx) · [FrostStream Statistics API](https://github.com/micah686/FrostStream/blob/main/src/Frontend/src/lib/api/statistics.ts) · [FrostStream Watch State](https://github.com/micah686/FrostStream/blob/main/src/Frontend/src/lib/api/watchState.ts)
 

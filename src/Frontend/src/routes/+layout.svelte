@@ -14,6 +14,7 @@
   import { accentFor, formatDuration, initialsFor } from '#lib/media.js';
   import {
     Bookmark,
+    ChartColumn,
     Clock,
     ListMusic,
     EyeOff,
@@ -59,6 +60,7 @@
     { label: 'Bookmarks', icon: Bookmark, href: '/bookmarks' },
     { label: 'Queue', icon: ListMusic, href: '/queue' },
     { label: 'History', icon: History, href: '/library?tab=History' },
+    { label: 'Viewing insights', icon: ChartColumn, href: '/insights' },
     { label: 'Liked', icon: Heart, href: '/library?tab=Liked' }
   ];
 

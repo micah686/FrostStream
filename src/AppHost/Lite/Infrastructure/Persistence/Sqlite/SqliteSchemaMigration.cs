@@ -47,6 +47,19 @@ internal static class SqliteSchemaMigrations
              );
              CREATE INDEX ix_jobs_collection_worker_leases_worker_id_released_at_expires_at
                  ON jobs_collection_worker_leases(worker_id, released_at, expires_at);
+             """),
+         new(7, "Persist viewing activity", """
+             CREATE TABLE media_viewing_minutes (
+                 owner_subject TEXT NOT NULL,
+                 media_guid TEXT NOT NULL REFERENCES media_media(media_guid) ON DELETE CASCADE,
+                 session_id TEXT NOT NULL,
+                 minute INTEGER NOT NULL,
+                 watched_ms INTEGER NOT NULL CHECK (watched_ms BETWEEN 0 AND 60000),
+                 saved_ms INTEGER NOT NULL CHECK (saved_ms BETWEEN 0 AND 86400000),
+                 PRIMARY KEY (owner_subject, media_guid, session_id, minute)
+             );
+             CREATE INDEX ix_viewing_minutes_minute ON media_viewing_minutes(minute);
+             CREATE INDEX ix_viewing_minutes_media ON media_viewing_minutes(media_guid);
              """)];
 
     /// <summary>Explicit rebuild descriptions must supply the full new table DDL and recreate all indexes/triggers.</summary>

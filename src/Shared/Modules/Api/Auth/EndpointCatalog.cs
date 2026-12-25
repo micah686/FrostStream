@@ -203,6 +203,9 @@ public static class EndpointIds
     public const string MediaHlsSegment = "media.hls-segment";
     public const string MediaRenditionsProgressStream = "media.renditions.progress-stream";
     public const string MediaRenditionsQueueList = "media.renditions.queue.list";
+    public const string ViewingActivityRecord = "media.viewing-insights.record";
+    public const string ViewingInsightsPersonal = "media.viewing-insights.personal";
+    public const string ViewingInsightsUsers = "media.viewing-insights.users";
     public const string MediaWatchStateGet = "media.watch-state.get";
     public const string MediaWatchStateUpsert = "media.watch-state.upsert";
     public const string MediaWatchStateListInProgress = "media.watch-state.list-in-progress";
@@ -436,6 +439,9 @@ public static class EndpointCatalog
         new(EndpointIds.MediaHlsSegment, Bundles.Media),
         new(EndpointIds.MediaRenditionsProgressStream, Bundles.Media),
         new(EndpointIds.MediaRenditionsQueueList, Bundles.Media),
+        new(EndpointIds.ViewingActivityRecord, Bundles.Media),
+        new(EndpointIds.ViewingInsightsPersonal, Bundles.Media),
+        new(EndpointIds.ViewingInsightsUsers, Bundles.Management),
         new(EndpointIds.MediaWatchStateGet, Bundles.Media),
         new(EndpointIds.MediaWatchStateUpsert, Bundles.Media),
         new(EndpointIds.MediaWatchStateMarkWatched, Bundles.Media),

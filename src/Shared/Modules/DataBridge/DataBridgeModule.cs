@@ -154,6 +154,7 @@ public static class DataBridgeModule
         builder.Services.AddHostedService<UserNoteConsumerService>();
         builder.Services.AddHostedService<MetadataQueryConsumerService>();
         builder.Services.AddHostedService<StatisticsQueryConsumerService>();
+        builder.Services.AddHostedService<ViewingInsightsConsumer>();
         builder.Services.AddHostedService<MediaStreamQueryConsumerService>();
         builder.Services.AddHostedService<MediaThumbnailGenerationConsumerService>();
         builder.Services.AddHostedService<AudioRenditionConsumerService>();

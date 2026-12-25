@@ -204,7 +204,6 @@
   let metaTab = $state<'details' | 'technical'>('details');
   let technical = $state<Technical | null>(null);
   let technicalError = $state<string | null>(null);
-  let technicalRequested = $state(false);
   let watchState = $state<WatchState | null>(null);
   let watchStateLoaded = $state(false);
   let watchedBusy = $state(false);
@@ -218,6 +217,10 @@
   let lastSentPosition = -1;
   // Live local playback position for the server cast menu's "start from current position".
   let livePosition = $state(0);
+  const sponsorSegment = $derived(technical?.chapters.find(chapter =>
+    /^\[SponsorBlock\]:/i.test(chapter.title)
+    && livePosition >= chapter.startTicks / 10_000_000
+    && livePosition < chapter.endTicks / 10_000_000));
   // Sidebar tab; chat is the default for live archives that have an ingested replay.
   let sidebarTab = $state<'chat' | 'upNext' | 'transcript'>('upNext');
   const chatAvailable = $derived(detail?.hasLiveChat === true);
@@ -347,7 +350,7 @@
   let hlsPreparing = $state(false);
   let hlsPlaybackUrl = $state<string | null>(null);
   let hlsPrepareSeq = 0;
-  let player = $state<{ seekTo: (seconds: number, play?: boolean) => void } | null>(null);
+  let player = $state<ReturnType<typeof VideoJs10Player> | null>(null);
   const commentsPageSize = 100;
 
   // Playback modes persist across videos and sessions. Repeat wins over autoplay:
@@ -661,7 +664,6 @@
     metaTab = 'details';
     technical = null;
     technicalError = null;
-    technicalRequested = false;
     watchState = null;
     watchStateLoaded = false;
     likeState = null;
@@ -683,6 +685,7 @@
 
     await Promise.all([
       loadDetail(guid),
+      loadTechnical(guid),
       loadCaptionTracks(guid),
       loadComments(guid),
       loadUpNext(guid),
@@ -1094,15 +1097,12 @@
 
   function openTechnicalTab() {
     metaTab = 'technical';
-    if (!technicalRequested) {
-      technicalRequested = true;
-      void loadTechnical(mediaGuid);
-    }
   }
 
   async function loadTechnical(guid: string) {
     try {
       const response = await fetch(`/api/metadata/${guid}/technical`);
+      if (guid !== mediaGuid) return;
       if (!response.ok) {
         technicalError =
           response.status === 404
@@ -1110,9 +1110,10 @@
             : `Could not load technical metadata (status ${response.status}).`;
         return;
       }
-      technical = await response.json() as Technical;
+      const result = await response.json() as Technical;
+      if (guid === mediaGuid) technical = result;
     } catch(err) {
-      technicalError = err instanceof Error ? err.message : 'Could not load technical metadata.';
+      if (guid === mediaGuid) technicalError = err instanceof Error ? err.message : 'Could not load technical metadata.';
     }
   }
 
@@ -1270,6 +1271,19 @@
   {/if}
 {/snippet}
 
+{#snippet playerOverlay()}
+  {@render upNextOverlay()}
+  {#if sponsorSegment}
+    <button type="button" class="btn btn-sm btn-neutral absolute right-3 top-3 z-10"
+      onclick={() => {
+        if (sponsorSegment) player?.skipSponsorSegment(
+          ticksToSeconds(sponsorSegment.startTicks), ticksToSeconds(sponsorSegment.endTicks));
+      }}>
+      Skip SponsorBlock segment
+    </button>
+  {/if}
+{/snippet}
+
 <svelte:head>
   <title>{displayTitle ? `${displayTitle} · FrostStream` : 'Watch · FrostStream'}</title>
 </svelte:head>
@@ -1307,7 +1321,7 @@
             </div>
           </div>
         {:else}
-          {#key `${streamUrl}:${hlsPlaybackUrl ?? 'original'}`}
+          {#key `${mediaGuid}:${streamUrl}:${hlsPlaybackUrl ?? 'original'}`}
             <VideoJs10Player
               bind:this={player}
               src={hlsPlaybackUrl ?? streamUrl}
@@ -1325,10 +1339,12 @@
               onToggleShuffle={toggleShuffle}
               onToggleFocus={toggleFocusMode}
               onFocusToFullscreen={exitFocusModeForPlayerFullscreen}
+              activityMediaGuid={mediaGuid}
+              privateViewing={viewing.privateMode}
               onProgress={handlePlaybackProgress}
               onEnded={handlePlaybackEnded}
               onPlaybackStalled={prepareCompatibleStream}
-              overlay={upNextOverlay}
+              overlay={playerOverlay}
             />
           {/key}
         {/if}

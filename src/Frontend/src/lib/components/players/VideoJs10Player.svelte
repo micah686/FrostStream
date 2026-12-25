@@ -12,6 +12,7 @@
 
 <script lang="ts">
   import { onMount, tick, type Snippet } from 'svelte';
+  import { createPlaybackAccounting } from '#lib/playbackAccounting.js';
   import type JASSUB from 'jassub';
   import type { HlsJsVideoElement } from '@videojs/html/media/hlsjs-video';
 
@@ -43,6 +44,8 @@
     onProgress = undefined,
     onEnded = undefined,
     onPlaybackStalled = undefined,
+    activityMediaGuid = null,
+    privateViewing = false,
     overlay = undefined
   }: {
     src: string;
@@ -73,6 +76,8 @@
     onProgress?: (positionSeconds: number, durationSeconds: number | null) => void;
     onEnded?: () => void;
     onPlaybackStalled?: () => void;
+    activityMediaGuid?: string | null;
+    privateViewing?: boolean;
     overlay?: Snippet;
   } = $props();
 
@@ -92,9 +97,17 @@
   let completingFocusFullscreenHandoff = false;
   let stallTimer: ReturnType<typeof setTimeout> | null = null;
 
+  let accounting: ReturnType<typeof createPlaybackAccounting> | undefined;
+
+  $effect(() => {
+    if (privateViewing) accounting?.reset();
+  });
+
   onMount(() => {
+    if (activityMediaGuid) accounting = createPlaybackAccounting(activityMediaGuid, () => privateViewing);
     void initializePlayer();
     return () => {
+      accounting?.destroy();
       stopProgressLoop();
       clearStallTimer();
       captionTracksChanged?.();
@@ -370,6 +383,24 @@
     onProgress?.(video.currentTime, videoDuration(video));
   }
 
+  export function skipSponsorSegment(start: number, end: number) {
+    const video = videoElement;
+    if (!video || video.seeking || !(video.playbackRate > 0) || video.currentTime < start) return;
+    const target = Math.min(end, videoDuration(video) ?? end);
+    if (!Number.isFinite(target) || target <= video.currentTime) return;
+
+    const savedSeconds = (target - video.currentTime) / video.playbackRate;
+    video.currentTime = target;
+    accounting?.recordSkip(savedSeconds);
+  }
+
+  function samplePlayback(event: Event) {
+    const video = event.currentTarget as PlayerVideo;
+    if (!video.paused && !video.seeking && !video.ended) {
+      accounting?.sample(video.currentTime, video.playbackRate);
+    }
+  }
+
   export function seekTo(seconds: number, play = true) {
     const video = videoElement;
     if (!video || !Number.isFinite(seconds) || seconds < 0) return;
@@ -406,23 +437,34 @@
         class="h-full w-full"
         onloadedmetadata={applyStartTime}
         ontimeupdate={(event) => {
+          samplePlayback(event);
           reportProgress(event);
           watchForStall();
         }}
         onplay={watchForStall}
-        onwaiting={watchForStall}
-        onplaying={() => {
+        onwaiting={() => {
+          accounting?.reset();
+          watchForStall();
+        }}
+        onseeking={() => accounting?.reset()}
+        onratechange={() => accounting?.reset()}
+        onplaying={(event) => {
+          samplePlayback(event);
           clearStallTimer();
           startProgressLoop();
         }}
         onerror={() => onPlaybackStalled?.()}
         onseeked={reportProgress}
         onpause={(event) => {
+          accounting?.reset();
+          accounting?.flush();
           stopProgressLoop();
           clearStallTimer();
           reportProgress(event);
         }}
         onended={() => {
+          accounting?.reset();
+          accounting?.flush();
           stopProgressLoop();
           clearStallTimer();
           onEnded?.();
