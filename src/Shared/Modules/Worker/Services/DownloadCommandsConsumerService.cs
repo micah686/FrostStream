@@ -1489,6 +1489,21 @@ public sealed class DownloadCommandsConsumerService(
             Thumbnail = options.Thumbnail with { WriteThumbnail = !options.Thumbnail.NoWriteThumbnail }
         };
 
+        // yt-dlp adds the raw segment ranges to info.json before postprocessing.
+        // Leave explicit mark/remove settings in control of how the file is archived.
+        if (!options.SponsorBlock.NoSponsorblock
+            && string.IsNullOrWhiteSpace(options.SponsorBlock.SponsorblockMark)
+            && string.IsNullOrWhiteSpace(options.SponsorBlock.SponsorblockRemove)
+            && options.Download.DownloadSections.Count == 0 && options.PostProcessing.RemoveChapters.Count == 0)
+        {
+            options = options with
+            {
+                SponsorBlock = options.SponsorBlock with { SponsorblockMark = "all" },
+                PostProcessing = options.PostProcessing with { NoEmbedChapters = options.PostProcessing.NoEmbedChapters
+                    || (!options.PostProcessing.EmbedChapters && !options.PostProcessing.EmbedMetadata) }
+            };
+        }
+
         // Non-null input always yields non-null output (POT args are appended, never replacing).
         return potOptionsApplier.Apply(options)!;
     }

@@ -195,20 +195,44 @@ public sealed class StreamRenditionProcessorService(
             args.Add($"-force_key_frames expr:gte(t,n_forced*{segmentSeconds})");
         }
 
-        if (probe.HasAudio)
+        var audioTracks = probe.AudioTracks;
+        var alternateAudio = audioTracks.Count > 1;
+        for (var index = 0; index < audioTracks.Count; index++)
         {
-            args.Add("-map 0:a:0");
-            args.Add(probe.AudioCodec == "aac"
-                ? "-c:a copy"
-                : $"-c:a aac -b:a {opts.AacBitrate} -ac 2");
+            args.Add($"-map 0:a:{index}");
+            args.Add(audioTracks[index].Codec == "aac"
+                ? $"-c:a:{index} copy"
+                : $"-c:a:{index} aac -b:a:{index} {opts.AacBitrate} -ac:a:{index} 2");
         }
 
         args.Add("-f hls");
         args.Add($"-hls_time {segmentSeconds}");
         args.Add("-hls_playlist_type vod");
         args.Add("-hls_flags independent_segments");
-        args.Add($"-hls_segment_filename {FfmpegRunner.Quote(Path.Combine(hlsRoot, "segment_%05d.ts"))}");
-        args.Add(FfmpegRunner.Quote(Path.Combine(hlsRoot, ManifestFileName)));
+        if (alternateAudio)
+        {
+            // Publish each alternate audio track once, alongside one shared video rendition.
+            var streams = new List<string> { "v:0,agroup:audio" };
+            var defaultTrack = Array.FindIndex(audioTracks.ToArray(), track => track.IsDefault);
+            for (var index = 0; index < audioTracks.Count; index++)
+            {
+                var language = audioTracks[index].Language;
+                var languageTag = language is { Length: >= 2 and <= 35 }
+                    && language.All(character => char.IsAsciiLetterOrDigit(character) || character == '-')
+                    ? $",language:{language}" : "";
+                var isDefault = index == Math.Max(defaultTrack, 0) ? "yes" : "no";
+                streams.Add($"a:{index},agroup:audio,default:{isDefault}{languageTag}");
+            }
+            args.Add($"-var_stream_map {FfmpegRunner.Quote(string.Join(' ', streams))}");
+            args.Add($"-master_pl_name {ManifestFileName}");
+            args.Add($"-hls_segment_filename {FfmpegRunner.Quote(Path.Combine(hlsRoot, "track_%v_%05d.ts"))}");
+            args.Add(FfmpegRunner.Quote(Path.Combine(hlsRoot, "track_%v.m3u8")));
+        }
+        else
+        {
+            args.Add($"-hls_segment_filename {FfmpegRunner.Quote(Path.Combine(hlsRoot, "segment_%05d.ts"))}");
+            args.Add(FfmpegRunner.Quote(Path.Combine(hlsRoot, ManifestFileName)));
+        }
 
         return string.Join(' ', args);
     }

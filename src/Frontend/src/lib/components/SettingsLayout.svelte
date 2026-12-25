@@ -4,7 +4,7 @@
   import type { Snippet } from 'svelte';
   import { logout } from '#lib/api/http.js';
   import {
-    Bell, Captions, ChartColumn, ChevronDown, Clock, CloudUpload, Cookie, Database,
+    Bell, ChartColumn, ChevronDown, Clock, CloudUpload, Cookie, Database,
     FileInput, FileSearch, KeyRound, ListMusic, LogOut, Palette, Play, Server,
     SlidersHorizontal, SlidersVertical, Tag, Tags, User, Wrench
   } from '@lucide/svelte';
@@ -32,8 +32,7 @@
     { label: 'Experience', items: [
       { label: 'Appearance', icon: Palette, href: '/profile/appearance' },
       { label: 'Notifications', icon: Bell, href: '/profile/notifications' },
-      { label: 'Playback', icon: Play },
-      { label: 'Subtitles', icon: Captions }
+      { label: 'Playback', icon: Play, href: '/profile/playback' }
     ] },
     { label: 'Administration', items: [
       { label: 'Storage', icon: Database, href: '/admin/storage' },

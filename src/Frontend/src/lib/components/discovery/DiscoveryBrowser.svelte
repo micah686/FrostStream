@@ -6,6 +6,7 @@
     browsingHidden, discovery, includesTags, isShort, loadRecommendations, saveDiscovery, type Recommendation
   } from '#lib/discovery.svelte.js';
   import { followedChannels, personalLibrary, scanLibrary, type MediaIdentity } from '#lib/personalLibrary.svelte.js';
+  import { rememberShorts, shortsWatchUrl } from '#lib/shortsSession.js';
   import { gridClasses, viewing } from '#lib/viewing.svelte.js';
 
   let { mode }: { mode: 'inbox' | 'shorts' | 'recommended' } = $props();
@@ -22,9 +23,14 @@
   let customAge = $state(false);
   let days = $state<number | undefined>(undefined);
   const followed = $derived(followedChannels());
-  const visible = $derived(items.filter((item) => !browsingHidden(item, mode === 'shorts' ? 'shorts' : 'browse')
-    && includesTags(item, tags)).slice(0, visibleCount));
-  const allVisible = $derived(items.filter((item) => !browsingHidden(item, mode === 'shorts' ? 'shorts' : 'browse') && includesTags(item, tags)).length);
+  const matching = $derived(items.filter((item) => !browsingHidden(item, mode === 'shorts' ? 'shorts' : 'browse')
+    && includesTags(item, tags)));
+  const visible = $derived(matching.slice(0, visibleCount));
+  const allVisible = $derived(matching.length);
+
+  $effect(() => {
+    if (mode === 'shorts' && !loading) rememberShorts(matching.map(item => item.mediaGuid));
+  });
 
   $effect(() => {
     const view = mode;
@@ -143,6 +149,7 @@
         <MediaCardFrame mediaGuid={media.mediaGuid} title={media.title} creator={media.account.accountName}
           accountId={media.account.accountId} platform={media.account.platform} description={media.description}
           videoWidth={media.videoWidth} videoHeight={media.videoHeight} wasLive={media.wasLive} explicitShorts={mode === 'shorts'}
+          href={mode === 'shorts' ? shortsWatchUrl(media.mediaGuid) : undefined}
           duration={media.durationSeconds} thumbnail={media.thumbnailStoragePath ? `/api/media/watch/${media.mediaGuid}/thumbnail` : null}>
           {#snippet children(displayTitle)}
             <div class="space-y-1 px-1 pt-2">

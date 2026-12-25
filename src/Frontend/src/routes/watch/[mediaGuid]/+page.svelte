@@ -1,6 +1,9 @@
 <script lang="ts">
+  import { personalLibrary, scanLibrary } from '#lib/personalLibrary.svelte.js';
+  import { playbackPreferences, preferredTrack, savePlaybackPreferences, timelineSegments } from '#lib/playbackPreferences.svelte.js';
+  import { rememberedShorts, rememberShorts, shortsWatchUrl } from '#lib/shortsSession.js';
   import OrganizeVideo from '#lib/components/library/OrganizeVideo.svelte';
-  import { browsingHidden, discovery, loadBranding, type Branding } from '#lib/discovery.svelte.js';
+  import { browsingHidden, discovery, isShort, loadBranding, type Branding } from '#lib/discovery.svelte.js';
   import CreditLink from '#lib/components/discovery/CreditLink.svelte';
   import { requiresLogin, hasFrontendPermission } from '#lib/frontendAccess.js';
   import { page } from '$app/state';
@@ -217,10 +220,8 @@
   let lastSentPosition = -1;
   // Live local playback position for the server cast menu's "start from current position".
   let livePosition = $state(0);
-  const sponsorSegment = $derived(technical?.chapters.find(chapter =>
-    /^\[SponsorBlock\]:/i.test(chapter.title)
-    && livePosition >= chapter.startTicks / 10_000_000
-    && livePosition < chapter.endTicks / 10_000_000));
+  const timeline = $derived(timelineSegments(technical?.chapters ?? []));
+
   // Sidebar tab; chat is the default for live archives that have an ingested replay.
   let sidebarTab = $state<'chat' | 'upNext' | 'transcript'>('upNext');
   const chatAvailable = $derived(detail?.hasLiveChat === true);
@@ -349,6 +350,11 @@
   let streamCheckSeq = 0;
   let hlsPreparing = $state(false);
   let hlsPlaybackUrl = $state<string | null>(null);
+  let hlsResumePosition = $state<number | null>(null);
+  let hlsResumePlaying = $state(false);
+  let preparingPreferredAudio = $state(false);
+  let nativeAudioSelection = $state<boolean | null>(null);
+  let triedPreferredAudio = '';
   let hlsPrepareSeq = 0;
   let player = $state<ReturnType<typeof VideoJs10Player> | null>(null);
   const commentsPageSize = 100;
@@ -496,6 +502,56 @@
   });
 
   const mediaGuid = $derived(page.params.mediaGuid ?? '');
+  const shortsMode = $derived(page.url.searchParams.get('shorts') === '1');
+  let shortsList = $state<string[]>([]);
+  let shortsError = $state('');
+  $effect(() => {
+    const current = mediaGuid;
+    if (!shortsMode || !current || !personalLibrary.ready) return;
+    const controller = new AbortController();
+    const remembered = rememberedShorts(current);
+    shortsList = remembered;
+    shortsError = '';
+    if (!remembered.length) {
+      void scanLibrary(item => isShort(item) && (
+        guidKey(item.mediaGuid) === guidKey(current) || !browsingHidden(item, 'shorts')), controller.signal)
+        .then(items => {
+          if (controller.signal.aborted) return;
+          shortsList = items.map(item => item.mediaGuid);
+          rememberShorts(shortsList);
+        }).catch(() => {
+          if (!controller.signal.aborted) shortsError = 'Could not load more Shorts.';
+        });
+    }
+    return () => controller.abort();
+  });
+
+  function adjacentShort(direction: -1 | 1) {
+    const index = shortsList.findIndex(id => guidKey(id) === guidKey(mediaGuid));
+    const step = playbackPreferences.direction === 'reverse' ? -direction : direction;
+    return index >= 0 ? shortsList[index + step] : undefined;
+  }
+
+  async function navigateShort(direction: -1 | 1) {
+    const guid = adjacentShort(direction);
+    if (guid) await goto(shortsWatchUrl(guid), { reset: false });
+  }
+
+  $effect(() => {
+    if (!shortsMode) return;
+    function onKey(event: KeyboardEvent) {
+      if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey
+          || (event.key !== 'ArrowUp' && event.key !== 'ArrowDown')) return;
+      if (event.composedPath().some(node => node instanceof HTMLElement && (
+        node.isContentEditable || node.matches('input, textarea, select, [role="slider"], [role="menu"]')))) return;
+      const direction = event.key === 'ArrowDown' ? 1 : -1;
+      if (!adjacentShort(direction)) return;
+      event.preventDefault();
+      void navigateShort(direction);
+    }
+    document.addEventListener('keydown', onKey, true);
+    return () => document.removeEventListener('keydown', onKey, true);
+  });
   // Playlist context: ?ulist= plays through a user playlist, ?list= through a
   // platform (downloaded provider) playlist. Only one panel is shown; ulist wins.
   const userListId = $derived(page.url.searchParams.get('ulist'));
@@ -644,6 +700,11 @@
     }
     ++hlsPrepareSeq;
     hlsPreparing = false;
+    preparingPreferredAudio = false;
+    hlsResumePosition = null;
+    hlsResumePlaying = false;
+    nativeAudioSelection = null;
+    triedPreferredAudio = '';
     hlsPlaybackUrl = null;
     void checkStreamAvailability(guid, url);
   });
@@ -732,21 +793,43 @@
     }
   }
 
-  async function prepareCompatibleStream() {
+  $effect(() => {
+    const language = playbackPreferences.audioLanguage;
+    const tracks = technical?.streams?.filter(stream => stream.streamType === 'audio') ?? [];
+    if (nativeAudioSelection !== false || streamChecking || streamError || selectedVersion || hlsPlaybackUrl
+        || !language || tracks.length < 2) return;
+    const preferred = preferredTrack(tracks, language, track => track.language);
+    const attempt = `${streamUrl}:${language}`;
+    if (!preferred || preferred === tracks[0] || triedPreferredAudio === attempt) return;
+    triedPreferredAudio = attempt;
+    untrack(() => void prepareCompatibleStream(true));
+  });
+
+  async function prepareCompatibleStream(preferredAudio = false) {
     if (hlsPlaybackUrl) {
       streamError = 'The compatible stream could not be played in this browser.';
       return;
     }
-    if (hlsPreparing) return;
+    if (hlsPreparing) {
+      if (!preferredAudio) preparingPreferredAudio = false;
+      return;
+    }
     const url = hlsManifestUrl;
     const seq = ++hlsPrepareSeq;
     hlsPreparing = true;
+    preparingPreferredAudio = preferredAudio;
     streamError = null;
     try {
       while (seq === hlsPrepareSeq && url === hlsManifestUrl) {
         const response = await fetch(url, { cache: 'no-store' });
         if (seq !== hlsPrepareSeq || url !== hlsManifestUrl) return;
         if (response.status === 200) {
+          if (preparingPreferredAudio) {
+            const manifest = await response.text();
+            if (seq !== hlsPrepareSeq || url !== hlsManifestUrl || !manifest.includes('#EXT-X-MEDIA:TYPE=AUDIO')) return;
+          }
+          hlsResumePosition = livePosition > 0 ? livePosition : null;
+          hlsResumePlaying = player?.isPlaying() ?? false;
           hlsPlaybackUrl = url;
           return;
         }
@@ -760,11 +843,14 @@
         await new Promise((resolve) => setTimeout(resolve, 2000));
       }
     } catch (error) {
-      if (seq === hlsPrepareSeq) {
+      if (seq === hlsPrepareSeq && !preparingPreferredAudio) {
         streamError = error instanceof Error ? error.message : 'Compatible stream is unavailable.';
       }
     } finally {
-      if (seq === hlsPrepareSeq) hlsPreparing = false;
+      if (seq === hlsPrepareSeq) {
+        hlsPreparing = false;
+        preparingPreferredAudio = false;
+      }
     }
   }
 
@@ -772,6 +858,7 @@
     versionsLoading = true;
     try {
       const response = await getMetadataVersions(guid);
+      if (guid !== mediaGuid) return;
       versions = response.versions ?? [];
       // Default to the storage that holds the latest version, matching the previous
       // "resolve latest" playback behaviour.
@@ -779,10 +866,12 @@
 
       selectedStorage = latest?.storageKey ?? '';
     } catch {
-      versions = [];
-      selectedStorage = '';
+      if (guid === mediaGuid) {
+        versions = [];
+        selectedStorage = '';
+      }
     } finally {
-      versionsLoading = false;
+      if (guid === mediaGuid) versionsLoading = false;
     }
   }
 
@@ -889,7 +978,8 @@
     if (repeatEnabled) return;
 
     const eligible = (guid: string) => guidKey(guid) !== guidKey(current) && !skippedNext.has(guidKey(guid));
-    const queued = viewing.queue.find((entry) => eligible(entry.mediaGuid));
+    const queue = playbackPreferences.direction === 'reverse' ? viewing.queue.toReversed() : viewing.queue;
+    const queued = queue.find((entry) => eligible(entry.mediaGuid));
     let target = queued ? `/watch/${queued.mediaGuid}?queue=1` : null;
     if (!target && autoplayEnabled) target = await pickNextTarget(current, eligible);
     if (!target || current !== mediaGuid || request !== nextRequest) return;
@@ -910,13 +1000,24 @@
   }
 
   async function pickNextTarget(current: string, eligible: (guid: string) => boolean): Promise<string | null> {
+    const reverse = playbackPreferences.direction === 'reverse';
+    if (shortsMode) {
+      const index = shortsList.findIndex(id => guidKey(id) === guidKey(current));
+      if (index < 0) return null;
+      const candidates = reverse ? shortsList.slice(0, index).reverse() : shortsList.slice(index + 1);
+      const next = candidates.find(eligible);
+      return next ? shortsWatchUrl(next) : null;
+    }
+
     if (userListId || platformListId) {
       if (playlistEntriesFor !== (userListId ?? platformListId)) return null;
       const listQuery = userListId
         ? `?ulist=${encodeURIComponent(userListId)}`
         : `?list=${encodeURIComponent(platformListId ?? '')}`;
       const index = playlistGuids.findIndex((guid) => guid !== null && guidKey(guid) === guidKey(current));
-      const pool = (shuffleEnabled ? playlistGuids : playlistGuids.slice(index + 1))
+      const ordered = index < 0 ? (reverse ? playlistGuids.toReversed() : playlistGuids)
+        : reverse ? playlistGuids.slice(0, index).reverse() : playlistGuids.slice(index + 1);
+      const pool = (shuffleEnabled ? playlistGuids : ordered)
         .filter((guid): guid is string => guid !== null && eligible(guid));
       if (!pool.length) return null;
       const next = shuffleEnabled ? pool[Math.floor(Math.random() * pool.length)] : pool[0];
@@ -940,7 +1041,7 @@
         // Fall back to the archived suggestions.
       }
     }
-    const next = visibleUpNext.find((card) => eligible(card.mediaGuid));
+    const next = (reverse ? visibleUpNext.toReversed() : visibleUpNext).find((card) => eligible(card.mediaGuid));
     return next ? `/watch/${next.mediaGuid}` : null;
   }
 
@@ -984,6 +1085,7 @@
   async function loadDetail(guid: string) {
     try {
       const response = await fetch(`/api/metadata/${guid}`);
+      if (guid !== mediaGuid) return;
       if (!response.ok) {
         loadError =
           requiresLogin(response.status)
@@ -993,9 +1095,10 @@
               : `Could not load the video (status ${response.status}).`;
         return;
       }
-      detail = await response.json() as Detail;
+      const result = await response.json() as Detail;
+      if (guid === mediaGuid) detail = result;
     } catch(err) {
-      loadError = err instanceof Error ? err.message : 'Could not load the video.';
+      if (guid === mediaGuid) loadError = err instanceof Error ? err.message : 'Could not load the video.';
     }
   }
 
@@ -1271,19 +1374,6 @@
   {/if}
 {/snippet}
 
-{#snippet playerOverlay()}
-  {@render upNextOverlay()}
-  {#if sponsorSegment}
-    <button type="button" class="btn btn-sm btn-neutral absolute right-3 top-3 z-10"
-      onclick={() => {
-        if (sponsorSegment) player?.skipSponsorSegment(
-          ticksToSeconds(sponsorSegment.startTicks), ticksToSeconds(sponsorSegment.endTicks));
-      }}>
-      Skip SponsorBlock segment
-    </button>
-  {/if}
-{/snippet}
-
 <svelte:head>
   <title>{displayTitle ? `${displayTitle} · FrostStream` : 'Watch · FrostStream'}</title>
 </svelte:head>
@@ -1291,7 +1381,8 @@
 <div
   class={focusMode
     ? 'fixed inset-0 z-50 grid min-h-0 grid-cols-1 grid-rows-[minmax(0,1fr)] gap-4 overflow-hidden bg-base-100 p-3 lg:grid-cols-[minmax(0,1fr)_minmax(24rem,32rem)] lg:p-5'
-    : 'grid gap-8 xl:grid-cols-[minmax(0,1fr)_360px]'}
+    : shortsMode ? 'mx-auto grid max-w-6xl gap-6 lg:grid-cols-[minmax(0,1fr)_350px]'
+      : 'grid gap-8 xl:grid-cols-[minmax(0,1fr)_360px]'}
   bind:this={focusContainer}
 >
   <section class={focusMode ? 'min-h-0 min-w-0' : 'min-w-0'} aria-label="Video player" bind:this={videoColumnEl}>
@@ -1304,8 +1395,21 @@
         <span>{loadError}</span>
       </div>
     {:else}
-      <div class={focusMode ? 'relative h-full min-h-0 overflow-hidden rounded-box bg-black shadow-2xl shadow-black/30' : 'relative aspect-video overflow-hidden rounded-box bg-black shadow-2xl shadow-black/30'}>
-        {#if !watchStateLoaded || streamChecking || hlsPreparing}
+      {#if shortsMode && !focusMode}
+        <div class="mx-auto mb-3 flex max-w-lg flex-wrap items-center justify-between gap-2">
+          <a class="btn btn-sm btn-ghost" href="/library/shorts">Back to Shorts</a>
+          <div class="flex gap-2" aria-label="Shorts navigation">
+            <button type="button" class="btn btn-sm" disabled={!adjacentShort(-1)} onclick={() => navigateShort(-1)}
+              aria-label="Previous Short" title="Previous Short (↑)"><ChevronUp class="size-4" /></button>
+            <button type="button" class="btn btn-sm" disabled={!adjacentShort(1)} onclick={() => navigateShort(1)}
+              aria-label="Next Short" title="Next Short (↓)"><ChevronDown class="size-4" /></button>
+          </div>
+          {#if shortsError}<p role="status" class="w-full text-sm">{shortsError}</p>{/if}
+        </div>
+      {/if}
+      <div class={['relative overflow-hidden rounded-box bg-black shadow-2xl shadow-black/30',
+        focusMode ? 'h-full min-h-0' : shortsMode ? 'mx-auto aspect-[9/16] w-[min(100%,42.75dvh)] max-w-lg' : 'aspect-video']}>
+        {#if !watchStateLoaded || streamChecking || (hlsPreparing && !preparingPreferredAudio)}
           <div class="grid h-full w-full place-items-center">
             <div class="text-center text-sm text-white/70">
               <span class="loading loading-spinner loading-md"></span>
@@ -1328,9 +1432,9 @@
               hls={hlsPlaybackUrl !== null}
               poster={posterUrl}
               tracks={captionTracks}
-              startTime={resumeTime}
+              startTime={hlsPlaybackUrl ? hlsResumePosition ?? resumeTime : resumeTime}
               loop={repeatEnabled}
-              autoplay={autoplayEnabled || page.url.searchParams.get('queue') === '1'}
+              autoplay={hlsResumePlaying || shortsMode || autoplayEnabled || page.url.searchParams.get('queue') === '1'}
               repeatEnabled={repeatEnabled}
               shuffleEnabled={shuffleEnabled}
               focusAvailable={chatAvailable}
@@ -1343,8 +1447,11 @@
               privateViewing={viewing.privateMode}
               onProgress={handlePlaybackProgress}
               onEnded={handlePlaybackEnded}
-              onPlaybackStalled={prepareCompatibleStream}
-              overlay={playerOverlay}
+              onPlaybackStalled={() => prepareCompatibleStream()}
+              onAudioCapability={(supported) => { if (!hlsPlaybackUrl) nativeAudioSelection = supported; }}
+              {timeline}
+              onVerticalNavigate={shortsMode ? navigateShort : undefined}
+              overlay={upNextOverlay}
             />
           {/key}
         {/if}
@@ -1929,6 +2036,21 @@
         <label class="mb-5 flex items-center gap-2 text-sm">
           <input type="checkbox" class="checkbox checkbox-sm" bind:checked={confirmNext} />
           Ask before playing the next video
+        </label>
+
+        <label class="mb-5 flex flex-wrap items-center justify-between gap-2 text-sm">
+          Playback direction
+          <select class="select select-sm" value={playbackPreferences.direction} onchange={(event) => {
+            playbackPreferences.direction = event.currentTarget.value === 'reverse' ? 'reverse' : 'forward';
+            savePlaybackPreferences();
+            if (pendingNext) {
+              cancelNext();
+              void offerNext(mediaGuid);
+            }
+          }}>
+            <option value="forward">Forward</option>
+            <option value="reverse">Reverse</option>
+          </select>
         </label>
 
         <h2 class="text-sm font-bold uppercase tracking-[0.08em] text-base-content/50">Up next</h2>

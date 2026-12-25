@@ -134,7 +134,7 @@ The following would expand that experience.
 | PLY-01 | Session playback queue | New | 🟢 | Temporary queue independent of saved playlists. | ✅ |
 | PLY-02 | Play next | New | 🟢 | Insert a video immediately after the currently playing item. | ✅ |
 | PLY-03 | Continue from originating list | Extend | 🟢 | Continue playback from search results, history, liked videos, channels or filtered library views. | ❌ |
-| PLY-04 | Playback direction | Extend | 🟡 | Continue through a list in forward or reverse order. | ❌ |
+| PLY-04 | Playback direction | Extend | 🟡 | Continue through a list in forward or reverse order. | ✅ |
 | PLY-05 | Up Next countdown | Extend | 🟢 | Show the upcoming video with a countdown, cancel, skip and play-now controls. | ✅ |
 | PLY-06 | Confirm before continuing | Extend | 🟡 | Require confirmation before automatically advancing. | ✅ |
 | PLY-07 | Global default playback speed | Extend | 🟢 | Remember the user's preferred playback speed across videos. | Yes, handled by Video.js |
@@ -142,19 +142,19 @@ The following would expand that experience.
 | PLY-09 | Custom playback speed values | Extend | 🟡 | Allow users to define values such as 1.15×, 1.35× and 2.25×. | Yes, handled by Video.js |
 | PLY-10 | Configurable keyboard shortcuts | Extend | 🟢 | Rebind player controls and provide a shortcut reference. | ❌ |
 | PLY-11 | Configurable seek intervals | Extend | 🟡 | Configure forward and backward seeking independently. | ❌ |
-| PLY-12 | SponsorBlock playback integration | Extend | 🟢 | Store segment information during archival and optionally skip segments during playback. | ❌ |
-| PLY-13 | Timeline segment markers | Extend | 🟢 | Display chapter boundaries and SponsorBlock segments directly on the seek bar. | ❌ |
+| PLY-12 | SponsorBlock playback integration | Extend | 🟢 | Store segment information during archival and optionally skip segments during playback. | ✅ |
+| PLY-13 | Timeline segment markers | Extend | 🟢 | Display chapter boundaries and SponsorBlock segments directly on the seek bar. | ✅ |
 | PLY-14 | Audio-only playback mode | Adapt | 🟢 | Switch archived video to a compact audio player using locally stored audio or a server-generated audio rendition. | ❌ |
 | PLY-15 | Media Session integration | Extend | 🟢 | Support browser and OS-level playback controls, metadata and artwork where supported. | ❌ |
 | PLY-16 | Video frame capture | New | 🟢 | Capture the current video frame and download it as an image. | ❌ |
 | PLY-17 | Screenshot preferences | New | 🟡 | Configure image format, filename and capture behavior. | ❌ |
 | PLY-18 | Transcript viewer | Extend | 🟢 | Display archived caption tracks as a readable transcript with copy and download actions. | ✅ |
-| PLY-19 | Preferred subtitle language | Extend | 🟢 | Automatically select a preferred subtitle language when available. | ❌ |
-| PLY-20 | Preferred audio language | Extend | 🟢 | Automatically select an available preferred audio track. | ❌ |
-| PLY-21 | Subtitle appearance preferences | Extend | 🟡 | Configure font, size, colors, background and positioning. | ❌ |
+| PLY-19 | Preferred subtitle language | Extend | 🟢 | Automatically select a preferred subtitle language when available. | ✅ |
+| PLY-20 | Preferred audio language | Extend | 🟢 | Automatically select an available preferred audio track. | ✅ |
+| PLY-21 | Subtitle appearance preferences | Extend | 🟡 | Configure font, size, colors, background and positioning. | ✅ |
 | PLY-22 | Refresh available subtitles | Extend | 🟡 | Reload tracks after additional subtitle files are imported or downloaded. | ❌ |
 | PLY-23 | Automatic landscape fullscreen | New | 🟡 | Optionally enter fullscreen when a mobile browser rotates to landscape, subject to browser support. | ❌ |
-| PLY-24 | Vertical Shorts player | New | 🟡 | Swipe or use keyboard controls to navigate archived vertical videos. | ❌ |
+| PLY-24 | Vertical Shorts player | New | 🟡 | Swipe or use keyboard controls to navigate archived vertical videos. | ✅ |
 | PLY-25 | Timestamp sharing controls | Extend | 🟢 | Copy a FrostStream link containing the current playback position through an explicit UI action. | ✅ |
 | PLY-26 | Private viewing mode | New | 🟢 | Temporarily disable history, progress and viewing analytics for the current browser tab. | ✅ |
 
@@ -164,7 +164,7 @@ YT Zero documents session-aware playback, per-channel speeds, list continuation,
 
 **SponsorBlock**
 
-FrostStream already exposes SponsorBlock-related yt-dlp options. I would extend this with non-destructive playback support.
+Video.js reads SponsorBlock ranges captured during archival and applies the category behavior selected under **Settings → Playback**. New downloads capture markers by default. Archives that already contain standard SponsorBlock chapter markers can use those markers directly.
 
 - Preserve the original archived media.
 - Store segment start and end positions.
@@ -288,7 +288,7 @@ FrostStream's **Viewing insights** page covers personal viewing behavior, simila
 | Watch Later completion | Storage growth |
 | SponsorBlock savings | Media format distribution |
 
-Viewing insights measures active playback in the FrostStream web player from the time the feature is enabled. Private viewing is excluded. SponsorBlock savings count explicit skips of archived chapters labeled with the default SponsorBlock prefix. Scheduled and Watch Later completion use current collections and watch state. The Administration area provides combined and per-user reports through the management permission bundle.
+Viewing insights measures active playback in the FrostStream web player from the time the feature is enabled. Private viewing is excluded. SponsorBlock savings count automatic and manual playback skips that are not undone. Scheduled and Watch Later completion use current collections and watch state. The Administration area provides combined and per-user reports through the management permission bundle.
 
 **Sources:** [YT Zero Insights](https://github.com/Pelski/ytzero/blob/main/ui/src/pages/InsightsPage.tsx) · [FrostStream Statistics API](https://github.com/micah686/FrostStream/blob/main/src/Frontend/src/lib/api/statistics.ts) · [FrostStream Watch State](https://github.com/micah686/FrostStream/blob/main/src/Frontend/src/lib/api/watchState.ts)
 
@@ -650,7 +650,7 @@ The foundation for more sophisticated discovery and automation.
 | Local recommendations | DSC-06, DSC-07 | ✅ |
 | Personal viewing insights | STA-01–10, STA-13 | ✅ |
 | Alternative metadata | DSC-11 | ✅ |
-| Short-form media experience | DSC-08, DSC-09, PLY-24 | Partial · DSC-08–09 implemented |
+| Short-form media experience | DSC-08, DSC-09, PLY-24 | Implemented · DSC-08–09 and PLY-24 |
 | Administration improvements | ADM-04–07 | ✅ |
 
 ## Phase 6 — Optional multi-user capabilities

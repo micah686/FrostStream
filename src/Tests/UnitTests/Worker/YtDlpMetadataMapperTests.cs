@@ -11,6 +11,29 @@ public sealed class YtDlpMetadataMapperTests
     private static readonly Instant Now = Instant.FromUtc(2026, 6, 3, 20, 0);
 
     [Test]
+    public void Map_Archives_SponsorBlock_Ranges_From_Info_Json()
+    {
+        var info = System.Text.Json.JsonSerializer.Deserialize("""
+            {
+                "id": "sample",
+                "duration": 20,
+                "chapters": [{"title":"Introduction","start_time":0,"end_time":10}],
+                "sponsorblock_chapters": [
+                    {"category":"sponsor","type":"skip","start_time":4,"end_time":6},
+                    {"category":"outro","type":"skip","start_time":17,"end_time":21},
+                    {"category":"filler","type":"skip","start_time":8,"end_time":7}
+                ]
+            }
+            """, YtDlpJsonContext.Default.VideoInfo).ShouldNotBeNull();
+
+        var chapters = YtDlpMetadataMapper.Map(info, "youtube", new FixedClock(Now)).Technical.Chapters;
+        chapters.Select(chapter => chapter.Title).ShouldBe(["Introduction", "[SponsorBlock]: sponsor", "[SponsorBlock]: outro"]);
+        chapters[1].StartTicks.ShouldBe(TimeSpan.FromSeconds(4).Ticks);
+        chapters[1].EndTicks.ShouldBe(TimeSpan.FromSeconds(6).Ticks);
+        chapters[2].EndTicks.ShouldBe(TimeSpan.FromSeconds(20).Ticks);
+    }
+
+    [Test]
     public void Map_Projects_Core_Account_Technical_And_Collection_Metadata()
     {
         var info = new VideoInfo

@@ -90,15 +90,48 @@ public static class YtDlpMetadataMapper
                 BitRate = 0
             },
             Streams = streams,
-            Chapters = info.Chapters?
-                .Select(c => new CapturedChapterMetadata
-                {
-                    Title = FirstNonBlank(c.Title) ?? "Chapter",
-                    StartTicks = SecondsToTicks(c.StartTime),
-                    EndTicks = SecondsToTicks(c.EndTime)
-                })
-                .ToArray() ?? []
+            Chapters = BuildChapters(info)
         };
+    }
+
+    private static IReadOnlyList<CapturedChapterMetadata> BuildChapters(VideoInfo info)
+    {
+        const string sponsorPrefix = "[SponsorBlock]:";
+        var chapters = (info.Chapters ?? []).Select(chapter => new CapturedChapterMetadata
+        {
+            Title = FirstNonBlank(chapter.Title) ?? "Chapter",
+            StartTicks = SecondsToTicks(chapter.StartTime),
+            EndTicks = SecondsToTicks(chapter.EndTime)
+        }).ToList();
+
+        if (info.SponsorBlockChapters is not { Count: > 0 } segments)
+            return chapters;
+
+        chapters.RemoveAll(chapter => chapter.Title.StartsWith(sponsorPrefix, StringComparison.OrdinalIgnoreCase));
+        foreach (var segment in segments)
+        {
+            if (segment.StartTime is not { } start || segment.EndTime is not { } end
+                || !double.IsFinite(start) || !double.IsFinite(end) || start < 0 || end <= start
+                || end >= TimeSpan.MaxValue.TotalSeconds - 1
+                || segment.Type is not (null or "skip" or "poi" or "chapter")
+                || segment.Category is not { Length: > 0 and <= 32 } category
+                || !category.All(character => char.IsAsciiLetterLower(character) || character == '_'))
+                continue;
+
+            var startTicks = SecondsToTicks(start);
+            var endTicks = SecondsToTicks(info.Duration is > 0 ? Math.Min(end, info.Duration.Value) : end);
+            if (endTicks <= startTicks)
+                continue;
+
+            chapters.Add(new CapturedChapterMetadata
+            {
+                Title = $"{sponsorPrefix} {category}",
+                StartTicks = startTicks,
+                EndTicks = endTicks
+            });
+        }
+
+        return chapters.Distinct().OrderBy(chapter => chapter.StartTicks).ThenBy(chapter => chapter.EndTicks).ToArray();
     }
 
     // ── streams ─────────────────────────────────────────────────────────────

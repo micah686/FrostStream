@@ -11,10 +11,14 @@ test.beforeEach(async ({ page }) => {
     const url = new URL(route.request().url());
     let body: unknown = {};
     if (url.pathname === '/api/system/capabilities') body = { deploymentMode: 'Full', accessManagement: { enabled: true }, integrations: {}, backups: {} };
-    if (url.pathname === '/api/auth/me') body = { mode: 'multi-user', authenticated: true, profile: { name: 'Tester', initials: 'T', groups: [] } };
+    if (url.pathname === '/api/auth/me') body = { mode: 'multi-user', authenticated: true, profile: { subject: 'test-user', name: 'Tester', initials: 'T', groups: [] } };
     if (url.pathname === '/api/metadata/one') body = detail;
+    if (url.pathname === '/api/metadata/two') body = { ...detail, mediaGuid: 'two', title: 'Next video' };
+    if (url.pathname === '/api/auth/csrf') body = { token: 'test' };
+    if (url.pathname.startsWith('/api/notes')) body = { items: [], hasMore: false };
+    if (url.pathname === '/api/media/watch/one' || url.pathname === '/api/media/watch/two') return route.fulfill({ status: 404 });
     if (url.pathname === '/api/metadata/one/comments') body = { items: [], page: 1, totalCount: 0, hasMore: false };
-    if (url.pathname === '/api/metadata') body = { items: [{ mediaGuid: 'two', title: 'Next video', account: { accountName: 'Creator' } }] };
+    if (url.pathname === '/api/metadata') body = { items: [{ mediaGuid: 'two', title: 'Next video', account: { accountName: 'Creator' } }], hasMore: false };
     if (url.pathname.includes('/captions')) body = [];
     if (url.pathname.endsWith('/versions')) body = { versions: [] };
     if (url.pathname.endsWith('/watch-state')) body = { mediaGuid: 'one', completed: false, positionSeconds: 0 };
@@ -47,12 +51,12 @@ test('shows video details and toggles favorites and watched state', async ({ pag
   await expect(page.getByRole('link', { name: /Next video/ })).toHaveAttribute('href', '/watch/two');
 });
 
-test('loads technical metadata on demand and reports missing metadata', async ({ page }) => {
+test('fetches technical metadata once for the player and reports missing metadata', async ({ page }) => {
   let requests = 0;
   page.on('request', request => { if (new URL(request.url()).pathname === '/api/metadata/one/technical') requests++; });
   await page.goto('/watch/one');
   await expect(page.getByRole('heading', { name: 'Archived video' })).toBeVisible();
-  expect(requests).toBe(0);
+  await expect.poll(() => requests).toBe(1);
   await page.getByRole('tab', { name: 'Technical' }).click();
   await expect(page.getByText('No technical metadata was archived for this video.')).toBeVisible();
   await page.getByRole('tab', { name: 'Details' }).click();
@@ -66,3 +70,40 @@ test('reports a missing video', async ({ page }) => {
   await expect(page.getByRole('alert')).toContainText('This video does not exist on the server.');
 });
 
+test('uses the saved playback direction in the Shorts player and preserves its list context', async ({ page }) => {
+  const first = '00000000-0000-4000-8000-000000000001';
+  const second = '00000000-0000-4000-8000-000000000002';
+  await page.addInitScript(({ first, second }) => {
+    sessionStorage.setItem('froststream:shorts-session', JSON.stringify([first, second]));
+    localStorage.setItem('froststream:playback-preferences', JSON.stringify({ direction: 'reverse' }));
+  }, { first, second });
+  await page.route(url => url.pathname === `/api/metadata/${first}` || url.pathname === `/api/metadata/${second}`, route =>
+    route.fulfill({ json: { ...detail, title: route.request().url().endsWith(second) ? 'Second Short' : 'First Short' } }));
+  await page.goto(`/watch/${second}?shorts=1`);
+  await expect(page.getByRole('heading', { name: 'Second Short' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Previous Short' })).toBeDisabled();
+  await expect(page.getByRole('button', { name: 'Next Short' })).toBeEnabled();
+  await page.keyboard.press('ArrowDown');
+  await expect(page).toHaveURL(new RegExp(`/watch/${first}\\?shorts=1`));
+  await expect(page.getByRole('heading', { name: 'First Short' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Next Short' })).toBeDisabled();
+});
+
+
+test('persists language, direction, subtitle appearance, and SponsorBlock preferences', async ({ page }) => {
+  await page.goto('/profile/playback');
+  await page.getByLabel('Preferred subtitles').fill('es');
+  await page.getByLabel('Preferred audio').fill('ja');
+  await page.getByLabel('Playback direction').selectOption('reverse');
+  await page.getByLabel('Customize subtitles').check();
+  await page.getByRole('combobox', { name: 'Position', exact: true }).selectOption('top');
+  await page.getByRole('combobox', { name: 'Sponsor', exact: true }).selectOption('skip');
+
+  await page.reload();
+  await expect(page.getByLabel('Preferred subtitles')).toHaveValue('es');
+  await expect(page.getByLabel('Preferred audio')).toHaveValue('ja');
+  await expect(page.getByLabel('Playback direction')).toHaveValue('reverse');
+  await expect(page.getByLabel('Customize subtitles')).toBeChecked();
+  await expect(page.getByRole('combobox', { name: 'Position', exact: true })).toHaveValue('top');
+  await expect(page.getByRole('combobox', { name: 'Sponsor', exact: true })).toHaveValue('skip');
+});

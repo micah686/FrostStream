@@ -1,4 +1,5 @@
 import { browser } from '$app/env';
+import { playbackPreferences } from '#lib/playbackPreferences.svelte.js';
 import { deleteNote, saveNote, searchNotes } from '#lib/api/notes.js';
 
 export interface QueueItem {
@@ -69,7 +70,8 @@ export function setQueue(items: QueueItem[]) {
 
 export function enqueue(item: QueueItem, next = false) {
   const remaining = viewing.queue.filter((entry) => guidKey(entry.mediaGuid) !== guidKey(item.mediaGuid));
-  setQueue(next ? [item, ...remaining] : [...remaining, item]);
+  const insertFirst = next && playbackPreferences.direction === 'forward';
+  setQueue(insertFirst ? [item, ...remaining] : [...remaining, item]);
 }
 
 export function dequeue(guid: string) {

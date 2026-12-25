@@ -361,8 +361,13 @@ public sealed class DownloadJobV2Flow(
             }
         }
 
+        var downloadOptions = request.YtDlpOptions;
+        var includeSponsorSegments = downloadOptions is null
+            || (!downloadOptions.SponsorBlock.NoSponsorblock
+                && string.IsNullOrWhiteSpace(downloadOptions.SponsorBlock.SponsorblockRemove)
+                && downloadOptions.Download.DownloadSections.Count == 0 && downloadOptions.PostProcessing.RemoveChapters.Count == 0);
         var richMetadata = await RunRichMetadataWriteAsync(
-            run, reservation, storageKey, infoStoragePath, thumbnailPath, captionRows, metadata.Engagement);
+            run, reservation, storageKey, infoStoragePath, thumbnailPath, captionRows, metadata.Engagement, includeSponsorSegments);
         if (!richMetadata.Succeeded)
         {
             await CompensateAsync(
@@ -826,7 +831,7 @@ public sealed class DownloadJobV2Flow(
     private async Task<RequiredStageOutcome> RunRichMetadataWriteAsync(
         DownloadRunRequest run, VersionReservation reservation, string storageKey,
         string? infoStoragePath, string? thumbnailPath, IReadOnlyList<CapturedCaptionMetadata> captions,
-        MediaEngagementSnapshot? engagement)
+        MediaEngagementSnapshot? engagement, bool includeSponsorSegments)
     {
         if (infoStoragePath is null)
         {
@@ -855,7 +860,7 @@ public sealed class DownloadJobV2Flow(
             try
             {
                 await Capture(() => WriteRichMetadataAsync(
-                    reservation.MediaGuid, storageKey, infoStoragePath, thumbnailPath, captions, engagement));
+                    reservation.MediaGuid, storageKey, infoStoragePath, thumbnailPath, captions, engagement, includeSponsorSegments));
                 await Capture(() => PublishMetadataSync(reservation.MediaGuid));
                 await Capture(() => V2(r => r.CompleteStageAttemptAsync(execution)));
                 return RequiredStageOutcome.Success;
@@ -1440,7 +1445,7 @@ public sealed class DownloadJobV2Flow(
 
     private async Task WriteRichMetadataAsync(
         Guid mediaGuid, string storageKey, string infoStoragePath, string? thumbnailPath,
-        IReadOnlyList<CapturedCaptionMetadata> captions, MediaEngagementSnapshot? engagement)
+        IReadOnlyList<CapturedCaptionMetadata> captions, MediaEngagementSnapshot? engagement, bool includeSponsorSegments)
     {
         using var scope = scopeFactory.CreateScope();
         var storage = await scope.ServiceProvider.GetRequiredService<Shared.Storage.IStoreProvider>()
@@ -1453,6 +1458,15 @@ public sealed class DownloadJobV2Flow(
         var info = await JsonSerializer.DeserializeAsync(stream, YtDlpJsonContext.Default.VideoInfo)
             ?? throw new InvalidOperationException("Info JSON was empty or invalid.");
         var provider = !string.IsNullOrWhiteSpace(info.Extractor) ? info.Extractor : info.ExtractorKey;
+        if (!includeSponsorSegments)
+        {
+            info = info with
+            {
+                SponsorBlockChapters = null,
+                Chapters = info.Chapters?.Where(chapter => chapter.Title?.StartsWith(
+                    "[SponsorBlock]:", StringComparison.OrdinalIgnoreCase) != true).ToArray()
+            };
+        }
         var metadata = YtDlpMetadataMapper.Map(info, provider ?? "", clock);
         metadata = metadata with
         {

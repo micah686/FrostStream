@@ -218,6 +218,10 @@ public sealed record VideoInfo
     /// <summary>Chapter markers, when present.</summary>
     public IReadOnlyList<ChapterInfo>? Chapters { get; init; }
 
+    /// <summary>Non-destructive segment ranges from yt-dlp's SponsorBlock postprocessor.</summary>
+    [JsonPropertyName("sponsorblock_chapters")]
+    public IReadOnlyList<ChapterInfo>? SponsorBlockChapters { get; init; }
+
     /// <summary>Subtitle tracks discovered for the video, keyed by language code.</summary>
     public IReadOnlyDictionary<string, IReadOnlyList<SubtitleTrack>>? Subtitles { get; init; }
 

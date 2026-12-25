@@ -12,6 +12,7 @@
 
 <script lang="ts">
   import { onMount, tick, type Snippet } from 'svelte';
+  import { playbackPreferences, preferredTrack, sponsorAction, type TimelineSegment } from '#lib/playbackPreferences.svelte.js';
   import { createPlaybackAccounting } from '#lib/playbackAccounting.js';
   import type JASSUB from 'jassub';
   import type { HlsJsVideoElement } from '@videojs/html/media/hlsjs-video';
@@ -46,6 +47,9 @@
     onPlaybackStalled = undefined,
     activityMediaGuid = null,
     privateViewing = false,
+    timeline = [],
+    onVerticalNavigate = undefined,
+    onAudioCapability = undefined,
     overlay = undefined
   }: {
     src: string;
@@ -78,6 +82,9 @@
     onPlaybackStalled?: () => void;
     activityMediaGuid?: string | null;
     privateViewing?: boolean;
+    timeline?: TimelineSegment[];
+    onVerticalNavigate?: (direction: -1 | 1) => void;
+    onAudioCapability?: (nativeSelection: boolean) => void;
     overlay?: Snippet;
   } = $props();
 
@@ -92,7 +99,18 @@
   let fullscreenButton: HTMLElement | null = null;
   let assRenderer: JASSUB | null = null;
   let assRendererTrackUrl: string | null = null;
-  let captionTracksChanged: (() => void) | null = null;
+  let trackCleanup: (() => void) | undefined;
+  let captionPreferenceApplied = '';
+  let audioPreferenceApplied = '';
+  let captionStyleRevision = 0;
+  let baseAssStyles: Awaited<ReturnType<JASSUB['renderer']['getStyles']>> = [];
+  const cueLines = new WeakMap<VTTCue, VTTCue['line']>();
+  let markerDuration = $state(0);
+  let activeSegment = $state<TimelineSegment>();
+  let undoTarget = $state<{ segment: TimelineSegment; position: number; savedSeconds: number }>();
+  let bypass: TimelineSegment | undefined;
+  let undoTimer: ReturnType<typeof setTimeout> | undefined;
+  let touchStart: { x: number; y: number; id: number } | undefined;
   let fullscreenClickCleanup: (() => void) | null = null;
   let completingFocusFullscreenHandoff = false;
   let stallTimer: ReturnType<typeof setTimeout> | null = null;
@@ -107,10 +125,12 @@
     if (activityMediaGuid) accounting = createPlaybackAccounting(activityMediaGuid, () => privateViewing);
     void initializePlayer();
     return () => {
+      finishSkip();
       accounting?.destroy();
       stopProgressLoop();
       clearStallTimer();
-      captionTracksChanged?.();
+      trackCleanup?.();
+      clearTimeout(undoTimer);
       fullscreenClickCleanup?.();
       void destroyAssRenderer();
     };
@@ -171,36 +191,153 @@
     addPlaybackModeControls();
     addFocusModeControl();
     interceptFocusFullscreenHandoff();
-    bindCaptionMenu();
+    bindTracks();
   }
 
-  function bindCaptionMenu() {
+  function nativeVideo(): HTMLVideoElement | null {
     const video = videoElement;
-    if (!video) return;
-    const onChange = () => void syncAssRenderer();
-    video.textTracks.addEventListener('change', onChange);
-    captionTracksChanged = () => video.textTracks.removeEventListener('change', onChange);
-    void syncAssRenderer();
+    return video instanceof HTMLVideoElement ? video : video?.shadowRoot?.querySelector('video') ?? null;
+  }
+
+  function bindTracks() {
+    const video = videoElement;
+    const native = nativeVideo();
+    if (!video || !native) return;
+
+    const cueStyle = document.createElement('style');
+    cueStyle.textContent = `:host([data-caption-appearance]) video::cue {
+      font-family: var(--fs-caption-font);
+      font-size: var(--fs-caption-size);
+      color: var(--fs-caption-color);
+      background-color: var(--fs-caption-background);
+    }`;
+    if (video !== native) video.shadowRoot?.append(cueStyle);
+
+    const onCaptions = () => {
+      applyPreferredCaptions();
+      void syncAssRenderer();
+      positionCues();
+    };
+    const audio = getAudioTracks();
+    const onAudio = () => queueMicrotask(applyPreferredAudio);
+    native.textTracks.addEventListener('change', onCaptions);
+    native.textTracks.addEventListener('addtrack', onCaptions);
+    audio?.addEventListener('addtrack', onAudio);
+    audio?.addEventListener('change', onAudio);
+    trackCleanup = () => {
+      native.textTracks.removeEventListener('change', onCaptions);
+      native.textTracks.removeEventListener('addtrack', onCaptions);
+      audio?.removeEventListener('addtrack', onAudio);
+      audio?.removeEventListener('change', onAudio);
+      cueStyle.remove();
+    };
+    onCaptions();
+    applyPreferredAudio();
+  }
+
+  function applyPreferredCaptions() {
+    const native = nativeVideo();
+    const language = playbackPreferences.subtitleLanguage;
+    if (!native || !language || captionPreferenceApplied === language) return;
+    const candidates = Array.from(native.querySelectorAll('track')).filter(track => track.kind === 'captions' || track.kind === 'subtitles');
+    const preferred = preferredTrack(candidates, language, track => track.srclang);
+    if (!preferred) return;
+    captionPreferenceApplied = language;
+    for (const track of candidates) track.track.mode = track === preferred ? 'showing' : 'disabled';
+  }
+
+  function getAudioTracks() {
+    return (videoElement as (PlayerVideo & { audioTracks?: {
+      length: number;
+      [index: number]: { language: string; enabled: boolean };
+      addEventListener(type: string, listener: () => void): void;
+      removeEventListener(type: string, listener: () => void): void;
+    } }) | null)?.audioTracks;
+  }
+
+  export function isPlaying() {
+    return videoElement?.paused === false && !videoElement.ended;
+  }
+
+  function applyPreferredAudio() {
+    const list = getAudioTracks();
+    const language = playbackPreferences.audioLanguage;
+    if (!list || !language || audioPreferenceApplied === language) return;
+    const available = Array.from(list);
+    const preferred = preferredTrack(available, language, track => track.language);
+    if (!preferred) return;
+    audioPreferenceApplied = language;
+    preferred.enabled = true;
+    for (const track of available) if (track !== preferred) track.enabled = false;
+  }
+
+  function positionCues() {
+    const video = nativeVideo();
+    if (!video || typeof VTTCue === 'undefined') return;
+    const position = playbackPreferences.customSubtitles ? playbackPreferences.subtitlePosition : 'original';
+    for (const track of Array.from(video.textTracks)) {
+      if (track.mode !== 'showing') continue;
+      for (const cue of Array.from(track.activeCues ?? [])) {
+        if (!(cue instanceof VTTCue)) continue;
+        if (!cueLines.has(cue)) cueLines.set(cue, cue.line);
+        const line = position === 'top' ? 1 : position === 'bottom' ? -2 : cueLines.get(cue)!;
+        if (cue.line !== line) cue.line = line;
+      }
+    }
+  }
+
+  async function applyAssStyle(renderer: JASSUB) {
+    const revision = ++captionStyleRevision;
+    const settings = { ...playbackPreferences };
+    const abgr = (hex: string, alpha: number) => Number.parseInt(
+      alpha.toString(16).padStart(2, '0') + hex.slice(5, 7) + hex.slice(3, 5) + hex.slice(1, 3), 16);
+    try {
+      for (const [index, style] of baseAssStyles.entries()) {
+        if (revision !== captionStyleRevision || assRenderer !== renderer) return;
+        const alignment = ((style.Alignment - 1) % 3) + 1;
+        await renderer.renderer.setStyle(settings.customSubtitles ? {
+          ...style,
+          FontName: settings.subtitleFont === 'serif' ? 'serif' : settings.subtitleFont === 'monospace' ? 'monospace' : 'sans-serif',
+          FontSize: style.FontSize * settings.subtitleSize / 100,
+          PrimaryColour: abgr(settings.subtitleColor, 0),
+          SecondaryColour: abgr(settings.subtitleColor, 0),
+          BackColour: abgr(settings.subtitleBackground, Math.round(255 * (1 - settings.subtitleOpacity / 100))),
+          OutlineColour: abgr(settings.subtitleBackground, Math.round(255 * (1 - settings.subtitleOpacity / 100))),
+          BorderStyle: 3,
+          Shadow: 0,
+          Alignment: settings.subtitlePosition === 'top' ? alignment + 6
+            : settings.subtitlePosition === 'bottom' ? alignment : style.Alignment
+        } : style, index);
+      }
+    } catch {
+      // A track can be deselected while its worker is applying styles.
+    }
   }
 
   async function destroyAssRenderer() {
     const renderer = assRenderer;
     assRenderer = null;
     assRendererTrackUrl = null;
+    baseAssStyles = [];
+    ++captionStyleRevision;
     if (renderer) await renderer.destroy();
   }
 
   async function syncAssRenderer() {
-    const video = videoElement;
-    if (!(video instanceof HTMLVideoElement)) return;
+    const video = nativeVideo();
+    if (!video) return;
 
     const selected = Array.from(video.querySelectorAll<HTMLTrackElement>('track[data-caption-renderer="jassub"]'))
       .find((track) => track.track.mode === 'showing');
     const sourceUrl = selected?.src ?? null;
     if (sourceUrl === assRendererTrackUrl) return;
 
-    await destroyAssRenderer();
-    if (!sourceUrl) return;
+    // Set the pending source before loading the renderer to avoid duplicate workers
+    // when Video.js emits multiple track events for a single selection.
+    const previous = destroyAssRenderer();
+    assRendererTrackUrl = sourceUrl;
+    await previous;
+    if (!sourceUrl || assRendererTrackUrl !== sourceUrl) return;
 
     try {
       const { default: JASSUBRenderer } = await import('jassub');
@@ -213,12 +350,18 @@
         queryFonts: 'localandremote'
       });
       await renderer.ready;
-      if (!selected || videoElement !== video || selected.track.mode !== 'showing' || selected.src !== sourceUrl) {
+      if (!selected || nativeVideo() !== video || selected.track.mode !== 'showing' || assRendererTrackUrl !== sourceUrl) {
         await renderer.destroy();
         return;
       }
+      const styles = await renderer.renderer.getStyles();
+      if (assRendererTrackUrl !== sourceUrl || nativeVideo() !== video) {
+        await renderer.destroy();
+        return;
+      }
+      baseAssStyles = styles;
       assRenderer = renderer;
-      assRendererTrackUrl = sourceUrl;
+      void applyAssStyle(renderer);
     } catch {
       // Unsupported browsers retain the normal captions-menu selection; the renderer simply
       // remains unavailable instead of interrupting video playback.
@@ -227,7 +370,32 @@
 
   $effect(() => {
     tracks;
-    if (ready) void tick().then(syncAssRenderer);
+    playbackPreferences.subtitleLanguage;
+    playbackPreferences.audioLanguage;
+    if (ready) void tick().then(() => {
+      applyPreferredCaptions();
+      applyPreferredAudio();
+      void syncAssRenderer();
+    });
+  });
+
+  $effect(() => {
+    const { customSubtitles, subtitleFont, subtitleSize, subtitleColor, subtitleBackground,
+      subtitleOpacity, subtitlePosition } = playbackPreferences;
+    const element = skinElement;
+    const video = videoElement;
+    if (!element || !video) return;
+    video.toggleAttribute('data-caption-appearance', customSubtitles);
+    for (const [name, value] of Object.entries({
+      font: subtitleFont, size: `${subtitleSize}%`, color: subtitleColor,
+      background: `color-mix(in srgb, ${subtitleBackground} ${subtitleOpacity}%, transparent)`
+    })) {
+      if (customSubtitles) element.style.setProperty(`--fs-caption-${name}`, value);
+      else element.style.removeProperty(`--fs-caption-${name}`);
+    }
+    void subtitlePosition;
+    positionCues();
+    if (assRenderer) void applyAssStyle(assRenderer);
   });
 
   function addPlaybackModeControls() {
@@ -376,6 +544,9 @@
       }
     }
     startTimeApplied = true;
+    markerDuration = videoDuration(video) ?? 0;
+    applyPreferredAudio();
+    onAudioCapability?.(Boolean(getAudioTracks()));
   }
 
   function reportProgress(event: Event) {
@@ -383,15 +554,83 @@
     onProgress?.(video.currentTime, videoDuration(video));
   }
 
-  export function skipSponsorSegment(start: number, end: number) {
-    const video = videoElement;
-    if (!video || video.seeking || !(video.playbackRate > 0) || video.currentTime < start) return;
-    const target = Math.min(end, videoDuration(video) ?? end);
-    if (!Number.isFinite(target) || target <= video.currentTime) return;
+  $effect(() => {
+    const slider = skinElement?.shadowRoot?.querySelector('media-time-slider');
+    const duration = markerDuration;
+    if (!slider || duration <= 0) return;
+    const layer = document.createElement('span');
+    layer.setAttribute('aria-hidden', 'true');
+    layer.style.cssText = 'position:absolute;inset:0;pointer-events:none;z-index:1';
+    for (const segment of timeline) {
+      if (segment.start >= duration || (segment.category && sponsorAction(segment.category) === 'ignore')) continue;
+      const marker = document.createElement('span');
+      marker.dataset.timelineMarker = segment.category ?? 'chapter-boundary';
+      const color = segment.category ? '#fbbf24' : '#ffffff';
+      marker.style.cssText = `position:absolute;top:50%;transform:translateY(-50%);height:${segment.category ? 5 : 10}px;background:${color};border-radius:2px`;
+      marker.style.left = `${100 * segment.start / duration}%`;
+      marker.style.width = segment.category ? `max(2px, ${100 * (Math.min(duration, segment.end) - segment.start) / duration}%)` : '2px';
+      layer.append(marker);
+    }
+    slider.append(layer);
+    return () => layer.remove();
+  });
 
-    const savedSeconds = (target - video.currentTime) / video.playbackRate;
+  function inspectSegments(video: PlayerVideo, allowAutoSkip: boolean) {
+    const position = video.currentTime;
+    if (bypass && !video.seeking && (position < bypass.start - 0.1 || position >= bypass.end)) bypass = undefined;
+    const candidates = timeline.filter(segment => segment.category && segment.category !== 'chapter'
+      && segment.category !== 'poi_highlight' && sponsorAction(segment.category) !== 'ignore'
+      && position >= segment.start && position < segment.end && !bypass);
+    const automatic = candidates.find(segment => segment.category && sponsorAction(segment.category) === 'skip');
+    activeSegment = candidates[0];
+    if (allowAutoSkip && !video.paused && !video.seeking && automatic) skipSegment(automatic);
+  }
+
+  function skipSegment(segment: TimelineSegment) {
+    const video = videoElement;
+    if (!video || video.seeking || !(video.playbackRate > 0)) return;
+    const position = video.currentTime;
+    const target = Math.min(segment.end, videoDuration(video) ?? segment.end);
+    if (position < segment.start || !Number.isFinite(target) || target <= position) return;
+    const savedSeconds = (target - position) / video.playbackRate;
     video.currentTime = target;
-    accounting?.recordSkip(savedSeconds);
+    finishSkip();
+    activeSegment = undefined;
+    undoTarget = { segment, position, savedSeconds };
+    undoTimer = setTimeout(finishSkip, 7000);
+  }
+
+  function finishSkip() {
+    clearTimeout(undoTimer);
+    if (undoTarget) accounting?.recordSkip(undoTarget.savedSeconds);
+    undoTarget = undefined;
+  }
+
+  function undoSkip() {
+    if (!undoTarget) return;
+    bypass = undoTarget.segment;
+    seekTo(undoTarget.position, false);
+    undoTarget = undefined;
+    clearTimeout(undoTimer);
+  }
+
+  function handleTouchStart(event: PointerEvent) {
+    if (!onVerticalNavigate || event.pointerType !== 'touch' || !event.isPrimary) return;
+    if (event.composedPath().some(node => node instanceof Element
+        && node.matches('button, a, input, select, [role="slider"], [role="menu"], media-controls, media-time-slider'))) return;
+    touchStart = { x: event.clientX, y: event.clientY, id: event.pointerId };
+  }
+
+  function handleTouchEnd(event: PointerEvent) {
+    const start = touchStart;
+    touchStart = undefined;
+    if (!start || start.id !== event.pointerId) return;
+    const y = event.clientY - start.y;
+    const x = event.clientX - start.x;
+    if (Math.abs(y) >= 48 && Math.abs(y) > 1.3 * Math.abs(x)) {
+      event.preventDefault();
+      onVerticalNavigate?.(y < 0 ? 1 : -1);
+    }
   }
 
   function samplePlayback(event: Event) {
@@ -418,7 +657,10 @@
 </script>
 
 {#if ready}
-  <video-player class="block h-full w-full">
+  <video-player class="block h-full w-full" role="group" aria-label="Video playback"
+    style:touch-action={onVerticalNavigate ? 'pan-x' : undefined}
+    onpointerdown={handleTouchStart} onpointerup={handleTouchEnd}
+    onpointercancel={() => { touchStart = undefined; }}>
     <video-skin
       bind:this={skinElement}
       class="relative block h-full w-full"
@@ -436,8 +678,12 @@
         {autoplay}
         class="h-full w-full"
         onloadedmetadata={applyStartTime}
+        ondurationchange={(event) => markerDuration = videoDuration(event.currentTarget as PlayerVideo) ?? 0}
         ontimeupdate={(event) => {
+          const video = event.currentTarget as PlayerVideo;
           samplePlayback(event);
+          inspectSegments(video, true);
+          positionCues();
           reportProgress(event);
           watchForStall();
         }}
@@ -454,7 +700,10 @@
           startProgressLoop();
         }}
         onerror={() => onPlaybackStalled?.()}
-        onseeked={reportProgress}
+        onseeked={(event) => {
+          inspectSegments(event.currentTarget as PlayerVideo, false);
+          reportProgress(event);
+        }}
         onpause={(event) => {
           accounting?.reset();
           accounting?.flush();
@@ -480,6 +729,16 @@
           />
         {/each}
       </svelte:element>
+      {#if undoTarget}
+        <button type="button" class="btn btn-sm btn-neutral absolute right-3 top-3 z-10" onclick={undoSkip}>
+          Undo {undoTarget.segment.title} skip
+        </button>
+      {:else if activeSegment}
+        {@const segment = activeSegment}
+        <button type="button" class="btn btn-sm btn-neutral absolute right-3 top-3 z-10" onclick={() => skipSegment(segment)}>
+          Skip {segment.title}
+        </button>
+      {/if}
       {@render overlay?.()}
     </video-skin>
   </video-player>
@@ -488,3 +747,12 @@
     <span class="loading loading-spinner loading-md"></span>
   </div>
 {/if}
+
+<style>
+  :global(video[data-caption-appearance]::cue) {
+    font-family: var(--fs-caption-font);
+    font-size: var(--fs-caption-size);
+    color: var(--fs-caption-color);
+    background-color: var(--fs-caption-background);
+  }
+</style>

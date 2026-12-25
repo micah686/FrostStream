@@ -149,7 +149,7 @@ public sealed class MediaStreamController(
         string fileName,
         CancellationToken cancellationToken = default)
     {
-        if (!AudioRenditionHelpers.IsSafeHlsFileName(fileName))
+        if (!AudioRenditionHelpers.IsSafeHlsFileName(fileName) && !(kind == VideoKind && IsVideoTrackManifest(fileName)))
         {
             return BadRequest("Invalid HLS file name.");
         }
@@ -229,6 +229,16 @@ public sealed class MediaStreamController(
             return NotFound("The selected segment is not ready.");
         }
 
+        if (IsVideoTrackManifest(fileName))
+        {
+            var playlist = await MediaBlobServing.ReadBlobTextAsync(
+                blobStorageProvider, rendition.StorageKey, segmentPath, cancellationToken);
+            return playlist is null
+                ? NotFound("The HLS track manifest is missing from storage.")
+                : Content(RewriteManifestUris(playlist, name => BuildVideoSegmentUrl(rendition, name)),
+                    StreamRenditionHelpers.HlsContentType);
+        }
+
         return await this.ServeBlobAsync(
             blobStorageProvider,
             logger,
@@ -262,13 +272,25 @@ public sealed class MediaStreamController(
     private string RewriteManifestSegmentUris(AudioRenditionDto rendition, string manifest)
         => RewriteManifestUris(manifest, fileName => BuildSegmentUrl(rendition, fileName));
 
+    private static bool IsVideoTrackManifest(string fileName)
+    {
+        const string prefix = "track_";
+        const string suffix = ".m3u8";
+        return fileName.StartsWith(prefix, StringComparison.Ordinal)
+            && fileName.EndsWith(suffix, StringComparison.Ordinal)
+            && fileName.Length > prefix.Length + suffix.Length
+            && fileName.AsSpan(prefix.Length, fileName.Length - prefix.Length - suffix.Length)
+                .IndexOfAnyExceptInRange('0', '9') < 0;
+    }
+
     private static string RewriteManifestUris(string manifest, Func<string, string> buildUrl)
     {
         var lines = new List<string>();
         foreach (var rawLine in manifest.Split('\n'))
         {
             var line = rawLine.TrimEnd('\r');
-            if (line.StartsWith("#EXT-X-MAP:", StringComparison.Ordinal))
+            if (line.StartsWith("#EXT-X-MAP:", StringComparison.Ordinal)
+                || line.StartsWith("#EXT-X-MEDIA:", StringComparison.Ordinal))
             {
                 lines.Add(RewriteQuotedUri(line, buildUrl));
             }

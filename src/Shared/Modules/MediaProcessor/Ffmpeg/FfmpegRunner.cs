@@ -8,11 +8,14 @@ using Microsoft.Extensions.Options;
 
 namespace MediaProcessor.Ffmpeg;
 
+public sealed record ProbedAudioTrack(string? Codec, string? Language, bool IsDefault);
+
 /// <summary>Media probe result reduced to what the encode planners need.</summary>
 public sealed record MediaProbe
 {
     public string? VideoCodec { get; init; }
     public string? AudioCodec { get; init; }
+    public IReadOnlyList<ProbedAudioTrack> AudioTracks { get; init; } = [];
     public int? VideoHeight { get; init; }
     public int? DurationSeconds { get; init; }
     public bool HasVideo => VideoCodec is not null;
@@ -99,7 +102,7 @@ public sealed class FfmpegRunner(IOptions<MediaProcessorOptions> options, ILogge
 
         using var document = JsonDocument.Parse(stdout);
         string? videoCodec = null;
-        string? audioCodec = null;
+        var audioTracks = new List<ProbedAudioTrack>();
         int? videoHeight = null;
 
         if (document.RootElement.TryGetProperty("streams", out var streams))
@@ -115,8 +118,10 @@ public sealed class FfmpegRunner(IOptions<MediaProcessorOptions> options, ILogge
                         if (stream.TryGetProperty("height", out var height) && height.TryGetInt32(out var parsedHeight))
                             videoHeight = parsedHeight;
                         break;
-                    case "audio" when audioCodec is null:
-                        audioCodec = codecName;
+                    case "audio":
+                        var language = stream.TryGetProperty("tags", out var tags) && tags.TryGetProperty("language", out var lang)
+                            ? lang.GetString() : null;
+                        audioTracks.Add(new ProbedAudioTrack(codecName, language, HasDisposition(stream, "default")));
                         break;
                 }
             }
@@ -133,17 +138,20 @@ public sealed class FfmpegRunner(IOptions<MediaProcessorOptions> options, ILogge
         return new MediaProbe
         {
             VideoCodec = videoCodec,
-            AudioCodec = audioCodec,
+            AudioCodec = audioTracks.FirstOrDefault()?.Codec,
+            AudioTracks = audioTracks,
             VideoHeight = videoHeight,
             DurationSeconds = durationSeconds
         };
     }
 
     /// <summary>Cover art embedded in audio files shows up as a video stream; it is not a video track.</summary>
-    private static bool IsAttachedPicture(JsonElement stream)
-        => stream.TryGetProperty("disposition", out var disposition) &&
-           disposition.TryGetProperty("attached_pic", out var attachedPic) &&
-           attachedPic.TryGetInt32(out var value) && value == 1;
+    private static bool IsAttachedPicture(JsonElement stream) => HasDisposition(stream, "attached_pic");
+
+    private static bool HasDisposition(JsonElement stream, string name)
+        => stream.TryGetProperty("disposition", out var disposition)
+           && disposition.TryGetProperty(name, out var property)
+           && property.TryGetInt32(out var value) && value == 1;
 
     private async Task<(int ExitCode, string Stdout, string Stderr)> RunProcessAsync(string fileName, string args, string? workingDirectory, Action<string>? onStdoutLine, CancellationToken cancellationToken)
     {
