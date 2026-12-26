@@ -15,6 +15,36 @@ namespace UnitTests.DataBridge;
 public sealed class NotificationPreferencesConsumerServiceTests
 {
     [Test]
+    public async Task Inbox_Persists_Only_The_Owners_Read_State_And_Preserves_Other_Settings()
+    {
+        var bus = new FakeMessageBus();
+        await using var services = StorageTestHelpers.BuildDbServices(Guid.NewGuid().ToString("n"), new InMemorySecretStore(), bus);
+        await SeedUserAsync(services, "owner");
+        await SeedUserAsync(services, "other");
+        var item = new InboxItem(Guid.NewGuid(), DateTimeOffset.UtcNow, "download.completed",
+            "Completed", "Body", Guid.NewGuid(), Guid.NewGuid());
+        await using var scope = services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<DataBridgeDbContext>();
+        var user = await db.FrostStreamUsers.SingleAsync(x => x.SubjectId == "owner");
+        user.Preferences = """{"notifications":{"enabled":true}}""";
+        await db.SaveChangesAsync();
+        await NotificationInbox.AccessAsync(db, new("owner", []), item);
+        NotificationPreferencesJson.Read(user.Preferences).Enabled.ShouldBeTrue();
+
+        var service = BuildService(bus, services);
+        await service.StartAsync(CancellationToken.None);
+        await WaitForSubscriptionsAsync(bus, 7);
+        async Task<List<InboxItem>> Inbox(string subject, params Guid[] ids) =>
+            (await bus.InvokeAsync<InboxRequest, InboxResponse>(NotificationSubjects.Inbox, new(subject, ids)))!.Items;
+
+        (await Inbox("other", item.Id)).ShouldBeEmpty();
+        (await Inbox("owner")).ShouldHaveSingleItem().ShouldBe(item);
+        (await Inbox("owner", item.Id)).ShouldHaveSingleItem().Read.ShouldBeTrue();
+        (await Inbox("owner")).ShouldHaveSingleItem().Read.ShouldBeTrue();
+        await service.StopAsync(CancellationToken.None);
+    }
+
+    [Test]
     public async Task Upsert_Provider_Stores_Notification_Profile_In_User_Preferences()
     {
         var bus = new FakeMessageBus();
@@ -22,7 +52,7 @@ public sealed class NotificationPreferencesConsumerServiceTests
         await SeedUserAsync(services, "user-1");
         var service = BuildService(bus, services);
         await service.StartAsync(CancellationToken.None);
-        await WaitForSubscriptionsAsync(bus, 6);
+        await WaitForSubscriptionsAsync(bus, 7);
 
         var provider = new NotificationProviderDto
         {
@@ -59,7 +89,7 @@ public sealed class NotificationPreferencesConsumerServiceTests
         await SeedUserAsync(services, "user-1");
         var service = BuildService(bus, services);
         await service.StartAsync(CancellationToken.None);
-        await WaitForSubscriptionsAsync(bus, 6);
+        await WaitForSubscriptionsAsync(bus, 7);
 
         var preferences = new NotificationPreferencesDto
         {

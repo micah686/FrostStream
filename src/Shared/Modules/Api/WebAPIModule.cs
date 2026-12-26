@@ -66,6 +66,13 @@ public static class WebAPIModule
         builder.Services.AddCors(options => options.AddPolicy(MediaCors.Policy, policy =>
             policy.AllowAnyOrigin().AllowAnyHeader().WithMethods("GET", "HEAD")));
 
+        builder.Services.AddSingleton<ApplicationLog>();
+        builder.Services.AddSingleton<ILoggerProvider>(sp => sp.GetRequiredService<ApplicationLog>());
+        builder.Services.AddHttpClient("releases", client =>
+        {
+            client.DefaultRequestHeaders.UserAgent.ParseAdd("FrostStream/1.0");
+            client.Timeout = TimeSpan.FromSeconds(12);
+        });
         builder.Services.AddControllers()
             .AddApplicationPart(typeof(WebAPIModule).Assembly)
             .AddJsonOptions(options =>

@@ -343,16 +343,16 @@ I would make this disabled by default and include expiration dates, revocation, 
 
 | ID | Feature | Status | Priority | Recommended FrostStream behavior | Implemented |
 |---|---|---|---|---|---|
-| ADM-01 | In-app notification center | Extend | 🟢 | Persistent notification history alongside existing notification providers. | ❌ |
-| ADM-02 | Notification deep links | Extend | 🟢 | Navigate directly from an alert to the affected job, media or creator. | ❌ |
-| ADM-03 | Unread notification count | New | 🟢 | Header bell with unread counter and mark-as-read controls. | ❌ |
-| ADM-04 | Application log viewer | New | 🟢 | View application logs from the administration interface with pause and filtering controls. | ❌ |
-| ADM-05 | Application update checker | Extend | 🟡 | Check for FrostStream releases independently of media-tool updates. | ❌ |
-| ADM-06 | Integrated changelog | New | 🟡 | View release notes and changes since the installed version. | ❌ |
-| ADM-07 | Cluster health overview | Extend | 🟢 | Consolidate service availability, workers and infrastructure status in the administration UI. | ❌ |
+| ADM-01 | In-app notification center | Extend | 🟢 | Persistent notification history alongside existing notification providers. | ✅ |
+| ADM-02 | Notification deep links | Extend | 🟢 | Navigate directly from an alert to the affected job, media or creator. | ✅ |
+| ADM-03 | Unread notification count | New | 🟢 | Header bell with unread counter and mark-as-read controls. | ✅ |
+| ADM-04 | Application log viewer | New | 🟢 | View application logs from the administration interface with pause and filtering controls. | ✅ |
+| ADM-05 | Application update checker | Extend | 🟡 | Check for FrostStream releases independently of media-tool updates. | ✅ |
+| ADM-06 | Integrated changelog | New | 🟡 | View release notes and changes since the installed version. | ✅ |
+| ADM-07 | Cluster health overview | Extend | 🟢 | Consolidate service availability, workers and infrastructure status in the administration UI. | ✅ |
 | ADM-08 | Configurable application branding | New | ⚪ | Customize instance title and logo. | ❌ |
-| ADM-09 | User preference export/import | Adapt | 🟡 | Export personal organization and preference data separately from full database backups. | ❌ |
-| ADM-10 | Initial onboarding experience | New | 🟢 | Guide new installations through adding creators, importing files and downloading their first video. | ❌ |
+| ADM-09 | User preference export/import | Adapt | 🟡 | Export personal organization and preference data separately from full database backups. | ✅ |
+| ADM-10 | Initial onboarding experience | New | 🟢 | Guide new installations through adding creators, importing files and downloading their first video. | ✅ |
 
 **Sources:** [YT Zero Notification Center](https://github.com/Pelski/ytzero/blob/main/ui/src/components/NotificationCenter.tsx) · [Settings](https://github.com/Pelski/ytzero/blob/main/wiki/Settings.md) · [Backup and Updates](https://github.com/Pelski/ytzero/blob/main/wiki/Backup-and-Updates.md)
 

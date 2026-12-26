@@ -109,7 +109,25 @@
   }
 
   const libraryTabHref = (tab: 'History' | 'Liked') => `/library?tab=${encodeURIComponent(tab)}`;
+  const guideKey = $derived("froststream:guide:" + page.data.user?.subject);
+  let dismissed = $state(false);
+  onMount(() => { dismissed = localStorage.getItem(guideKey) === "hidden"; });
 </script>
+{#if overview?.inventory.totalMedia === 0 && !dismissed}
+  <section class="mb-8 rounded-box bg-base-200 p-5">
+    <div class="flex items-center justify-between gap-3">
+      <h2 class="text-xl font-bold">Start your library</h2>
+      <button class="btn btn-ghost btn-sm" onclick={() => { dismissed = true; localStorage.setItem(guideKey,'hidden'); }}>Dismiss</button>
+    </div>
+    <p class="my-2">Choose a starting point. Follow progress in <a class="link" href="/jobs">Jobs</a>.</p>
+    <div class="grid gap-3 md:grid-cols-3">
+      <a class="rounded-box bg-base-100 p-4 hover:text-primary" href="/creators"><strong>Track a creator</strong><p class="text-sm mt-2">Select Track creator, paste a channel URL and choose how often to scan.</p></a>
+      <a class="rounded-box bg-base-100 p-4 hover:text-primary" href="/admin/import"><strong>Import files</strong><p class="text-sm mt-2">Put videos in a worker’s incoming folder, start an import and review metadata.</p></a>
+      <a class="rounded-box bg-base-100 p-4 hover:text-primary" href="/download"><strong>Download a video</strong><p class="text-sm mt-2">Paste a video URL, review the download settings and queue your first video.</p></a>
+    </div>
+  </section>
+{/if}
+
 
 <svelte:head>
   <title>FrostStream</title>

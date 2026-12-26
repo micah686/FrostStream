@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Inbox from "#lib/components/Inbox.svelte";
   import '../app.css';
   import ChildHome from '#lib/components/ChildHome.svelte';
   import { translate, social } from '#lib/household.js';
@@ -459,6 +460,7 @@
       {#if viewing.privateMode}<span class="hidden sm:inline">{t('Private viewing')}</span>{/if}
     </button>
     {#if data.user}
+      {#key data.user.subject}<Inbox />{/key}
       <a
         href="/settings"
         aria-label={`Open settings for ${data.user.name}`}

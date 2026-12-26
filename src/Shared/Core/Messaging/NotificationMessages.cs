@@ -4,6 +4,7 @@ namespace Shared.Messaging;
 
 public static class NotificationSubjects
 {
+    public const string Inbox = "notifications.inbox";
     public const string GetPreferences = "notifications.preferences.get";
     public const string UpdatePreferences = "notifications.preferences.update";
     public const string UpsertProvider = "notifications.providers.upsert";
@@ -126,3 +127,8 @@ public sealed record NotificationOperationResponseMessage
 
     public string? ErrorMessage { get; init; }
 }
+
+public sealed record InboxRequest(string OwnerSubject, Guid[] ReadIds);
+public sealed record InboxResponse(List<InboxItem> Items);
+public sealed record InboxItem(Guid Id, DateTimeOffset Created, string EventKey, string Subject,
+    string Body, Guid? JobId, Guid? MediaGuid, bool Read = false);

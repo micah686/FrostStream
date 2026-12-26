@@ -201,6 +201,8 @@
 
   onMount(() => {
     queue.connect();
+    const job = new URLSearchParams(location.search).get("job");
+    if (job) { query = job; void applyQueueParams(); }
     void fetchCollections().then(groups => { collectionGroups = groups; }).catch(() => {});
     void loadStatusCounts().catch(() => {});
     listOptionPresets()

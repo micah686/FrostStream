@@ -61,6 +61,10 @@ public static class EndpointIds
     public const string ImportsSessionsCancel = "imports.sessions.cancel";
     public const string ImportsSessionsCleanup = "imports.sessions.cleanup";
     public const string ImportsIncomingBrowse = "imports.incoming.browse";
+    public const string Inbox = "system.inbox";
+    public const string InboxRead = "system.inboxread";
+    public const string Diagnostics = "system.diagnostics";
+    public const string ApplicationReleases = "system.applicationreleases";
     public const string WorkersList = "workers.list";
     public const string WorkersCapacityUpdate = "workers.capacity.update";
     public const string MediaToolsUpdate = "media-tools.update";
@@ -315,6 +319,10 @@ public static class EndpointCatalog
         new(EndpointIds.ImportsSessionsCancel, Bundles.Downloading),
         new(EndpointIds.ImportsSessionsCleanup, Bundles.Downloading),
         new(EndpointIds.ImportsIncomingBrowse, Bundles.Downloading),
+        new(EndpointIds.Inbox, Bundles.Notifications),
+        new(EndpointIds.InboxRead, Bundles.Notifications),
+        new(EndpointIds.Diagnostics, Bundles.Management),
+        new(EndpointIds.ApplicationReleases, Bundles.Management),
         new(EndpointIds.WorkersList, Bundles.Management),
         new(EndpointIds.WorkersCapacityUpdate, Bundles.Management),
         new(EndpointIds.MediaToolsUpdate, Bundles.Management),

@@ -102,7 +102,7 @@ public sealed class NotificationDispatcher(
                 .FirstOrDefaultAsync(cancellationToken);
 
             if (!string.IsNullOrWhiteSpace(ownerSubject))
-                await NotifyUserAsync(ownerSubject, eventKey, subject, body, cancellationToken);
+                await NotifyUserAsync(ownerSubject, eventKey, subject, body, cancellationToken, jobId);
         }
         catch (Exception ex)
         {
@@ -145,9 +145,30 @@ public sealed class NotificationDispatcher(
         string eventKey,
         string subject,
         string body,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        Guid? jobId = null)
     {
         var preferences = await LoadPreferencesAsync(ownerSubject, cancellationToken);
+        if (jobId.HasValue || preferences is { Enabled: true } &&
+            preferences.Providers.Any(p => p.Enabled && p.EventKeys.Contains(eventKey)))
+        {
+            try
+            {
+                await using var scope = scopeFactory.CreateAsyncScope();
+                var db = scope.ServiceProvider.GetRequiredService<DataBridgeDbContext>();
+                Guid? media = eventKey == NotificationEventKeys.DownloadCompleted && jobId.HasValue
+                    ? await db.MediaSourceVersions.Where(x => x.LatestJobId == jobId)
+                        .Select(x => (Guid?)x.MediaGuid).FirstOrDefaultAsync(cancellationToken)
+                    : null;
+                var item = new InboxItem(Guid.NewGuid(), DateTimeOffset.UtcNow, eventKey, subject,
+                    body.Length > 1500 ? body[..1500] : body, jobId, media);
+                await NotificationInbox.AccessAsync(db, new(ownerSubject, []), item, cancellationToken);
+            }
+            catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
+            {
+                logger.LogError(ex, "Could not persist notification {EventKey}", eventKey);
+            }
+        }
         if (preferences is not { Enabled: true })
             return;
 

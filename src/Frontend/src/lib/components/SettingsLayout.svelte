@@ -32,6 +32,7 @@
     ] },
     { label: 'Experience', items: [
       { label: 'Appearance', icon: Palette, href: '/profile/appearance' },
+      { label: 'Data transfer', icon: SlidersHorizontal, href: '/profile/transfer' },
       { label: 'Notifications', icon: Bell, href: '/profile/notifications' },
       { label: 'Playback', icon: Play, href: '/profile/playback' }
     ] },
@@ -45,6 +46,7 @@
     { label: 'System', items: [
       { label: 'Statistics', icon: ChartColumn, href: '/admin/stats' },
       ...(data.singleUser ? [] : [{ label: 'User viewing insights', icon: ChartColumn, href: '/admin/viewing-insights' }]),
+      { label: 'System overview', icon: Server, href: '/admin/system' },
       { label: 'Workers', icon: Server, href: '/admin/workers' },
       { label: 'Media tools', icon: Wrench, href: '/admin/media-tools' },
       ...(data.lite ? [] : [{ label: 'Backups', icon: CloudUpload, href: '/admin/backups' }]),

@@ -17,6 +17,23 @@ public sealed class NotificationsController(
 {
     private static readonly TimeSpan RequestTimeout = TimeSpan.FromSeconds(10);
 
+    [HttpGet("inbox")]
+    [Endpoint(EndpointIds.Inbox)]
+    public Task<IActionResult> Inbox(CancellationToken ct) => AccessInbox([], ct);
+
+    [HttpPost("inbox/read")]
+    [Endpoint(EndpointIds.InboxRead)]
+    public Task<IActionResult> MarkRead([FromBody] Guid[] ids, CancellationToken ct) => AccessInbox(ids, ct);
+
+    private async Task<IActionResult> AccessInbox(Guid[] ids, CancellationToken ct)
+    {
+        if (ResolveSubject() is not { } subject) return Unauthorized();
+        if (ids.Length > 100) return BadRequest();
+        var result = await SendAsync<InboxRequest, InboxResponse>(NotificationSubjects.Inbox,
+            new(subject, ids), "access inbox", ct);
+        return result is null ? StatusCode(503) : Ok(result);
+    }
+
     [HttpGet("preferences")]
     [Endpoint(EndpointIds.NotificationsPreferencesGet)]
     [EndpointSummary("Get notification preferences")]

@@ -22,6 +22,11 @@ public sealed class NotificationPreferencesConsumerService(
 
     protected override async Task RegisterSubscriptionsAsync(CancellationToken stoppingToken)
     {
+        await SubscribeAsync<InboxRequest>(messageBus, NotificationSubjects.Inbox, async context =>
+        {
+            var result = await WithDb(db => NotificationInbox.AccessAsync(db, context.Message));
+            await context.RespondAsync(result);
+        }, QueueGroup, stoppingToken);
         await SubscribeAsync<NotificationGetPreferencesRequestMessage>(messageBus, NotificationSubjects.GetPreferences, HandleGetAsync, QueueGroup, stoppingToken);
         await SubscribeAsync<NotificationUpdatePreferencesRequestMessage>(messageBus, NotificationSubjects.UpdatePreferences, HandleUpdateAsync, QueueGroup, stoppingToken);
         await SubscribeAsync<NotificationUpsertProviderRequestMessage>(messageBus, NotificationSubjects.UpsertProvider, HandleUpsertProviderAsync, QueueGroup, stoppingToken);
