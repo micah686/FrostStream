@@ -135,6 +135,7 @@ public static class WorkerModule
         builder.Services.AddHostedService<ChannelDiscoveryConsumerService>();
         builder.Services.AddHostedService<ChannelAssetRefreshConsumerService>();
         builder.Services.AddHostedService<MediaFileDeleteConsumerService>();
+        builder.Services.AddHostedService<ArchiveWorker>();
 
         return builder;
     }

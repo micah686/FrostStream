@@ -87,6 +87,7 @@ public sealed class PlaylistCommandsConsumerService(
                         {
                             PlaylistIndex = resolvedIndex,
                             EntryUrl = url!,
+                            Details = Describe(url!, entry),
                             EntryTitle = entry.Title ?? entry.FullTitle
                         });
                         fallbackIndex++;
@@ -116,6 +117,7 @@ public sealed class PlaylistCommandsConsumerService(
                         {
                             PlaylistIndex = resolvedIndex,
                             EntryUrl = url!,
+                            Details = Describe(url!, entry),
                             EntryTitle = entry.Title ?? entry.FullTitle
                         });
                     }
@@ -238,6 +240,15 @@ public sealed class PlaylistCommandsConsumerService(
 
     private static int PageSize(FetchPlaylistMetadataCommand cmd)
         => Math.Clamp(cmd.PageSize, 1, MaxPlaylistEntriesPerRequest);
+
+    internal static ArchiveItem Describe(string url, VideoInfo entry) =>
+        new(url, entry.Title ?? entry.FullTitle, entry.Duration,
+            ArchiveItem.Date(entry.ParsedUploadDate, entry.Timestamp), entry.LiveStatus?.ToString())
+        {
+            IsShort = entry.Url?.Contains("/shorts/") == true || entry.WebpageUrl?.Contains("/shorts/") == true,
+            ProviderId = entry.Id == null ? null :
+                $"{(IsYouTubeUrl(url) ? "youtube" : (entry.Extractor ?? entry.ExtractorKey)?.ToLowerInvariant())}:{entry.Id}"
+        };
 
     internal static string? ResolveEntryUrl(string collectionUrl, VideoInfo entry)
     {

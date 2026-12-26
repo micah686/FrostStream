@@ -76,6 +76,10 @@ public sealed class LiteHostStartupTests
             app.Services.GetRequiredService<LiteReadinessState>().IsReady.ShouldBeTrue();
             using var client = new HttpClient { BaseAddress = new Uri(app.Urls.Single()) };
             (await client.GetAsync("/health", timeout.Token)).StatusCode.ShouldBe(HttpStatusCode.OK);
+            using var archive = await client.PostAsJsonAsync("/api/archive", new { action = "list" }, timeout.Token);
+            archive.StatusCode.ShouldBe(HttpStatusCode.OK);
+            using var save = await client.PostAsJsonAsync("/api/archive", new { action = "save", key = "https://example.org/channel", rule = new { required = "Jazz" } }, timeout.Token);
+            save.StatusCode.ShouldBe(HttpStatusCode.OK);
             using var me = await client.GetAsync("/api/auth/me", timeout.Token);
             me.StatusCode.ShouldBe(HttpStatusCode.OK);
             (await me.Content.ReadAsStringAsync(timeout.Token)).ShouldContain("Admin");

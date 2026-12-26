@@ -108,6 +108,7 @@ public sealed record FetchPlaylistMetadataCommand : IPlaylistFlowMessage
 /// </summary>
 public sealed record PlaylistEntry
 {
+    public ArchiveItem? Details { get; init; }
     /// <summary>Position within the playlist (provider-reported; 1-based for YouTube).</summary>
     public required int PlaylistIndex { get; init; }
 

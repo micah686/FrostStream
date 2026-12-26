@@ -36,6 +36,7 @@
     ] },
     { label: 'Administration', items: [
       { label: 'Storage', icon: Database, href: '/admin/storage' },
+      { label: 'Archive rules', icon: SlidersHorizontal, href: '/admin/archive' },
       ...(data.accessManagementEnabled ? [{ label: 'Access control', icon: KeyRound, href: '/admin/access-control' }] : []),
       { label: 'Metadata', icon: Tag, href: '/admin/metadata' },
       { label: 'Import', icon: FileInput, href: '/admin/import' }

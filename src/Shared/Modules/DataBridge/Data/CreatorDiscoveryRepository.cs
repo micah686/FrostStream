@@ -47,12 +47,29 @@ public sealed class CreatorDiscoveryRepository(DataBridgeDbContext db, IClock cl
             // The half-tick tolerance keeps an interval that matches the tick from drifting (a scan
             // finishing just after a tick would otherwise slip a whole extra tick every cycle).
             var tolerance = Duration.FromMinutes(15);
-            return records
-                .Where(x => x.ScanState?.LastSuccessfulScanAt is not { } lastScan ||
-                    lastScan
-                        .Plus(Duration.FromHours(x.Source.UpdateCheckIntervalHours))
-                        .Minus(tolerance) <= now)
-                .ToList();
+            var store = new ArchiveStore(db);
+            await store.Initialize(cancellationToken);
+            var rules = await store.Rules(cancellationToken);
+            var adaptive = records.Where(x => rules.GetValueOrDefault(ArchiveStore.Source(x.Source.SourceUrl))?.Adaptive == true)
+                .Select(x => x.Source.Id).ToArray();
+            var week = now - Duration.FromDays(7);
+            var activity = adaptive.Length == 0 ? new Dictionary<long, int>() :
+                await db.DiscoveredMedia.Where(x => adaptive.Contains(x.CreatorSourceId) && x.FirstSeenAt >= week)
+                    .GroupBy(x => x.CreatorSourceId)
+                    .Select(g => new { Id = g.Key, Count = g.Count() })
+                    .ToDictionaryAsync(x => x.Id, x => x.Count, cancellationToken);
+            var due = new List<CreatorSourceRecord>();
+            foreach (var record in records)
+            {
+                var rule = rules.GetValueOrDefault(ArchiveStore.Source(record.Source.SourceUrl));
+                var hours = record.Source.UpdateCheckIntervalHours;
+                var interval = rule?.Interval(hours, activity.GetValueOrDefault(record.Source.Id)) ?? hours;
+                if (record.ScanState?.LastSuccessfulScanAt is not { } last ||
+                    last + Duration.FromHours(interval) - tolerance <= now ||
+                    rule?.CalendarDue(last.ToDateTimeUtc(), now.ToDateTimeUtc()) == true)
+                    due.Add(record);
+            }
+            return due;
         }
 
         return records
@@ -180,6 +197,15 @@ public sealed class CreatorDiscoveryRepository(DataBridgeDbContext db, IClock cl
         // (incremental) monitoring scans, which carry no requesting user.
         var ignoreKeywords = await LoadIgnoreKeywordsAsync(request, cancellationToken);
 
+        var archive = new ArchiveStore(db);
+        await archive.Initialize(cancellationToken);
+        var rule = await archive.Read<ArchiveRule>("rule:" + ArchiveStore.Source(source.SourceUrl), cancellationToken);
+        var removed = await archive.Removed(cancellationToken);
+        var paused = await archive.Paused(cancellationToken);
+        static ArchiveItem Describe(DiscoveredMediaCandidate c) =>
+            new(c.CanonicalUrl, c.Title, c.DurationSeconds, c.Published, c.LiveStatus) { ProviderId = ArchiveStore.Identity(c.Platform, c.ExternalMediaId) };
+        await archive.Remember(source.SourceUrl, request.Items.Select(Describe), cancellationToken);
+
         foreach (var candidate in request.Items)
         {
             var platform = NormalizeRequired(candidate.Platform);
@@ -200,10 +226,14 @@ public sealed class CreatorDiscoveryRepository(DataBridgeDbContext db, IClock cl
                 x => x.Platform == platform && x.Extractor == extractor && x.ExternalMediaId == externalMediaId,
                 cancellationToken);
 
+            var blocked = paused || rule?.Matches(Describe(candidate)) == false ||
+                removed.Contains(candidate.CanonicalUrl) ||
+                removed.Contains(ArchiveStore.Identity(platform, externalMediaId)) ||
+                removed.Contains(ArchiveStore.Identity(extractor, externalMediaId));
             if (existing is null)
             {
                 var ignoreMatch = IgnoreKeywordMatcher.FirstMatch(candidate.Title, ignoreKeywords);
-                var suppressed = request.SuppressDownloadEnqueue;
+                var suppressed = request.SuppressDownloadEnqueue || blocked;
                 db.DiscoveredMedia.Add(new DiscoveredMediaEntity
                 {
                     CreatorSourceId = source.Id,
@@ -219,7 +249,7 @@ public sealed class CreatorDiscoveryRepository(DataBridgeDbContext db, IClock cl
                     DiscoveryStatus = ignoreMatch is not null ? MediaDiscoveryStatus.Ignored
                         : suppressed ? MediaDiscoveryStatus.Discovered : MediaDiscoveryStatus.Queued,
                     IgnoredKeyword = ignoreMatch?.Pattern,
-                    MetadataStatus = suppressed ? MediaMetadataStatus.PendingEnrichment : MediaMetadataStatus.RefreshRequested,
+                    MetadataStatus = request.SuppressDownloadEnqueue ? MediaMetadataStatus.PendingEnrichment : MediaMetadataStatus.RefreshRequested,
                     FirstSeenAt = now,
                     LastSeenAt = now,
                     LastChangedAt = now,
@@ -261,8 +291,12 @@ public sealed class CreatorDiscoveryRepository(DataBridgeDbContext db, IClock cl
                 changedCount++;
             }
 
-            if (!request.SuppressDownloadEnqueue && (changed || request.QueueAllItems))
+            // A stopped group also leaves an item without an enqueue timestamp. Keep
+            // those pending items out of automatic retries unless their metadata changes.
+            var deferred = existing.LastEnqueuedAt == null && existing.MetadataStatus == MediaMetadataStatus.RefreshRequested;
+            if (!blocked && !request.SuppressDownloadEnqueue && (changed || request.QueueAllItems || deferred))
             {
+                existing.DiscoveryStatus = MediaDiscoveryStatus.Queued;
                 existing.LastEnqueuedAt = now;
                 existing.MetadataStatus = MediaMetadataStatus.RefreshRequested;
                 enqueued.Add(candidate);

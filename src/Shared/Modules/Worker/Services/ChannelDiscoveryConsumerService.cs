@@ -491,6 +491,7 @@ public sealed class ChannelDiscoveryConsumerService(
                 CanonicalUrl = canonicalUrl,
                 Title = FirstNonBlank(entry.Title, entry.FullTitle),
                 DurationSeconds = entry.Duration,
+                Published = ArchiveItem.Date(entry.ParsedUploadDate, entry.Timestamp),
                 ThumbnailUrl = BestThumbnailUrl(entry),
                 LiveStatus = entry.LiveStatus?.ToString(),
                 Availability = entry.Availability?.ToString()

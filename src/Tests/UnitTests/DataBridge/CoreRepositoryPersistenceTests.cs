@@ -38,6 +38,41 @@ public sealed class CoreRepositoryPersistenceTests
     private static readonly Instant Timestamp = Instant.FromUnixTimeTicks(-12345670);
 
     [Test]
+    public void Retention_Requires_Explicit_Expiry_And_Respects_Protection_And_Claims()
+    {
+        new MediaPolicy(null, false).Eligible(100).ShouldBeFalse();
+        new MediaPolicy(100, true).Eligible(100).ShouldBeFalse();
+        new MediaPolicy(100, false, 101).Eligible(100).ShouldBeFalse();
+        new MediaPolicy(101, false).Eligible(100).ShouldBeFalse();
+        new MediaPolicy(100, false).Eligible(100).ShouldBeTrue();
+    }
+
+    [Test]
+    public Task Archive_Rules_Usage_And_Removals_Persist() => Both(async f =>
+    {
+        var store = new ArchiveStore(f.Db);
+        await store.Initialize();
+        var id = Guid.NewGuid();
+        var job = new DownloadJobEntity { JobId = Guid.NewGuid(), CorrelationId = Guid.NewGuid(),
+            SourceUrl = "https://test/live", State = DownloadJobState.Queued };
+        f.Db.Media.Add(new() { MediaGuid = id });
+        f.Db.DownloadJobs.Add(job);
+        f.Db.MediaSourceVersions.Add(new() { MediaGuid = id, LatestJobId = job.JobId,
+            Provider = "YouTube", SourceMediaId = "abc" });
+        await store.Put("media:" + id, new MediaPolicy(null, true));
+        await store.Put("rule:test", new ArchiveRule(Required: "music"));
+        await f.Db.SaveChangesAsync();
+        f.Db.ChangeTracker.Clear();
+        (await store.Read<ArchiveRule>("rule:test"))!.Required.ShouldBe("music");
+        (await store.Usage()).ShouldBe(0);
+        await store.Suppress(id, default);
+        f.Db.ChangeTracker.Clear();
+        (await store.Removed()).ShouldContain("youtube:abc");
+        (await store.Removed()).ShouldContain(job.SourceUrl);
+        (await store.Read<MediaPolicy>("media:" + id)).ShouldBeNull();
+    });
+
+    [Test]
     public Task Metadata_Graph_Replacement_Hydration_Assets_And_Search_Are_Portable() => Both(async f =>
     {
         var id = Guid.NewGuid();

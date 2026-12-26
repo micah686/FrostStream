@@ -106,6 +106,7 @@ public sealed record CreatorMonitorOperationResponseMessage
 
 public sealed record DiscoveredMediaCandidate
 {
+    public DateOnly? Published { get; init; }
     public required string Platform { get; init; }
     public required string Extractor { get; init; }
     public required string ExternalMediaId { get; init; }

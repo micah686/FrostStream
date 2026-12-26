@@ -124,6 +124,7 @@ public sealed class DownloadGroupV2Flow(
     {
         var playlistId = await Capture(() => Playlists(async r =>
             (await r.CreateOrReuseAsync(collection)).Playlist.PlaylistId));
+        var details = new Dictionary<string, ArchiveItem>();
         var pageStart = FetchPlaylistMetadataCommandDefaults.PageStartIndex;
         var pageSize = FetchPlaylistMetadataCommandDefaults.PageSize;
 
@@ -132,6 +133,9 @@ public sealed class DownloadGroupV2Flow(
             var page = await FetchCollectionPageAsync(group, collection, playlistId, pageStart, pageSize);
             if (page is null)
                 return;
+
+            foreach (var item in page.Entries)
+                details[item.EntryUrl] = item.Details ?? new ArchiveItem(item.EntryUrl, item.EntryTitle, null, null, null);
 
             await Capture(() => Playlists(r => r.ApplyMetadataFetchedAsync(playlistId, page)));
             await Capture(() => Playlists(r => r.WriteStagingEntriesAsync(playlistId, page.Entries)));
@@ -156,6 +160,21 @@ public sealed class DownloadGroupV2Flow(
         var ignoreKeywords = await Capture(() => LoadIgnoreKeywordsAsync(
             collection.RequestedBy, collection.ConfigSetKey));
 
+        var blocked = await Capture(async () =>
+        {
+            using var scope = scopeFactory.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<DataBridgeDbContext>();
+            var archive = new ArchiveStore(db);
+            await archive.Initialize();
+            var rule = await archive.Read<ArchiveRule>("rule:" + ArchiveStore.Source(collection.SourceUrl));
+            var removed = await archive.Removed();
+            var paused = await archive.Paused();
+            await archive.Remember(collection.SourceUrl, details.Values);
+            await db.SaveChangesAsync();
+            return details.Values.Where(x => paused || x.Removed(removed) || rule?.Matches(x) == false)
+                .Select(x => x.Url).ToArray();
+        });
+        var excluded = blocked.ToHashSet();
         foreach (var entry in entries)
         {
             if (!await Capture(() => V2(r => r.IsGroupExpansionAllowedAsync(group.CorrelationId))))
@@ -166,6 +185,7 @@ public sealed class DownloadGroupV2Flow(
 
             var jobId = DeterministicJobId(playlistId, entry.PlaylistIndex, entry.EntryUrl);
             var ignoreMatch = IgnoreKeywordMatcher.FirstMatch(entry.EntryTitle, ignoreKeywords);
+            var reason = ignoreMatch?.Pattern ?? (excluded.Contains(entry.EntryUrl) ? "Archive policy" : null);
             await Capture(() => Playlists(r => r.FanOutEntryAsync(new FanOutEntryRequest(
                 PlaylistId: playlistId,
                 CorrelationId: group.CorrelationId,
@@ -175,10 +195,10 @@ public sealed class DownloadGroupV2Flow(
                 EntryTitle: entry.EntryTitle,
                 RequestedBy: collection.RequestedBy,
                 StorageKey: collection.StorageKey,
-                InitialState: ignoreMatch is null ? DownloadJobState.Queued : DownloadJobState.Ignored,
-                IgnoredKeyword: ignoreMatch?.Pattern))));
+                InitialState: reason is null ? DownloadJobState.Queued : DownloadJobState.Ignored,
+                IgnoredKeyword: reason))));
 
-            if (ignoreMatch is not null)
+            if (reason is not null)
                 continue;
 
             var messageId = DeterministicMessageId(group.GroupId, jobId);

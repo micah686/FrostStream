@@ -69,8 +69,19 @@ public sealed class DataBridgeDbContext(DbContextOptions<DataBridgeDbContext> op
             builder.ToTable("playlist_metadata", "playlists");
         });
 
+        var archive = modelBuilder.Entity<ArchiveRecord>();
+        archive.ToTable("archive_records", "discovery");
+        archive.HasKey(x => x.Key);
+        archive.Property(x => x.Key).HasColumnName("record_key");
+        archive.Property(x => x.Value).HasColumnName("payload").IsConcurrencyToken();
         modelBuilder.ApplyConfigurationsFromAssembly(typeof(DataBridgeDbContext).Assembly);
         if (Database.IsRelational()) PersistenceModelConfiguration.Apply(modelBuilder, PersistenceDialects.ForProvider(Database.ProviderName));
         base.OnModelCreating(modelBuilder);
     }
+}
+
+public sealed class ArchiveRecord
+{
+    public required string Key { get; set; }
+    public required string Value { get; set; }
 }

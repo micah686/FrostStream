@@ -11,6 +11,69 @@ namespace UnitTests.Discovery;
 public sealed class CreatorDiscoveryRepositoryTests
 {
     [Test]
+    public async Task Quota_Pause_Defers_An_Unchanged_Item_Until_Capacity_Returns()
+    {
+        await using var db = CreateDb();
+        var repo = new CreatorDiscoveryRepository(db, SystemClock.Instance);
+        var source = (await repo.CreateSourceAsync(CreateSource())).Source;
+        var store = new ArchiveStore(db);
+        db.DownloadArtifacts.Add(new() { StorageKey = "local", StoragePath = "a.mp4", ArtifactKey = "primary",
+            SizeBytes = 100, Kind = UploadArtifactKind.Primary, Status = DownloadArtifactStatus.Stored });
+        db.MediaContentIdVersions.Add(new() { StorageKey = "local", StoragePath = "a.mp4",
+            ContentHashXxh128 = new string('a', 32) });
+        await store.Put("quota", new ArchiveRequest("quota", LimitBytes: 100, Pause: true));
+        await db.SaveChangesAsync();
+        var request = Batch(source.Id, Candidate("abc", "https://test/abc", "Jazz"));
+        (await repo.UpsertDiscoveredMediaBatchAsync(request)).EnqueuedItems.ShouldBeEmpty();
+        await store.Put("quota", null);
+        await db.SaveChangesAsync();
+        (await repo.UpsertDiscoveredMediaBatchAsync(request)).EnqueuedItems.Count.ShouldBe(1);
+        (await repo.UpsertDiscoveredMediaBatchAsync(request)).EnqueuedItems.ShouldBeEmpty();
+    }
+
+    [Test]
+    public async Task Archive_Rules_Block_New_And_Changed_Items_And_Allow_Release()
+    {
+        await using var db = CreateDb();
+        var repo = new CreatorDiscoveryRepository(db, SystemClock.Instance);
+        var source = (await repo.CreateSourceAsync(CreateSource())).Source;
+        var store = new ArchiveStore(db);
+        var key = "rule:" + ArchiveStore.Source(source.SourceUrl);
+        await store.Put(key, new ArchiveRule(Required: "Music", Excluded: "trailer"));
+        await db.SaveChangesAsync();
+        var candidate = Candidate("abc", "https://test/abc", "MUSIC trailer");
+        async Task<int> Scan(string title) =>
+            (await repo.UpsertDiscoveredMediaBatchAsync(Batch(source.Id, candidate with { Title = title }))).EnqueuedItems.Count;
+        (await Scan(candidate.Title!)).ShouldBe(0);
+        (await Scan("music")).ShouldBe(1);
+        (await Scan("other")).ShouldBe(0);
+        await store.Put("removed:test", new[] { "youtube:abc" });
+        await db.SaveChangesAsync();
+        (await Scan("more music")).ShouldBe(0);
+        await store.Put("removed:test", null);
+        await db.SaveChangesAsync();
+        (await Scan("new music")).ShouldBe(1);
+    }
+
+    [Test]
+    public void Archive_Range_And_Calendar_Boundaries()
+    {
+        var date = new DateOnly(2026, 1, 1);
+        var item = new ArchiveItem("https://test", "Jazz music", 30, date, "WasLive");
+        var rule = new ArchiveRule("music\njazz", "ad", 30, 30, date, date, "replay", [4], 720, true);
+        rule.Matches(item).ShouldBeTrue();
+        rule.Matches(item with { Published = null }).ShouldBeFalse();
+        rule.Matches(item with { Seconds = 31 }).ShouldBeFalse();
+        rule.Matches(item with { LiveStatus = "IsLive" }).ShouldBeFalse();
+        var noon = date.ToDateTime(new TimeOnly(12, 0));
+        rule.CalendarDue(noon.AddMinutes(-1), noon).ShouldBeTrue();
+        rule.CalendarDue(noon, noon.AddMinutes(30)).ShouldBeFalse();
+        rule.Interval(4, 7).ShouldBe(2);
+        rule.Interval(4, 0).ShouldBe(8);
+        new ArchiveRule().Interval(4, 0).ShouldBe(4);
+    }
+
+    [Test]
     public async Task UpsertDiscoveredMediaBatch_Inserts_New_Candidates_For_Enrichment()
     {
         await using var db = CreateDb();

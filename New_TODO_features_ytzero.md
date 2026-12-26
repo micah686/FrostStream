@@ -198,22 +198,22 @@ YT Zero has some useful higher-level automation capabilities that could compleme
 
 | ID | Feature | Status | Priority | Recommended FrostStream behavior | Implemented |
 |---|---|---|---|---|---|
-| ARC-01 | Visual download rule builder | Extend | 🟢 | Build automated archival rules using channels, playlists, phrases, duration and media type. | ❌ |
-| ARC-02 | Download rule preview | New | 🟢 | Show matching items and estimated impact before enabling a rule. | ❌ |
-| ARC-03 | Required and excluded phrases | Extend | 🟢 | Expand existing ignored-keyword behavior into configurable positive and negative matching. | ❌ |
-| ARC-04 | Date-based download rules | Extend | 🟢 | Restrict automatic archival to content within a specified publication window. | ❌ |
-| ARC-05 | Channel-specific calendar schedules | Extend | 🟢 | Schedule additional creator checks on selected weekdays and times alongside existing interval-based scans. | ❌ |
-| ARC-06 | Download deletion suppression | Extend | 🟢 | Remember intentionally removed media so future automated scans do not immediately download it again. | ❌ |
-| ARC-07 | Removed media management | New | 🟢 | Review and clear suppression records individually or in bulk. | ❌ |
-| ARC-08 | Configurable retention policies | Adapt | 🟡 | Optionally remove temporary or explicitly retention-managed media after a configured period. | ❌ |
-| ARC-09 | Storage capacity policies | Adapt | 🟢 | Define storage thresholds, warnings and configurable behavior when nearing capacity. | ❌ |
-| ARC-10 | Protected media | New | 🟢 | Explicitly protect selected media against automated retention actions. | ❌ |
-| ARC-11 | Subtitle-only retrieval | Extend | 🟢 | Retrieve missing subtitle tracks without downloading the entire video again. | ❌ |
+| ARC-01 | Visual download rule builder | Extend | 🟢 | Build automated archival rules using channels, playlists, phrases, duration and media type. | ✅ |
+| ARC-02 | Download rule preview | New | 🟢 | Show matching items and estimated impact before enabling a rule. | ✅ |
+| ARC-03 | Required and excluded phrases | Extend | 🟢 | Expand existing ignored-keyword behavior into configurable positive and negative matching. | ✅ |
+| ARC-04 | Date-based download rules | Extend | 🟢 | Restrict automatic archival to content within a specified publication window. | ✅ |
+| ARC-05 | Channel-specific calendar schedules | Extend | 🟢 | Schedule additional creator checks on selected weekdays and times alongside existing interval-based scans. | ✅ |
+| ARC-06 | Download deletion suppression | Extend | 🟢 | Remember intentionally removed media so future automated scans do not immediately download it again. | ✅ |
+| ARC-07 | Removed media management | New | 🟢 | Review and clear suppression records individually or in bulk. | ✅ |
+| ARC-08 | Configurable retention policies | Adapt | 🟡 | Optionally remove temporary or explicitly retention-managed media after a configured period. | ✅ |
+| ARC-09 | Storage capacity policies | Adapt | 🟢 | Define storage thresholds, warnings and configurable behavior when nearing capacity. | ✅ |
+| ARC-10 | Protected media | New | 🟢 | Explicitly protect selected media against automated retention actions. | ✅ |
+| ARC-11 | Subtitle-only retrieval | Extend | 🟢 | Retrieve missing subtitle tracks without downloading the entire video again. | ✅ |
 | ARC-12 | Folder-backed local channels | Adapt | 🟢 | Register an existing media directory as a channel and rescan it without copying its files. | ❌ |
 | ARC-13 | Bulk subscription import | New | 🟢 | Import creator URLs from Google Takeout, NewPipe JSON or OPML exports. | ❌ |
 | ARC-14 | Historical playlist import | New | 🟡 | Import exported playlists and map entries to matching archived videos. | ❌ |
 | ARC-15 | Historical watch-state import | New | 🟡 | Import historical viewing activity and associate it with existing archived content. | ❌ |
-| ARC-16 | Adaptive creator checks | Extend | 🟡 | Optionally adjust scan frequency based on upload activity. | ❌ |
+| ARC-16 | Adaptive creator checks | Extend | 🟡 | Optionally adjust scan frequency based on upload activity. | ✅ |
 
 YT Zero's download integration includes previewable rules, retention policies, storage caps, protected downloads and subtitle retrieval. Its import system also supports subscriptions, playlists and historical viewing activity. [GitHub](https://github.com/Pelski/ytzero?utm_source=chatgpt.com)
 

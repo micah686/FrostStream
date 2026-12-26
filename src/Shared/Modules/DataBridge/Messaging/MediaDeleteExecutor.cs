@@ -210,6 +210,9 @@ public sealed class MediaDeleteExecutor
         return (reader.GetInt32(0), reader.GetInt32(1));
     }
 
+    internal async Task<string[]> PreviewFilesAsync(Guid mediaGuid, CancellationToken ct) =>
+        (await LoadAllMediaFilesAsync(mediaGuid, ct)).Select(x => $"{x.StorageKey} / {x.StoragePath}").ToArray();
+
     private async Task<IReadOnlyList<MediaFileLocation>> LoadAllMediaFilesAsync(
         Guid mediaGuid,
         CancellationToken cancellationToken)
@@ -279,6 +282,7 @@ public sealed class MediaDeleteExecutor
                     ? new(reader.GetString(0), reader.GetString(1)) : new(storageKey, reader.GetString(0)));
                 if (!current.SetEquals(expectedFiles)) return false;
             }
+            if (storageKey is null) await new ArchiveStore(db).Suppress(mediaGuid, ct);
             await using var command = ApplicationDbCommands.Create(connection, _dataSource.Sql(storageKey is null
                 ? "MediaDeleteExecutor.DeleteMediaRowAsync.1" : "MediaDeleteExecutor.DeleteStorageKeyRowsAsync.1"), transaction);
             command.Parameters.AddWithValue("id", mediaGuid);

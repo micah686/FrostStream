@@ -4,6 +4,9 @@ internal static class MediaFilesQueries
 {
     public static IReadOnlyDictionary<string, ProviderQuery> Statements { get; } = new Dictionary<string, ProviderQuery>(StringComparer.Ordinal)
     {
+        ["Archive.Initialize"] = new(
+            "CREATE TABLE IF NOT EXISTS discovery.archive_records (record_key text PRIMARY KEY, payload text NOT NULL)",
+            "CREATE TABLE IF NOT EXISTS discovery_archive_records (record_key text PRIMARY KEY, payload text NOT NULL)"),
         ["MediaDeleteExecutor.MediaExistsAsync.1"] = new(
             """
             SELECT EXISTS (SELECT 1 FROM media.media WHERE media_guid = @id);
