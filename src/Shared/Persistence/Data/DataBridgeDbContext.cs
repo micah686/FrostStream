@@ -69,6 +69,12 @@ public sealed class DataBridgeDbContext(DbContextOptions<DataBridgeDbContext> op
             builder.ToTable("playlist_metadata", "playlists");
         });
 
+        var household = modelBuilder.Entity<HouseholdRecord>();
+        household.ToTable("household_records", "auth");
+        household.HasKey(x => x.Key);
+        household.Property(x => x.Key).HasColumnName("record_key");
+        household.Property(x => x.Value).HasColumnName("payload").IsConcurrencyToken();
+
         var archive = modelBuilder.Entity<ArchiveRecord>();
         archive.ToTable("archive_records", "discovery");
         archive.HasKey(x => x.Key);
@@ -81,6 +87,12 @@ public sealed class DataBridgeDbContext(DbContextOptions<DataBridgeDbContext> op
 }
 
 public sealed class ArchiveRecord
+{
+    public required string Key { get; set; }
+    public required string Value { get; set; }
+}
+
+public sealed class HouseholdRecord
 {
     public required string Key { get; set; }
     public required string Value { get; set; }

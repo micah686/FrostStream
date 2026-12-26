@@ -1,3 +1,5 @@
+using FluentStorage.Storage;
+using Shared.Messaging;
 using DataBridge.Persistence;
 using Shared.Deployment;
 using System.Net;
@@ -44,6 +46,65 @@ public sealed class LiteHostStartupTests
         downloader.DownloadAllAsync(Arg.Any<BinaryDownloadOptions?>(), Arg.Any<IProgress<BinaryDownloadProgress>?>(), Arg.Any<CancellationToken>())
             .Returns(_ => { called?.TrySetResult(); return completion; });
         builder.Services.Replace(ServiceDescriptor.Singleton(downloader));
+    }
+
+    [Test]
+    public async Task Household_Public_Link_Requires_Password_And_Revokes_Existing_Browser_Tickets()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
+        try
+        {
+            var builder = Builder(dir);
+            ReplaceDownloader(builder, Task.FromResult(new BinaryDownloadResult()));
+            var storage = Substitute.For<Shared.Storage.IStoreProvider>();
+            var store = FluentStorage.StorageFactory.InMemory();
+            await store.SetBytes("shared.mp4", "sample"u8.ToArray());
+            storage.GetAsync("default", Arg.Any<CancellationToken>()).Returns(store);
+            builder.Services.Replace(ServiceDescriptor.Singleton(storage));
+            await using var app = builder.Build();
+            app.Urls.Add("http://127.0.0.1:0");
+            app.MapWebAPIModule();
+            await app.InitializeApplicationAsync();
+            await app.StartAsync();
+            using var client = new HttpClient { BaseAddress = new Uri(app.Urls.Single()) };
+            var id = Guid.NewGuid();
+            using (var scope = app.Services.CreateScope())
+            {
+                var db = scope.ServiceProvider.GetRequiredService<DataBridgeDbContext>();
+                db.Media.Add(new() { MediaGuid=id });
+                db.MediaContentIdVersions.Add(new() { MediaGuid=id, StoragePath="shared.mp4", StorageKey="default",
+                    VersionNum=1, ContentHashXxh128=new string('b',32) });
+                await db.SaveChangesAsync();
+            }
+            async Task<SocialResult> Manage(SocialInput input)
+            {
+                using var response = await client.PostAsJsonAsync("/api/household/manage",input);
+                response.EnsureSuccessStatusCode();
+                return (await response.Content.ReadFromJsonAsync<SocialResult>()).ShouldNotBeNull();
+            }
+            (await Manage(new("panel"))).Sharing.ShouldBeFalse();
+            await Manage(new("settings",Enabled:true));
+            var link = await Manage(new("share",Media:id,Minutes:30,Code:"test-password"));
+            client.DefaultRequestHeaders.Add("X-Share",link.Secret);
+            (await client.GetAsync("/api/household/open")).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+            client.DefaultRequestHeaders.Add("X-Password","test-password");
+            var opened = await client.GetFromJsonAsync<System.Text.Json.JsonElement>("/api/household/open");
+            var ticket = opened.GetProperty("id").GetString();
+            var path = "/api/household/shared/" + ticket + "/0";
+            (await client.GetStringAsync(path)).ShouldBe("sample");
+            (await client.GetAsync(path+"?download=true")).StatusCode.ShouldBe(HttpStatusCode.NotFound);
+            await Manage(new("revoke",Code:ticket));
+            (await client.GetAsync(path)).StatusCode.ShouldBe(HttpStatusCode.NotFound);
+            await Manage(new("pin",Text:"123456",Enabled:true));
+            (await Manage(new("panel"))).Locked.ShouldBeTrue();
+            (await client.PostAsJsonAsync("/api/household/unlock",new SocialInput("unlock",Text:"123456"))).EnsureSuccessStatusCode();
+            (await Manage(new("panel"))).Locked.ShouldBeFalse();
+            await app.StopAsync();
+        }
+        finally
+        {
+            if (Directory.Exists(dir)) Directory.Delete(dir,true);
+        }
     }
 
     [Test]

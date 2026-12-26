@@ -1,4 +1,6 @@
 <script lang="ts">
+import LanguageSelect from '#lib/components/LanguageSelect.svelte';
+import { page } from '$app/state';
 import { Code2, Palette } from '@lucide/svelte';
 import { customCssEnabled, theme, themes, themeLabels, setCustomCssEnabled, setTheme } from '#lib/stores/theme.js';
 </script>
@@ -14,6 +16,7 @@ import { customCssEnabled, theme, themes, themeLabels, setCustomCssEnabled, setT
   </h2>
   <p class="mt-1 text-sm text-base-content/60">Choose how FrostStream looks on this device.</p>
 
+  <div class="mt-4"><LanguageSelect language={page.data.preferences?.language}/></div>
   <div class="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4">
     {#each themes as option (option)}
       <label

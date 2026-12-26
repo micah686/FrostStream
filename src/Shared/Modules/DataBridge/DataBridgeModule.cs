@@ -133,6 +133,7 @@ public static class DataBridgeModule
         builder.Services.AddHostedService<ScheduleCrudConsumerService>();
         builder.Services.AddHostedService<CreatorDiscoveryConsumerService>();
         builder.Services.AddHostedService<ArchiveService>();
+        builder.Services.AddHostedService<HouseholdService>();
         builder.Services.AddHostedService<ArchiveRetention>();
         builder.Services.AddHostedService<WatchStateConsumerService>();
         builder.Services.AddHostedService<BackgroundJobConsumerService>();

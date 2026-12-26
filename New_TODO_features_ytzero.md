@@ -300,18 +300,18 @@ These would primarily benefit FrostStream Full. Some could also be applicable to
 
 | ID | Feature | Status | Priority | Recommended FrostStream behavior | Implemented |
 |---|---|---|---|---|---|
-| USR-01 | Public video sharing | New | 🟢 | Generate optional, revocable links to individual archived videos. | ❌ |
-| USR-02 | Public playlist sharing | New | 🟡 | Provide restricted read-only access to selected playlists. | ❌ |
-| USR-03 | Public link management | New | 🟢 | Central management page for reviewing and revoking active links. | ❌ |
-| USR-04 | Watch Together | New | 🟡 | Synchronized playback rooms for authorized users watching archived media. | ❌ |
-| USR-05 | Watch Together chat | New | 🟡 | Room-specific chat separate from archived livestream chat. | ❌ |
-| USR-06 | Child profiles | Extend | 🟡 | Restricted accounts with simplified navigation and approved content access. | ❌ |
-| USR-07 | Daily viewing limits | New | ⚪ | Configurable viewing time allowances. | ❌ |
-| USR-08 | Parental extension requests | New | ⚪ | Request and approve additional viewing time. | ❌ |
-| USR-09 | Household settings PIN | New | ⚪ | Temporarily unlock restricted settings on shared devices. | ❌ |
-| USR-10 | Active household viewing panel | New | 🟡 | See active playback sessions, current media and remaining limits where authorized. | ❌ |
-| USR-11 | Personal interface localization | New | 🟡 | Select the application's interface language independently per user. | ❌ |
-| USR-12 | Internal video recommendations | New | 🟡 | Allow one FrostStream user to recommend archived videos to another. | ❌ |
+| USR-01 | Public video sharing | New | 🟢 | Generate optional, revocable links to individual archived videos. | ✅ |
+| USR-02 | Public playlist sharing | New | 🟡 | Provide restricted read-only access to selected playlists. | ✅ |
+| USR-03 | Public link management | New | 🟢 | Central management page for reviewing and revoking active links. | ✅ |
+| USR-04 | Watch Together | New | 🟡 | Synchronized playback rooms for authorized users watching archived media. | ✅ |
+| USR-05 | Watch Together chat | New | 🟡 | Room-specific chat separate from archived livestream chat. | ✅ |
+| USR-06 | Child profiles | Extend | 🟡 | Restricted accounts with simplified navigation and approved content access. | ✅ |
+| USR-07 | Daily viewing limits | New | ⚪ | Configurable viewing time allowances. | ✅ |
+| USR-08 | Parental extension requests | New | ⚪ | Request and approve additional viewing time. | ✅ |
+| USR-09 | Household settings PIN | New | ⚪ | Temporarily unlock restricted settings on shared devices. | ✅ |
+| USR-10 | Active household viewing panel | New | 🟡 | See active playback sessions, current media and remaining limits where authorized. | ✅ |
+| USR-11 | Personal interface localization | New | 🟡 | Select the application's interface language independently per user. | ✅ |
+| USR-12 | Internal video recommendations | New | 🟡 | Allow one FrostStream user to recommend archived videos to another. | ✅ |
 
 YT Zero includes optional sharing, child profiles, household restrictions and synchronized viewing rooms. [GitHub](https://github.com/Pelski/ytzero?utm_source=chatgpt.com)
 

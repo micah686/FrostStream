@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex,nofollow">
+<title>Shared video · FrostStream</title>
+<style>
+body{color:#eef5ff;background:#101721;font:16px system-ui;margin:4vh auto;padding:0 4%;max-width:980px}
+header{color:#9fc9ff;font-weight:bold;letter-spacing:.08em}
+video{width:100%;max-height:72vh;background:black;border-radius:12px}
+nav{display:flex;gap:1em;flex-wrap:wrap;margin-top:1em}
+button,input,a{font:inherit;color:inherit;background:#263950;border:0;border-radius:8px;padding:.7em 1em}
+button{cursor:pointer}button[aria-current=true]{background:#2865ac}
+</style>
+</head>
+<body>
+<header>FROSTSTREAM</header>
+<h1>Shared media</h1>
+<p role="status">Opening link…</p>
+<form hidden><label>Password <input type="password" maxlength="128" autocomplete="current-password"></label> <button>Open</button></form>
+<video controls playsinline hidden controlsList="nodownload"></video>
+<nav></nav>
+<script>
+const token = location.hash.slice(1), form = document.querySelector('form'), statusLine = document.querySelector('p');
+const video = document.querySelector('video'), nav = document.querySelector('nav');
+async function openLink() {
+  try {
+    const password = form.querySelector('input').value;
+    const result = await fetch('/api/household/open',{ headers:{'X-Share':token,'X-Password':encodeURIComponent(password)},cache:'no-store' });
+    if(result.status === 403){form.hidden=false;statusLine.textContent=password?'Incorrect password.':'Enter the link password.';return}
+    if(!result.ok){statusLine.textContent=result.status===429?'Try again in a minute.':'This link is unavailable.';return}
+    const data = await result.json();
+    form.hidden=true;
+    document.querySelector('h1').textContent=data.label || 'Shared media';
+    statusLine.textContent=data.count===1?'1 video':data.count+' videos';
+    for(let i=0;i<data.count;i++){
+      const path='/api/household/shared/'+data.id+'/'+i;
+      if(data.play){
+        const button=document.createElement('button');
+        button.textContent='Play '+(i+1);
+        button.onclick=()=>{
+          video.hidden=false;video.src=path;
+          for(const other of nav.querySelectorAll('button'))other.setAttribute('aria-current',String(other===button));
+          video.play().catch(()=>{});
+        };
+        nav.append(button);
+        if(i===0){video.hidden=false;video.src=path;button.setAttribute('aria-current','true')}
+      }
+      if(data.download){
+        const a=document.createElement('a');a.href=path+'?download=true';a.textContent='Download '+(i+1);nav.append(a)
+      }
+    }
+  } catch {statusLine.textContent='Could not open this link.'}
+}
+form.onsubmit=e=>{e.preventDefault();openLink()};
+video.onerror=()=>{statusLine.textContent='Playback unavailable. Reopen the link to check access.'};
+openLink();
+</script>
+</body>
+</html>

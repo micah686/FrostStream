@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { translate } from '#lib/household.js';
+  const t = (key:string)=>translate(page.data.preferences?.language,key);
   import TagFilter from '#lib/components/discovery/TagFilter.svelte';
   import { browsingHidden, includesTags } from '#lib/discovery.svelte.js';
   import PlaylistBadge from '#lib/components/library/PlaylistBadge.svelte';
@@ -384,33 +386,33 @@
 <section aria-labelledby="library-title">
   <div class="flex flex-wrap items-start justify-between gap-4">
     <div>
-      <h1 id="library-title" class="text-2xl font-bold tracking-tight text-base-content">Library</h1>
-      <p class="mt-1 text-sm text-base-content/50">Your playlists, saved videos, and files on this server.</p>
+      <h1 id="library-title" class="text-2xl font-bold tracking-tight text-base-content">{t('Library')}</h1>
+      <p class="mt-1 text-sm text-base-content/50">{t('Your playlists, saved videos, and files on this server.')}</p>
     </div>
   </div>
 
   <div class="mt-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4" aria-label="Library overview">
     <div class="rounded-box border-[length:var(--border)] border-base-300/80 bg-base-200/40 p-5">
-      <p class="text-[10px] font-bold uppercase tracking-[0.08em] text-base-content/40">Videos</p>
+      <p class="text-[10px] font-bold uppercase tracking-[0.08em] text-base-content/40">{t('Videos')}</p>
       <p class="mt-3 text-3xl font-bold text-base-content">{overview?.inventory.totalMedia ?? totalCount}</p>
       <p class="mt-1 text-xs text-base-content/50">
         {overview ? `across ${overview.inventory.totalChannels} channels` : 'in your library'}
       </p>
     </div>
     <div class="rounded-box border-[length:var(--border)] border-base-300/80 bg-base-200/40 p-5">
-      <p class="text-[10px] font-bold uppercase tracking-[0.08em] text-base-content/40">Downloaded</p>
+      <p class="text-[10px] font-bold uppercase tracking-[0.08em] text-base-content/40">{t('Downloaded')}</p>
       <p class="mt-3 text-3xl font-bold text-base-content">{overview?.inventory.totalDownloads ?? '—'}</p>
       <p class="mt-1 text-xs text-base-content/50">
         {overview ? `${formatBytes(overview.inventory.totalBytes)} on disk` : 'download jobs'}
       </p>
     </div>
     <div class="rounded-box border-[length:var(--border)] border-base-300/80 bg-base-200/40 p-5">
-      <p class="text-[10px] font-bold uppercase tracking-[0.08em] text-base-content/40">Playlists</p>
+      <p class="text-[10px] font-bold uppercase tracking-[0.08em] text-base-content/40">{t('Playlists')}</p>
       <p class="mt-3 text-3xl font-bold text-base-content">{overview?.inventory.totalPlaylists ?? '—'}</p>
       <p class="mt-1 text-xs text-base-content/50">on this server</p>
     </div>
     <div class="rounded-box border-[length:var(--border)] border-base-300/80 bg-base-200/40 p-5">
-      <p class="text-[10px] font-bold uppercase tracking-[0.08em] text-base-content/40">Watched</p>
+      <p class="text-[10px] font-bold uppercase tracking-[0.08em] text-base-content/40">{t('Watched')}</p>
       <p class="mt-3 text-3xl font-bold text-base-content">{overview?.watchProgress.watchedCount ?? '—'}</p>
       <p class="mt-1 text-xs text-base-content/50">
         {overview ? `${Math.round(overview.watchProgress.watchedPercent)}% of the library` : 'watch progress'}
@@ -431,7 +433,7 @@
         ]}
         aria-current={activeTab === tab ? 'page' : undefined}
       >
-        {tab}
+        {t(tab)}
       </button>
     {/each}
   </nav>
@@ -528,10 +530,10 @@
         <div class="flex gap-2">
           <button class="btn btn-sm btn-neutral text-xs" disabled={currentPage <= 1 || loading} onclick={() => loadPage(currentPage - 1)}>
             <ChevronLeft class="mr-1 h-3.5 w-3.5" />
-            Previous
+            {t('Previous')}
           </button>
           <button class="btn btn-sm btn-neutral text-xs" disabled={!hasMore || loading} onclick={() => loadPage(currentPage + 1)}>
-            Next
+            {t('Next')}
             <ChevronRight class="ml-1 h-3.5 w-3.5" />
           </button>
         </div>
@@ -540,7 +542,7 @@
   {:else if activeTab === 'Playlists'}
     <section class="mt-6" aria-labelledby="your-playlists-title">
       <div class="flex flex-wrap items-center justify-between gap-3">
-        <h2 id="your-playlists-title" class="text-lg font-bold text-base-content">Your playlists</h2>
+        <h2 id="your-playlists-title" class="text-lg font-bold text-base-content">{t('Your playlists')}</h2>
         <a class="btn btn-sm btn-neutral text-xs" href="/profile/playlists">
           <Plus class="mr-1.5 h-4 w-4" />
           New playlist
@@ -562,7 +564,7 @@
       {:else if userPlaylistCards.length === 0}
         <div class="mt-4 rounded-box border-[length:var(--border)] border-base-300/80 bg-base-200/40 p-10 text-center">
           <ListMusic class="mx-auto h-10 w-10 text-base-content/30" />
-          <p class="mt-4 text-sm font-semibold text-base-content/80">No playlists yet</p>
+          <p class="mt-4 text-sm font-semibold text-base-content/80">{t('No playlists yet')}</p>
           <p class="mt-1 text-sm text-base-content/50">
             Create one from your profile, or save a video to a playlist from the watch page.
           </p>
@@ -633,7 +635,7 @@
     </section>
 
     <section class="mt-10" aria-labelledby="downloaded-playlists-title">
-      <h2 id="downloaded-playlists-title" class="text-lg font-bold text-base-content">Downloaded playlists</h2>
+      <h2 id="downloaded-playlists-title" class="text-lg font-bold text-base-content">{t('Downloaded playlists')}</h2>
 
       {#if platformPlaylistsError}
         <div
@@ -650,7 +652,7 @@
       {:else if platformPlaylistCards.length === 0}
         <div class="mt-4 rounded-box border-[length:var(--border)] border-base-300/80 bg-base-200/40 p-10 text-center">
           <ListMusic class="mx-auto h-10 w-10 text-base-content/30" />
-          <p class="mt-4 text-sm font-semibold text-base-content/80">No downloaded playlists</p>
+          <p class="mt-4 text-sm font-semibold text-base-content/80">{t('No downloaded playlists')}</p>
           <p class="mt-1 text-sm text-base-content/50">
             Queue a provider playlist from the Download page and it will show up here.
           </p>

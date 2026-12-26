@@ -668,6 +668,18 @@
       ]
     },
     {
+      "source": "Shared/Modules/Api/Features/Household/HouseholdController.cs",
+      "attributes": [
+        "[Route(\"api/household\")]",
+        "[HttpGet(\"me\")]",
+        "[HttpPost(\"unlock\")]",
+        "[HttpPost(\"language\")]",
+        "[HttpPost(\"manage\")]",
+        "[HttpGet(\"open\")]",
+        "[HttpGet(\"shared/{id}/{index:int}\")]"
+      ]
+    },
+    {
       "source": "Shared/Modules/Api/Features/Imports/Controllers/ImportSessionsController.cs",
       "attributes": [
         "[Route(\"api/global/imports/sessions\")]",

@@ -171,7 +171,7 @@ internal sealed class FailingSaveChangesInterceptor : SaveChangesInterceptor
 
 internal sealed class FakeMessageBus : IMessageBus
 {
-    private readonly Dictionary<string, SubscriptionRegistration> _subscriptions = new(StringComparer.Ordinal);
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, SubscriptionRegistration> _subscriptions = new(StringComparer.Ordinal);
 
     public List<PublishedMessage> PublishedMessages { get; } = [];
     public IReadOnlyDictionary<string, SubscriptionRegistration> Subscriptions => _subscriptions;

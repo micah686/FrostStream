@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { translate } from '#lib/household.js';
+  const t = (key:string)=>translate(page.data.preferences?.language,key);
   import { personalLibrary, scanLibrary } from '#lib/personalLibrary.svelte.js';
   import { playbackPreferences, preferredTrack, savePlaybackPreferences, timelineSegments } from '#lib/playbackPreferences.svelte.js';
   import { rememberedShorts, rememberShorts, shortsWatchUrl } from '#lib/shortsSession.js';
@@ -1461,6 +1463,7 @@
     {#if !focusMode}
     {#if detail}
       <h1 class="mt-4 text-xl font-bold tracking-tight text-base-content sm:text-2xl">{displayTitle}</h1>
+      <a class="btn btn-sm btn-ghost mt-2" href={'/household?media='+mediaGuid}>{t('Share, recommend or watch together')}</a>
       {#if discovery.alternativeBranding && (archivedBranding?.title || archivedBranding?.thumbnail)}
         <button type="button" class="btn btn-ghost btn-xs mt-1" onclick={() => showOriginal = !showOriginal}>
           {showOriginal ? 'Show DeArrow branding' : 'Show original branding'}
@@ -1523,7 +1526,7 @@
             >
               <CircleCheck class="h-4 w-4" />
               {#if watched}
-                Watched
+                {t('Watched')}
               {:else}
                 Mark watched
               {/if}

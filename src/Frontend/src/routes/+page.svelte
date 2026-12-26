@@ -1,4 +1,7 @@
 <script lang="ts">
+  import { translate } from '#lib/household.js';
+  import { page } from '$app/state';
+  const t = (key:string)=>translate(page.data.preferences?.language,key);
   import MediaCardFrame from '#lib/components/MediaCardFrame.svelte';
   import { gridClasses, viewing } from '#lib/viewing.svelte.js';
   import { onMount } from 'svelte';
@@ -120,25 +123,25 @@
   <div class="mb-4 flex items-end justify-between gap-4">
     <div>
       <h2 id="continue-watching-title" class="text-xl font-bold tracking-tight text-base-content">
-        Continue watching
+        {t('Continue watching')}
       </h2>
-      <p class="mt-1 text-sm text-base-content/50">Pick up where you left off across devices</p>
+      <p class="mt-1 text-sm text-base-content/50">{t('Pick up where you left off across devices')}</p>
     </div>
     <div class="hidden items-center gap-2 sm:flex">
       <a
         href={libraryTabHref('History')}
         class="rounded-field border-[length:var(--border)] border-base-300 bg-base-200/60 px-3 py-1.5 text-xs font-semibold text-base-content/80 transition hover:bg-base-300 hover:text-base-content"
       >
-        History
+        {t('History')}
       </a>
       <a
         href={libraryTabHref('Liked')}
         class="rounded-field border-[length:var(--border)] border-base-300 bg-base-200/60 px-3 py-1.5 text-xs font-semibold text-base-content/80 transition hover:bg-base-300 hover:text-base-content"
       >
-        Liked
+        {t('Liked')}
       </a>
       <a href="/library" class="flex items-center gap-1 rounded-field px-2 py-1 text-xs font-semibold text-base-content/50 transition hover:text-primary">
-        See all
+        {t('See all')}
         <ChevronRight class="h-3 w-3" />
       </a>
     </div>
@@ -184,16 +187,16 @@
   <div class="rounded-box border-[length:var(--border)] border-base-300/80 bg-base-200/40 p-5">
     <Camera class="h-5 w-5 text-primary" />
     <p class="mt-4 text-2xl font-bold text-base-content">{overview?.inventory.totalMedia.toLocaleString() ?? '-'}</p>
-    <p class="mt-1 text-xs text-base-content/50">Videos in your library</p>
+    <p class="mt-1 text-xs text-base-content/50">{t('Videos in your library')}</p>
   </div>
   <div class="rounded-box border-[length:var(--border)] border-base-300/80 bg-base-200/40 p-5">
     <Globe class="h-5 w-5 text-secondary" />
     <p class="mt-4 text-2xl font-bold text-base-content">{overview?.inventory.totalChannels.toLocaleString() ?? '-'}</p>
-    <p class="mt-1 text-xs text-base-content/50">Channels followed</p>
+    <p class="mt-1 text-xs text-base-content/50">{t('Channels followed')}</p>
   </div>
   <div class="rounded-box border-[length:var(--border)] border-base-300/80 bg-base-200/40 p-5">
     <Clock class="h-5 w-5 text-success" />
     <p class="mt-4 text-2xl font-bold text-base-content">{overview ? formatBytes(overview.inventory.totalBytes) : '-'}</p>
-    <p class="mt-1 text-xs text-base-content/50">Ready to watch offline</p>
+    <p class="mt-1 text-xs text-base-content/50">{t('Ready to watch offline')}</p>
   </div>
 </section>

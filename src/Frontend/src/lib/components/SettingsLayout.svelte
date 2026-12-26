@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { translate } from '#lib/household.js';
   import { page } from '$app/state';
   import { afterNavigate } from '$app/navigation';
   import type { Snippet } from 'svelte';
@@ -67,11 +68,11 @@
     <a href={item.href} aria-current={current === item ? 'page' : undefined}
       class={['flex items-center gap-2.5 rounded-field px-3 py-2 text-sm font-medium',
         current === item ? 'bg-primary text-primary-content' : 'text-base-content/80 hover:bg-base-200']}>
-      <Icon class="size-4 shrink-0" />{item.label}
+      <Icon class="size-4 shrink-0" />{translate(data.preferences?.language,item.label)}
     </a>
   {:else}
     <span class="flex items-center gap-2.5 px-3 py-2 text-sm text-base-content/60">
-      <Icon class="size-4" />{item.label}
+      <Icon class="size-4" />{translate(data.preferences?.language,item.label)}
       <span class="badge badge-sm badge-ghost ml-auto">Planned</span>
     </span>
   {/if}
@@ -96,12 +97,12 @@
     <div>
       <button class="btn w-full justify-between xl:hidden" aria-expanded={expanded}
         aria-controls="settings-menu" onclick={() => expanded = !expanded}>
-        Settings / {current.label} <ChevronDown class={['size-4', expanded && 'rotate-180']} />
+        {translate(data.preferences?.language,'Settings')} / {translate(data.preferences?.language,current.label)} <ChevronDown class={['size-4', expanded && 'rotate-180']} />
       </button>
       <nav id="settings-menu" aria-label="Settings sections" class={['mt-2 xl:mt-0 xl:block', !expanded && 'hidden']}>
         {@render entry(overview)}
         {#each groups as group}
-          <h2 class="mb-1 mt-4 px-3 text-xs font-semibold uppercase tracking-wide text-base-content/60">{group.label}</h2>
+          <h2 class="mb-1 mt-4 px-3 text-xs font-semibold uppercase tracking-wide text-base-content/60">{translate(data.preferences?.language,group.label)}</h2>
           {#each group.items as item}
             {@render entry(item)}
           {/each}

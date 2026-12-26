@@ -1,5 +1,7 @@
 <script lang="ts">
   import '../app.css';
+  import ChildHome from '#lib/components/ChildHome.svelte';
+  import { translate, social } from '#lib/household.js';
   import { browsingHidden, discovery, loadBrowsingHistory, setDiscoveryAccount } from '#lib/discovery.svelte.js';
   import { listAccounts, type AccountSummary } from '#lib/api/accounts.js';
   import { loadPersonalLibrary } from '#lib/personalLibrary.svelte.js';
@@ -44,6 +46,32 @@
 
   let { children, data } = $props();
 
+  const t = (key:string) => translate(data.preferences?.language,key);
+  $effect(() => { document.documentElement.lang = data.preferences?.language ?? 'en'; });
+
+  // Report actual player activity, including the regular watch page and rooms.
+  onMount(() => {
+    const code = crypto.getRandomValues(new Uint32Array(4)).join('-');
+    let active = '';
+    function report() {
+      if (data.preferences?.self?.child) return;
+      const media = page.params.mediaGuid ?? (page.url.pathname === '/together' ? page.url.searchParams.get('media') : null);
+      const playing = media && !viewing.privateMode && [...document.querySelectorAll('video,audio')].some(el =>
+        el instanceof HTMLMediaElement && !el.paused && !el.ended && el.readyState >= 2);
+      if (active && (!playing || active !== media)) void social('pulse',{code,media:active,playing:false}).catch(()=>{});
+      active = playing ? media! : '';
+      if (active) void social('pulse',{code,media:active,playing:true}).catch(()=>{});
+    }
+    const timer = setInterval(report, 6000);
+    document.addEventListener('playing',report,true);
+    document.addEventListener('pause',report,true);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener('playing',report,true);
+      document.removeEventListener('pause',report,true);
+    };
+  });
+
   const primaryNavigation: NavItem[] = [
     { label: 'Home', icon: House, href: '/' }
   ];
@@ -71,6 +99,7 @@
   ];
 
   const accountNavigation: NavItem[] = [
+    { label: 'Sharing & household', icon: Users, href: '/household' },
     { label: 'Settings', icon: Cog, href: '/settings' }
   ];
 
@@ -84,7 +113,7 @@
   $effect(() => {
     const subject = data.user?.subject ?? '';
     setDiscoveryAccount(subject);
-    if (subject) void loadPersonalLibrary(subject);
+    if (subject && !data.preferences?.self?.child) void loadPersonalLibrary(subject);
   });
 
   $effect(() => {
@@ -246,7 +275,7 @@
           <Icon
             class={['h-5 w-5 shrink-0 transition', active ? '' : 'group-hover:text-primary']}
           />
-          <span>{label}</span>
+          <span>{t(label)}</span>
           {#if count}
             <span
               class="ml-auto rounded-full bg-base-300 px-2 py-0.5 text-[10px] font-semibold text-base-content/50"
@@ -278,13 +307,13 @@
       </div>
       <div class="border-t border-base-300/70 pt-3">
         <p class="mb-2 px-3 text-[10px] font-bold uppercase tracking-[0.08em] text-base-content/40">
-          Server
+          {t('Server')}
         </p>
         {@render navigationGroup(serverNavigation)}
       </div>
       <div class="border-t border-base-300/70 pt-3">
         <p class="mb-2 px-3 text-[10px] font-bold uppercase tracking-[0.08em] text-base-content/40">
-          You
+          {t('You')}
         </p>
         {@render navigationGroup(accountNavigation)}
       </div>
@@ -295,6 +324,9 @@
   </div>
 {/snippet}
 
+{#if data.preferences?.self?.child}
+  <ChildHome initial={data.preferences} />
+{:else}
 <header
   class="fixed inset-x-0 top-0 z-40 flex h-14 items-center border-b border-base-300/70 bg-base-100/95 px-3 backdrop-blur-xl sm:px-5"
 >
@@ -320,7 +352,7 @@
       <Search
         class="pointer-events-none absolute left-4 top-1/2 z-10 h-4 w-4 -translate-y-1/2 text-base-content/50"
       />
-      <input class="input w-full pl-11 pr-11 text-sm sm:pr-20" id="global-search" type="search" autocomplete="off" aria-label="Search your library" placeholder="Search your library, channels, comments..." bind:value={searchQuery} oninput={onSearchInput} onkeydown={onSearchKeydown} />
+      <input class="input w-full pl-11 pr-11 text-sm sm:pr-20" id="global-search" type="search" autocomplete="off" aria-label="Search your library" placeholder={t('Search your library, channels, comments...')} bind:value={searchQuery} oninput={onSearchInput} onkeydown={onSearchKeydown} />
       <kbd
         class="pointer-events-none absolute right-11 top-1/2 hidden -translate-y-1/2 rounded-field border-[length:var(--border)] border-base-content/20 bg-base-300/80 px-2 py-0.5 text-[10px] text-base-content/50 sm:block"
       >
@@ -418,13 +450,13 @@
   <div class="ml-auto flex shrink-0 items-center gap-1.5 pl-3 sm:gap-2">
     <a class="btn btn-sm btn-primary hidden text-xs sm:flex" href="/download">
       <Download class="mr-1.5 h-4 w-4" />
-      Download
+      {t('Download')}
     </a>
     <button type="button" class={['btn btn-sm', viewing.privateMode ? 'btn-primary' : 'btn-ghost']}
       aria-pressed={viewing.privateMode} aria-label="Private viewing"
       title="Private viewing in this tab" onclick={togglePrivateViewing}>
       <EyeOff class="h-4 w-4" />
-      {#if viewing.privateMode}<span class="hidden sm:inline">Private viewing</span>{/if}
+      {#if viewing.privateMode}<span class="hidden sm:inline">{t('Private viewing')}</span>{/if}
     </button>
     {#if data.user}
       <a
@@ -472,3 +504,4 @@
     {@render children()}
   </div>
 </main>
+{/if}

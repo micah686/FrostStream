@@ -1,3 +1,6 @@
+using WebAPI.Features.Household;
+using System.Threading.RateLimiting;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authorization;
@@ -30,6 +33,14 @@ public static class WebAPIModule
     {
         if (!builder.Services.TryAddModule(typeof(WebAPIModule))) return builder;
         builder.AddDeployment();
+        builder.Services.AddScoped<HouseholdClient>();
+        builder.Services.AddRateLimiter(options =>
+        {
+            options.RejectionStatusCode = 429;
+            options.AddPolicy("household-secrets", context => RateLimitPartition.GetFixedWindowLimiter(
+                context.Connection.RemoteIpAddress?.ToString() ?? "unknown", _ => new FixedWindowRateLimiterOptions
+                { PermitLimit = 10, Window = TimeSpan.FromMinutes(1) }));
+        });
 
         // Fail fast if the [Endpoint] attributes have drifted from the registry (the Finding-1 class
         // of bug). This is the single drift guard between attributes, the catalog, and seeding.
@@ -151,6 +162,8 @@ public static class WebAPIModule
         app.UseAuthentication();
         foreach (var pipeline in app.Services.GetServices<IApiSecurityPipeline>()) pipeline.Configure(app);
         app.UseAuthorization();
+        app.UseRateLimiter();
+        app.UseMiddleware<HouseholdGate>();
         app.MapControllers();
 
 

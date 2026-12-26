@@ -4,6 +4,9 @@ internal static class MediaFilesQueries
 {
     public static IReadOnlyDictionary<string, ProviderQuery> Statements { get; } = new Dictionary<string, ProviderQuery>(StringComparer.Ordinal)
     {
+        ["Household.Initialize"] = new(
+            "CREATE TABLE IF NOT EXISTS auth.household_records (record_key text PRIMARY KEY, payload text NOT NULL)",
+            "CREATE TABLE IF NOT EXISTS auth_household_records (record_key text PRIMARY KEY, payload text NOT NULL)"),
         ["Archive.Initialize"] = new(
             "CREATE TABLE IF NOT EXISTS discovery.archive_records (record_key text PRIMARY KEY, payload text NOT NULL)",
             "CREATE TABLE IF NOT EXISTS discovery_archive_records (record_key text PRIMARY KEY, payload text NOT NULL)"),

@@ -47,7 +47,10 @@ export const load: LayoutLoad = async ({ fetch, url }) => {
   }
 
   const session = (await response.json()) as AuthMeResponse;
+  const household = await fetch('/api/household/me', { cache: 'no-store' });
+  const preferences = household.ok ? await household.json() as import('#lib/household.js').Social : undefined;
   return {
+    preferences,
     capabilities,
     lite,
     accessManagementEnabled: !lite && capabilities.accessManagement.enabled && session.mode !== 'single-user',

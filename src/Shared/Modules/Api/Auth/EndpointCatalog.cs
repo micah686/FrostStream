@@ -190,6 +190,8 @@ public static class EndpointIds
     public const string CreatorMonitorListIgnoredMedia = "creator-monitor.list-ignored-media";
 
     // Media
+    public const string Social = "media.social";
+    public const string Household = "household.manage";
     public const string MediaStream = "media.stream";
     public const string MediaBranding = "media.branding";
     public const string MediaThumbnail = "media.thumbnail";
@@ -427,6 +429,8 @@ public static class EndpointCatalog
         new(EndpointIds.CreatorMonitorDelete, Bundles.CreatorMonitor),
         new(EndpointIds.CreatorMonitorListIgnoredMedia, Bundles.CreatorMonitor),
 
+        new(EndpointIds.Social, Bundles.Media),
+        new(EndpointIds.Household, Bundles.Management),
         new(EndpointIds.MediaStream, Bundles.Media),
         new(EndpointIds.MediaThumbnail, Bundles.Media),
         new(EndpointIds.MediaBranding, Bundles.Media),
