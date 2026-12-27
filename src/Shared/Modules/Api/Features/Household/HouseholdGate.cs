@@ -12,8 +12,9 @@ public sealed class HouseholdGate(RequestDelegate next, DeploymentOptions deploy
         var endpoint = context.GetEndpoint();
         var action = endpoint?.Metadata.GetMetadata<ControllerActionDescriptor>();
         var type = action?.ControllerTypeInfo.AsType();
-        if (deployment.Mode == DeploymentMode.Lite || type == null || type == typeof(SystemInfo.SystemCapabilitiesController) ||
-            type.Namespace == typeof(WebAPI.Features.Auth.Controllers.AuthController).Namespace ||
+        if ((deployment.Mode == DeploymentMode.Lite && BrowserSettings.From(context)?.LocalDefault == true) || type == null || type == typeof(SystemInfo.SystemCapabilitiesController) ||
+            (type.Namespace == typeof(WebAPI.Features.Auth.Controllers.AuthController).Namespace &&
+             type != typeof(WebAPI.Features.Auth.Controllers.AuthenticationSettingsController)) ||
             (type == typeof(HouseholdController) && action!.ActionName is not ("Open" or "Shared")) ||
             AuthConstants.FindSubject(context.User) is not { } subject)
         {

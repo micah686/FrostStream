@@ -48,6 +48,8 @@ public sealed class DiagnosticsController(ApplicationLog log, HealthCheckService
 {
     [HttpGet("diagnostics")]
     [Endpoint(EndpointIds.Diagnostics)]
+    [EndpointSummary("Read system diagnostics")]
+    [EndpointDescription("Returns service health and recent application log templates for callers with the system management permission.")]
     public async Task<IActionResult> Diagnostics(CancellationToken ct)
     {
         var report = await health.CheckHealthAsync(ct);
@@ -64,6 +66,8 @@ public sealed class DiagnosticsController(ApplicationLog log, HealthCheckService
 
     [HttpGet("releases")]
     [Endpoint(EndpointIds.ApplicationReleases)]
+    [EndpointSummary("Check for FrostStream releases")]
+    [EndpointDescription("Returns stable releases and installed version information for callers with the system management permission.")]
     public async Task<IActionResult> Releases(CancellationToken ct)
     {
         var installed = Assembly.GetEntryAssembly()?.GetCustomAttribute<AssemblyInformationalVersionAttribute>()

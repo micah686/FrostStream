@@ -9,6 +9,7 @@
     <ItemGroup>
         <PackageReference Include="FCastSenderSDKDotnet" />
         <PackageReference Include="Microsoft.AspNetCore.OpenApi" />
+        <PackageReference Include="Microsoft.AspNetCore.Authentication.OpenIdConnect" />
         <PackageReference Include="Microsoft.OpenApi" />
         <PackageReference Include="NodaTime.Serialization.SystemTextJson" />
         <PackageReference Include="Quartz" />

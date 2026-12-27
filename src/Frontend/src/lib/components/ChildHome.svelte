@@ -2,6 +2,8 @@
   import { onMount } from 'svelte';
   import { social,translate,viewingTime,captions,type Social } from '#lib/household.js';
   import { theme, themes, themeLabels, setTheme } from '#lib/stores/theme.js';
+  import { page } from '$app/state';
+  import { switchProfile } from '#lib/authentication.js';
   import { logout } from '#lib/api/http.js';
   import LanguageSelect from './LanguageSelect.svelte';
   let { initial }:{ initial:Social } = $props();
@@ -67,7 +69,8 @@
   <header class="flex items-center justify-between gap-3">
     <h1 class="text-2xl font-bold">{t('My videos')}</h1>
     <span class="badge badge-lg">{viewingTime(profile.remaining)} today</span>
-    <button class="btn" onclick={()=>logout()}>{t('Sign out')}</button>
+    {#if page.data.canSwitch}<button class="btn" onclick={() => switchProfile(page.data.loginMode)}>Switch profile</button>{/if}
+    {#if page.data.canLogout}<button class="btn" onclick={()=>logout()}>{t('Sign out')}</button>{/if}
   </header>
   <p role="status">{notice}</p>
   {#if chosen && ready===chosen}

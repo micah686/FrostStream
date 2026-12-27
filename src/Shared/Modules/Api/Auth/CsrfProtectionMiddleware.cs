@@ -15,7 +15,23 @@ public sealed class CsrfProtectionMiddleware(RequestDelegate next, ILogger<CsrfP
 
     public async Task InvokeAsync(HttpContext context, IAntiforgery antiforgery)
     {
-        if (RequiresValidation(context))
+        if (context.Features.Get<SessionSynchronizationResult>() is { Success: false })
+        {
+            context.Response.StatusCode = StatusCodes.Status503ServiceUnavailable;
+            return;
+        }
+
+        // Pre-login requests have no authenticated CSRF identity. Require a non-simple same-origin
+        // request. These endpoints never enable CORS.
+        if (context.Request.Path.StartsWithSegments("/api/auth/signin") && UnsafeMethods.Contains(context.Request.Method))
+        {
+            if (context.Request.Headers["X-FrostStream-Login"] != "1")
+            {
+                context.Response.StatusCode = 403;
+                return;
+            }
+        }
+        else if (RequiresValidation(context))
         {
             try
             {

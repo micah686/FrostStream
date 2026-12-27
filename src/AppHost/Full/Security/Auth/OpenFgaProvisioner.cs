@@ -207,6 +207,10 @@ public sealed class OpenFgaProvisioner(
             tuples.Add((allBundle, AuthConstants.BundleRelation, endpointObject));
         }
 
+        // Local viewing profiles get only library and playback endpoints.
+        foreach (var endpoint in EndpointCatalog.Endpoints.Where(BrowserRoles.ViewerEndpoint))
+            tuples.Add(($"group:{BrowserRoles.Viewers}#member", AuthConstants.InvokeRelation, AuthConstants.EndpointObject(endpoint.Id)));
+
         // Lock-out guard: the bootstrap admin group is granted the `:all` bundle, so it can always
         // invoke every endpoint — including the runtime bundle-management endpoints.
         tuples.Add(($"group:{_options.BootstrapAdminGroup}#member", AuthConstants.GranteeRelation, allBundle));

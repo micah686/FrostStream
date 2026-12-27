@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
 import ts from 'typescript';
 import { isHttpError, isRedirect } from '@sveltejs/kit';
-import { configureFrontendAccess, hasFrontendPermission, requiresLogin } from '../src/lib/frontendAccess.ts';
+import { requiresLogin } from '../src/lib/frontendAccess.ts';
 
 // Compile the production modules without introducing a separate frontend test framework.
 /** @param {string} path */
@@ -36,27 +36,24 @@ async function loadSession(mode, status = 200, singleUser = false, location = '/
       ? Response.json(capabilities(mode))
       : Response.json({ mode: singleUser ? 'single-user' : 'multi-user', profile, authenticated: true }, { status });
   } });
-  assert.deepEqual(calls, ['/api/system/capabilities', '/api/auth/me']);
+  assert.deepEqual(calls, ['/api/system/capabilities', '/api/auth/me', '/api/household/me']);
   return data;
 }
 
-test('capabilities select Lite independently of session mode and allow every permission decision', async () => {
+test('capabilities select Lite independently of login mode', async () => {
   const lite = await loadSession('Lite');
   assert.equal(lite.lite, true);
   assert.equal(lite.accessManagementEnabled, false);
   assert.equal(lite.user.name, 'Admin');
-  assert.equal(hasFrontendPermission(false), true);
-  assert.equal(requiresLogin(401), false);
+  assert.equal(requiresLogin(401), true);
   const full = await loadSession('Full');
   assert.equal(full.accessManagementEnabled, true);
-  assert.equal(hasFrontendPermission(false), false);
-  assert.equal(hasFrontendPermission(true), true);
   assert.equal(requiresLogin(401), true);
   assert.equal((await loadSession('Full', 200, true)).accessManagementEnabled, false);
 });
 
-test('Lite session failures remain errors while Full preserves login redirects and return paths', async () => {
-  await assert.rejects(() => loadSession('Lite', 401), err => isHttpError(err) && err.status === 401);
+test('both editions preserve login redirects and return paths', async () => {
+  await assert.rejects(() => loadSession('Lite', 401), err => isRedirect(err) && err.location === '/auth/login?returnTo=%2Flibrary%3Ftab%3DHistory');
   await assert.rejects(() => loadSession('Full', 401), err => isRedirect(err) && err.location === '/auth/login?returnTo=%2Flibrary%3Ftab%3DHistory');
   await assert.rejects(() => root.load({ fetch: async () => new Response('', { status: 503 }) }), err => isHttpError(err) && err.status === 503);
 });
@@ -66,7 +63,7 @@ test('direct access-management routes redirect only in Lite', async () => {
   await accessControl.load({ parent: async () => ({ lite: false }) });
 });
 
-test('API boundary suppresses Lite login and CSRF requests but preserves validation and Full behavior', async () => {
+test('API boundary protects writes in both editions and allows pre-login requests without a CSRF session', async () => {
   const previousWindow = globalThis.window;
   const previousFetch = globalThis.fetch;
   /** @type {{ input: RequestInfo | URL, init: RequestInit | undefined }[]} */
@@ -84,18 +81,16 @@ test('API boundary suppresses Lite login and CSRF requests but preserves validat
   try {
     http.installApiFetch();
     globalThis.fetch = window.fetch;
-    configureFrontendAccess(capabilities('Lite'));
-    await fetch('/api/test', { method: 'POST' });
+    await fetch('/api/auth/signin', { method: 'POST' });
     assert.equal(calls.length, 1);
+    assert.equal(new Headers(calls[0].init?.headers).get('X-FrostStream-Login'), '1');
     assert.equal(navigations.length, 0);
     status = 400;
     await assert.rejects(() => http.sendJson('/api/test', 'POST', {}), err => err instanceof Error && 'status' in err && err.status === 400 && err.message.includes('Name is required.'));
-    await http.logout();
-    assert.equal(calls.length, 2);
-    configureFrontendAccess(capabilities('Full'));
+    assert.equal(calls.length, 3);
     status = 200;
     await fetch('/api/test', { method: 'POST' });
-    assert.equal(calls[2].input, '/api/auth/csrf');
+    assert.equal(calls[1].input, '/api/auth/csrf');
     assert.equal(new Headers(calls[3].init?.headers).get('X-CSRF-TOKEN'), 'csrf-test');
     status = 401;
     await fetch('/api/test');
@@ -115,9 +110,7 @@ test('Lite navigation retains Admin across library, playback, search and adminis
     assert.equal(session.user.subject, profile.subject);
     assert.equal(session.user.name, 'Admin');
     assert.equal(session.lite, true);
-    assert.equal(hasFrontendPermission(false), true);
   }
   const full = await loadSession('Full', 200, false, '/admin/storage');
   assert.equal(full.accessManagementEnabled, true);
-  assert.equal(hasFrontendPermission(false), false);
 });

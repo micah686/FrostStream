@@ -7,7 +7,7 @@
   import OrganizeVideo from '#lib/components/library/OrganizeVideo.svelte';
   import { browsingHidden, discovery, isShort, loadBranding, type Branding } from '#lib/discovery.svelte.js';
   import CreditLink from '#lib/components/discovery/CreditLink.svelte';
-  import { requiresLogin, hasFrontendPermission } from '#lib/frontendAccess.js';
+  import { requiresLogin } from '#lib/frontendAccess.js';
   import { page } from '$app/state';
   import { tick, untrack } from 'svelte';
   import { goto } from '$app/navigation';
@@ -779,7 +779,7 @@
         streamError = 'Your session has expired. Log in again before playback.';
         return;
       }
-      if (!hasFrontendPermission(response.status !== 403)) {
+      if (response.status === 403) {
         streamError = 'You do not have permission to play this media.';
         return;
       }

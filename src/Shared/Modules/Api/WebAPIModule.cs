@@ -34,6 +34,7 @@ public static class WebAPIModule
         if (!builder.Services.TryAddModule(typeof(WebAPIModule))) return builder;
         builder.AddDeployment();
         builder.Services.AddScoped<HouseholdClient>();
+        builder.Services.AddBrowserAuthentication(builder.Configuration);
         builder.Services.AddRateLimiter(options =>
         {
             options.RejectionStatusCode = 429;
@@ -166,6 +167,7 @@ public static class WebAPIModule
             app.UseHttpsRedirection();
         }
         app.UseCors();
+        app.UseMiddleware<BrowserSettingsMiddleware>();
         app.UseAuthentication();
         foreach (var pipeline in app.Services.GetServices<IApiSecurityPipeline>()) pipeline.Configure(app);
         app.UseAuthorization();

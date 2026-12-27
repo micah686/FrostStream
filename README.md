@@ -6,6 +6,8 @@ Shared contracts, core, persistence and application modules implement product be
 
 See [Full deployment](src/AppHost/Full/Security/DEPLOYMENT.md), [Full security](src/AppHost/Full/Security/README.md) and [maintainer tooling](src/tooling/README.md).
 
+Choose a sign-in method under **Settings → Administration → Authentication**. See [authentication and profiles](src/docs/authentication.md) for local access, passwords, passkeys, SSO and trusted proxy setup.
+
 See [sharing and household controls](src/docs/household.md) for public links, rooms, child profiles and language preferences.
 
 | Directory | Responsibility |

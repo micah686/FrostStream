@@ -25,6 +25,9 @@ public sealed class BrowserAuthController(
     {
         var destination = LocalReturnPath.Normalize(returnTo ?? redirectTo);
 
+        if (BrowserSettings.From(HttpContext) != null)
+            return ProfileAuthentication.Login(HttpContext, destination);
+
         return Challenge(
             new AuthenticationProperties { RedirectUri = destination },
             BffAuthenticationDefaults.OpenIdConnectScheme);
@@ -32,11 +35,13 @@ public sealed class BrowserAuthController(
 
     [HttpPost("logout")]
     [HttpLogging(HttpLoggingFields.None)] // The response carries an ID token hint.
-    [Authorize(AuthenticationSchemes = BffAuthenticationDefaults.CookieScheme)]
+    [Authorize(Policy = AuthPolicies.Authenticated)]
     [EndpointSummary("Sign out the browser session")]
     [EndpointDescription("Revokes the server-side NATS KV authentication ticket and clears the opaque browser session cookie. Cookie-authenticated callers must provide a valid CSRF token.")]
     public async Task<IActionResult> Logout()
     {
+        if (BrowserSettings.From(HttpContext) is { Bundled: false })
+            return await ProfileAuthentication.LogoutAsync(HttpContext);
         var authentication = await HttpContext.AuthenticateAsync(BffAuthenticationDefaults.CookieScheme);
         string? sessionKey = null;
         authentication.Properties?.Items.TryGetValue(

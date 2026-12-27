@@ -13,6 +13,7 @@
   import { goto } from '$app/navigation';
   import { page } from '$app/state';
   import { Drawer } from '#lib/components/ui/index.js';
+  import { switchProfile } from '#lib/authentication.js';
   import { getJson, installApiFetch } from '#lib/api/http.js';
   import { initTheme } from '#lib/stores/theme.js';
   import { searchMedia, type SearchHit } from '#lib/api/search.js';
@@ -404,7 +405,9 @@
   </nav>
 {/snippet}
 
-{#if data.preferences?.self?.child}
+{#if data.signingIn}
+  {@render children()}
+{:else if data.preferences?.self?.child}
   <ChildHome initial={data.preferences} />
 {:else}
 <header
@@ -539,6 +542,10 @@
       {#if viewing.privateMode}<span class="hidden sm:inline">{t('Private viewing')}</span>{/if}
     </button>
     {#if data.user}
+      {#if data.canSwitch && !page.url.pathname.startsWith('/settings') && !page.url.pathname.startsWith('/admin/')}
+        <button class="btn btn-square btn-sm btn-ghost" title="Switch profile" aria-label="Switch profile"
+          onclick={() => switchProfile(data.loginMode)}><Users class="size-4" /></button>
+      {/if}
       {#key data.user.subject}<Inbox />{/key}
       <a
         href="/settings"

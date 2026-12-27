@@ -19,10 +19,14 @@ public sealed class NotificationsController(
 
     [HttpGet("inbox")]
     [Endpoint(EndpointIds.Inbox)]
+    [EndpointSummary("Read the current profile’s inbox")]
+    [EndpointDescription("Returns inbox notifications for the signed-in profile using the subject from the authenticated session.")]
     public Task<IActionResult> Inbox(CancellationToken ct) => AccessInbox([], ct);
 
     [HttpPost("inbox/read")]
     [Endpoint(EndpointIds.InboxRead)]
+    [EndpointSummary("Mark inbox notifications as read")]
+    [EndpointDescription("Marks up to 100 inbox notifications as read for the signed-in profile using the authenticated subject.")]
     public Task<IActionResult> MarkRead([FromBody] Guid[] ids, CancellationToken ct) => AccessInbox(ids, ct);
 
     private async Task<IActionResult> AccessInbox(Guid[] ids, CancellationToken ct)

@@ -19,6 +19,7 @@ public sealed class ViewingInsightsController(
     [HttpPost("/api/media/{mediaGuid:guid}/viewing-activity")]
     [Endpoint(EndpointIds.ViewingActivityRecord)]
     [EndpointSummary("Record playback activity for the current user")]
+    [EndpointDescription("Checks media access and records playback time against the profile identified by the current session.")]
     public async Task<IActionResult> Record(Guid mediaGuid, ViewingActivityBody body, CancellationToken ct)
     {
         var owner = AuthConstants.FindSubject(User);
@@ -37,6 +38,7 @@ public sealed class ViewingInsightsController(
     [HttpGet]
     [Endpoint(EndpointIds.ViewingInsightsPersonal)]
     [EndpointSummary("Get the current user's viewing insights")]
+    [EndpointDescription("Returns viewing activity for the authenticated profile over the requested time range and time zone.")]
     public Task<IActionResult> Personal([FromQuery] int days = 30, [FromQuery] string timeZone = "UTC", CancellationToken ct = default)
     {
         var owner = AuthConstants.FindSubject(User);
@@ -48,6 +50,7 @@ public sealed class ViewingInsightsController(
     [HttpGet("users")]
     [Endpoint(EndpointIds.ViewingInsightsUsers)]
     [EndpointSummary("Get combined or individual viewing insights across users")]
+    [EndpointDescription("Returns combined or individual profile activity for callers with permission to review viewing insights across users.")]
     public Task<IActionResult> Users([FromQuery] string? subject, [FromQuery] int days = 30,
         [FromQuery] string timeZone = "UTC", CancellationToken ct = default)
     {

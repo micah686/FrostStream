@@ -3,11 +3,12 @@
   import { page } from '$app/state';
   import { afterNavigate } from '$app/navigation';
   import type { Snippet } from 'svelte';
+  import { switchProfile } from '#lib/authentication.js';
   import { logout } from '#lib/api/http.js';
   import {
     Bell, ChartColumn, ChevronDown, Clock, CloudUpload, Cookie, Database,
     FileInput, FileSearch, KeyRound, ListMusic, LogOut, Palette, Play, Server,
-    SlidersHorizontal, SlidersVertical, Tag, Tags, User, Wrench
+    SlidersHorizontal, SlidersVertical, Tag, Tags, User, Users, Wrench
   } from '@lucide/svelte';
 
   let { data, children }: { data: import('../../routes/$types').LayoutData; children: Snippet } = $props();
@@ -37,6 +38,7 @@
       { label: 'Playback', icon: Play, href: '/profile/playback' }
     ] },
     { label: 'Administration', items: [
+      ...(data.canManageAuthentication ? [{ label: 'Authentication', icon: KeyRound, href: '/admin/authentication' }] : []),
       { label: 'Storage', icon: Database, href: '/admin/storage' },
       { label: 'Archive rules', icon: SlidersHorizontal, href: '/admin/archive' },
       ...(data.accessManagementEnabled ? [{ label: 'Access control', icon: KeyRound, href: '/admin/access-control' }] : []),
@@ -85,15 +87,22 @@
     <div>
       <h1 id="settings-title" class="text-2xl font-bold tracking-tight">Settings</h1>
       <p class="mt-1 text-sm text-base-content/60">
-        {data.user.name} · {data.lite ? 'Admin' : data.singleUser ? 'Owner' : 'Signed in'}
+        {data.user.name} · {data.canManageAuthentication ? 'Administrator' : 'Signed in'}
         {#if !data.lite && path.startsWith('/admin/')} · Server-wide settings require Owner{/if}
       </p>
     </div>
-    {#if !data.lite && !data.singleUser}
-      <button class="btn btn-sm btn-neutral" onclick={() => void logout()}>
-        <LogOut class="size-4" /> Sign out
-      </button>
-    {/if}
+    <div class="flex flex-wrap gap-2">
+      {#if data.canSwitch}
+        <button class="btn btn-sm btn-outline" onclick={() => switchProfile(data.loginMode)}>
+          <Users class="size-4" /> Switch profile
+        </button>
+      {/if}
+      {#if data.canLogout}
+        <button class="btn btn-sm btn-neutral" onclick={() => void logout()}>
+          <LogOut class="size-4" /> Sign out
+        </button>
+      {/if}
+    </div>
   </header>
   <div class="mt-6 grid grid-cols-1 gap-6 xl:grid-cols-[15rem_minmax(0,1fr)]">
     <div>

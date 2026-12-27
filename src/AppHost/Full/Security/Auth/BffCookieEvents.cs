@@ -11,6 +11,13 @@ public sealed class BffCookieEvents(
 {
     public override async Task ValidatePrincipal(CookieValidatePrincipalContext context)
     {
+        if (BrowserSettings.From(context.HttpContext) is { } settings &&
+            (!settings.Bundled || (settings.Epoch != Guid.Empty &&
+                context.Properties.GetString(ProfileAuthentication.EpochClaim) != settings.Epoch.ToString())))
+        {
+            context.RejectPrincipal();
+            return;
+        }
         if (context.Principal is null ||
             !context.Properties.Items.TryGetValue(BffAuthenticationDefaults.SessionKeyProperty, out var sessionKey) ||
             string.IsNullOrWhiteSpace(sessionKey))

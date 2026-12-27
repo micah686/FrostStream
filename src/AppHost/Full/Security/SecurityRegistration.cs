@@ -71,6 +71,9 @@ public static class SecurityRegistration
             {
                 options.ForwardDefaultSelector = context =>
                 {
+                    if (BrowserSettings.From(context) is { Bundled: false })
+                        return ProfileAuthentication.Select(context);
+
                     if (context.Request.Path.StartsWithSegments("/auth/logout", StringComparison.OrdinalIgnoreCase))
                         return BffAuthenticationDefaults.CookieScheme;
 
@@ -206,6 +209,12 @@ public static class SecurityRegistration
                     },
                     OnTicketReceived = async context =>
                     {
+                        if (BrowserSettings.From(context.HttpContext) is { } current &&
+                            (!current.Bundled || context.Properties?.GetString(ProfileAuthentication.EpochClaim) != current.Epoch.ToString()))
+                        {
+                            context.Fail("Sign-in configuration changed.");
+                            return;
+                        }
                         var accessToken = context.Properties?.GetTokenValue("access_token");
                         if (string.IsNullOrWhiteSpace(accessToken))
                         {

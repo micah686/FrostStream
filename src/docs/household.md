@@ -1,6 +1,6 @@
 # Sharing and household controls
 
-Open **Sharing & household** in the navigation or use **Share, recommend or watch together** under a video. Full uses accounts that have signed in to FrostStream. The management bundle grants household administration. Media permissions govern playback, rooms and recommendations. Lite has one owner, so it cannot distinguish household members or room hosts from guests on the same installation.
+Open **Sharing & household** in the navigation or use **Share, recommend or watch together** under a video. Full uses accounts that have signed in to FrostStream. The management bundle grants household administration. Media permissions govern playback, rooms and recommendations. Lite starts with one owner. Add [profiles](authentication.md) to distinguish household members and room hosts. Each profile appears here after first use.
 
 ## Public links
 
@@ -10,7 +10,7 @@ Set an expiration between one minute and one year and select playback, file down
 
 The viewer opens the link without a FrostStream account. A browser ticket lasts one hour. Reopen the link to renew access. Every new media request checks the link and its permissions again. Revoking a link prevents future requests. Disabling sharing suspends all links and enabling it restores unexpired links. To permanently withdraw a link, revoke it.
 
-Playback streams the original file, so browser codec support matters. Disabling downloads removes the file attachment option. Viewers can still copy bytes they receive. Revocation cannot recall data already delivered. Keep Lite on a trusted network. Anyone who can reach its normal interface has owner access.
+Playback streams the original file, so browser codec support matters. Disabling downloads removes the file attachment option. Viewers can still copy bytes they receive. Revocation cannot recall data already delivered. Keep installations using **None** on a trusted network. Anyone who can reach the normal interface can select the administrator.
 
 ## Watch Together and recommendations
 
