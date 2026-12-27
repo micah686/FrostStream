@@ -1,22 +1,24 @@
 <script lang="ts">
+  import { groups, moveEntry, normalizeSidebar, originalGroup, readSidebar, sidebarKey, type Group } from '#lib/sidebar.js';
+  import { onWatchStateChange } from '#lib/api/watchState.js';
   import Inbox from "#lib/components/Inbox.svelte";
   import '../app.css';
   import ChildHome from '#lib/components/ChildHome.svelte';
   import { translate, social } from '#lib/household.js';
   import { browsingHidden, discovery, loadBrowsingHistory, setDiscoveryAccount } from '#lib/discovery.svelte.js';
   import { listAccounts, type AccountSummary } from '#lib/api/accounts.js';
-  import { loadPersonalLibrary } from '#lib/personalLibrary.svelte.js';
+  import { favoriteChannels, loadPersonalLibrary } from '#lib/personalLibrary.svelte.js';
   import { togglePrivateViewing, viewing } from '#lib/viewing.svelte.js';
   import { onMount, untrack } from 'svelte';
   import { goto } from '$app/navigation';
   import { page } from '$app/state';
   import { Drawer } from '#lib/components/ui/index.js';
-  import { installApiFetch } from '#lib/api/http.js';
+  import { getJson, installApiFetch } from '#lib/api/http.js';
   import { initTheme } from '#lib/stores/theme.js';
   import { searchMedia, type SearchHit } from '#lib/api/search.js';
   import { accentFor, formatDuration, initialsFor } from '#lib/media.js';
   import {
-    Bookmark,
+    Bookmark, Check, ChevronDown, ChevronUp, GripVertical, SlidersHorizontal, Eye,
     ChartColumn,
     Clock,
     ListMusic,
@@ -41,8 +43,6 @@
   interface NavItem {
     label: string;
     icon: IconComponent;
-    href?: string;
-    count?: number;
   }
 
   let { children, data } = $props();
@@ -73,36 +73,85 @@
     };
   });
 
-  const primaryNavigation: NavItem[] = [
-    { label: 'Home', icon: House, href: '/' }
-  ];
+  const destinations = new Map<string, NavItem>([
+    ['/', { label: 'Home', icon: House }],
+    ['/library', { label: 'Library', icon: LayoutList }],
+    ['/library/creators', { label: 'Channels', icon: Users }],
+    ['/library?tab=Playlists', { label: 'Playlists', icon: ClipboardList }],
+    ['/library/organize', { label: 'Personal library', icon: LayoutList }],
+    ['/library/inbox', { label: 'Inbox', icon: LayoutList }],
+    ['/library/shorts', { label: 'Shorts', icon: LayoutList }],
+    ['/library/recommended', { label: 'Recommended', icon: LayoutList }],
+    ['/watch-later', { label: 'Watch Later', icon: Clock }],
+    ['/bookmarks', { label: 'Bookmarks', icon: Bookmark }],
+    ['/queue', { label: 'Queue', icon: ListMusic }],
+    ['/library?tab=History', { label: 'History', icon: History }],
+    ['/insights', { label: 'Viewing insights', icon: ChartColumn }],
+    ['/library?tab=Liked', { label: 'Liked', icon: Heart }],
+    ['/download', { label: 'Download', icon: Download }],
+    ['/jobs', { label: 'Jobs', icon: Server }],
+    ['/creators', { label: 'Creators', icon: Users }],
+    ['/household', { label: 'Sharing & household', icon: Users }],
+    ['/settings', { label: 'Settings', icon: Cog }],
+  ]);
 
-  const libraryNavigation: NavItem[] = [
-    { label: 'Library', icon: LayoutList, href: '/library' },
-    { label: 'Channels', icon: Users, href: '/library/creators' },
-    { label: 'Playlists', icon: ClipboardList, href: '/library?tab=Playlists' },
-    { label: 'Personal library', icon: LayoutList, href: '/library/organize' },
-    { label: 'Inbox', icon: LayoutList, href: '/library/inbox' },
-    { label: 'Shorts', icon: LayoutList, href: '/library/shorts' },
-    { label: 'Recommended', icon: LayoutList, href: '/library/recommended' },
-    { label: 'Watch Later', icon: Clock, href: '/watch-later' },
-    { label: 'Bookmarks', icon: Bookmark, href: '/bookmarks' },
-    { label: 'Queue', icon: ListMusic, href: '/queue' },
-    { label: 'History', icon: History, href: '/library?tab=History' },
-    { label: 'Viewing insights', icon: ChartColumn, href: '/insights' },
-    { label: 'Liked', icon: Heart, href: '/library?tab=Liked' }
-  ];
+  let sidebar = $state(normalizeSidebar());
+  let editing = $state(false);
+  let dragging = $state('');
+  let over = $state('');
+  let favorites = $state<(AccountSummary & { unreadCount: number })[]>([]);
+  const favoriteIds = $derived(favoriteChannels().join(','));
+  let revision = $state(0);
 
-  const serverNavigation: NavItem[] = [
-    { label: 'Download', icon: Download, href: '/download' },
-    { label: 'Jobs', icon: Server, href: '/jobs' },
-    { label: 'Creators', icon: Users, href: '/creators' }
-  ];
+  $effect(() => {
+    favorites = [];
+    sidebar = readSidebar(data.user?.subject ?? '');
+    editing = false;
+  });
 
-  const accountNavigation: NavItem[] = [
-    { label: 'Sharing & household', icon: Users, href: '/household' },
-    { label: 'Settings', icon: Cog, href: '/settings' }
-  ];
+  function persist() {
+    try { localStorage.setItem(sidebarKey(data.user?.subject ?? ''), JSON.stringify(sidebar)); }
+    catch { /* Keep the current session usable without storage. */ }
+  }
+
+  function toggle(group: string) {
+    sidebar.collapsed = sidebar.collapsed.includes(group)
+      ? sidebar.collapsed.filter(name => name !== group) : [...sidebar.collapsed, group];
+    persist();
+  }
+
+  function move(url: string, group: Group, index: number) {
+    moveEntry(sidebar, url, group, index);
+    dragging = over = '';
+    persist();
+  }
+
+  onMount(() => {
+    const unsubscribe = onWatchStateChange(state => {
+      if (state.completed || !state.positionSeconds) revision++;
+    });
+    const refresh = () => { revision++; };
+    window.addEventListener('focus', refresh);
+    return () => { unsubscribe(); window.removeEventListener('focus', refresh); };
+  });
+
+  $effect(() => {
+    const ids = favoriteIds;
+    const subject = data.user?.subject;
+    revision;
+    let active = true;
+    if (!subject || !ids || data.preferences?.self?.child) {
+      favorites = [];
+      return;
+    }
+    const requests = ids.split(',').map(id =>
+      getJson<AccountSummary & { unreadCount: number }>(`/api/metadata/accounts/${id}`));
+    void Promise.allSettled(requests).then(results => {
+      if (active) favorites = results.flatMap(result =>
+        result.status === 'fulfilled' && result.value?.accountName ? [result.value] : []);
+    });
+    return () => { active = false; };
+  });
 
   let drawerOpen = $state(false);
 
@@ -128,16 +177,12 @@
     drawerOpen = false;
   };
 
-  const isActive = (item: NavItem) => {
-    if (item.href === undefined) {
-      return false;
-    }
-
-    if (item.href === '/settings') {
+  const isActive = (href: string) => {
+    if (href === '/settings') {
       return /^\/(settings|profile|admin)(\/|$)/.test(page.url.pathname);
     }
 
-    const target = new URL(item.href, page.url.href);
+    const target = new URL(href, page.url.href);
     if (page.url.pathname === target.pathname && page.url.search === target.search) {
       return true;
     }
@@ -260,69 +305,103 @@
 
 <svelte:window onkeydown={onGlobalKeydown} />
 
-{#snippet navigationGroup(items: NavItem[])}
-  <ul class="menu w-full gap-1 p-0 [--menu-active-bg:var(--color-primary)] [--menu-active-fg:var(--color-primary-content)]">
-    {#each items as item}
-      {@const { label, icon: Icon, href, count } = item}
-      {@const active = isActive(item)}
-      {@const itemClass = [
-        'group flex min-h-10 w-full items-center gap-3 px-3 text-left text-sm font-medium transition',
-        active
-          ? 'menu-active'
-          : 'text-base-content/70 hover:bg-base-200 hover:text-base-content'
-      ]}
-      <li>
-        {#snippet itemContent()}
-          <Icon
-            class={['h-5 w-5 shrink-0 transition', active ? '' : 'group-hover:text-primary']}
-          />
-          <span>{t(label)}</span>
-          {#if count}
-            <span
-              class="ml-auto rounded-full bg-base-300 px-2 py-0.5 text-[10px] font-semibold text-base-content/50"
-            >
-              {count}
-            </span>
-          {/if}
-        {/snippet}
-        {#if href}
-          <a {href} onclick={closeDrawer} class={itemClass} aria-current={active ? 'page' : undefined}>
-            {@render itemContent()}
-          </a>
-        {:else}
-          <button type="button" onclick={closeDrawer} class={itemClass}>
-            {@render itemContent()}
-          </button>
-        {/if}
-      </li>
-    {/each}
-  </ul>
+{#snippet heading(name: string)}
+  <button class="flex w-full items-center gap-2 rounded-field px-3 py-2 text-xs font-semibold text-base-content/65 hover:bg-base-200"
+    aria-expanded={!sidebar.collapsed.includes(name)} onclick={() => toggle(name)}>
+    {t(name)}
+    {#if name === 'More' && sidebar.order.More.some(isActive)}
+      <span class="size-1.5 rounded-full bg-primary"></span>
+    {/if}
+    <ChevronDown class={['ml-auto size-4 transition-transform', sidebar.collapsed.includes(name) && '-rotate-90']} />
+  </button>
 {/snippet}
 
 {#snippet sidebarContent()}
-  <div class="flex h-full flex-col">
-    <div class="space-y-4 p-2">
-      {@render navigationGroup(primaryNavigation)}
-      <div class="border-t border-base-300/70 pt-4">
-        {@render navigationGroup(libraryNavigation)}
-      </div>
-      <div class="border-t border-base-300/70 pt-3">
-        <p class="mb-2 px-3 text-[10px] font-bold uppercase tracking-[0.08em] text-base-content/40">
-          {t('Server')}
-        </p>
-        {@render navigationGroup(serverNavigation)}
-      </div>
-      <div class="border-t border-base-300/70 pt-3">
-        <p class="mb-2 px-3 text-[10px] font-bold uppercase tracking-[0.08em] text-base-content/40">
-          {t('You')}
-        </p>
-        {@render navigationGroup(accountNavigation)}
-      </div>
+  <nav class="space-y-2 p-2">
+    <div class="flex items-center justify-between px-1">
+      <button class="btn btn-ghost btn-xs gap-2" aria-pressed={editing} onclick={() => editing = !editing}>
+        {#if editing}<Check class="size-4" />Done{:else}<SlidersHorizontal class="size-4" />Customize{/if}
+      </button>
+      {#if editing}
+        <button class="btn btn-xs btn-ghost" onclick={() => { sidebar = normalizeSidebar(); persist(); }}>Reset</button>
+      {/if}
     </div>
-    <div class="mt-auto border-t border-base-300/70 p-4 text-xs text-base-content/40">
-      FrostStream preview
-    </div>
-  </div>
+    {#if editing}<p class="px-2 text-xs text-base-content/65">Drag to reorder or use the arrows. Move links to More to tuck them away.</p>{/if}
+    {#each groups as group}
+      {@const entries = sidebar.order[group]}
+      {#if entries.length || editing}
+        <section class:border-t={group !== 'Home'} class="border-base-300/70 pt-1">
+          {#if editing}
+            <button class={['w-full rounded-field p-2 text-left text-xs font-semibold', over === group && 'bg-primary/20']}
+              title={`Drop links here to move to ${group}`}
+              ondragover={event => { event.preventDefault(); over = group; }}
+              ondrop={event => { event.preventDefault(); move(dragging, group, entries.length); }}>
+              {t(group)}
+            </button>
+          {:else if group !== 'Home'}
+            {@render heading(group)}
+          {/if}
+          {#if editing || !sidebar.collapsed.includes(group)}
+            <ul>
+              {#each entries as href, i (href)}
+                {@const item = destinations.get(href)!}
+                {@const Icon = item.icon}
+                {@const label = t(item.label)}
+                <li>
+                  {#if editing}
+                    <div class={['flex items-center rounded-field py-1 text-xs', over === href && 'bg-primary/20']}>
+                      <button draggable="true" class="flex min-h-9 min-w-0 flex-1 cursor-grab items-center gap-1 text-left"
+                        aria-label={`Drag ${label}`} ondragstart={event => { dragging = href; event.dataTransfer?.setData('text/plain', href); }}
+                        ondragend={() => { dragging = over = ''; }}
+                        ondragover={event => { event.preventDefault(); over = href; }}
+                        ondrop={event => { event.preventDefault(); move(dragging, group, i); }}>
+                        <GripVertical class="size-4 shrink-0 opacity-60"/>{label}
+                      </button>
+                      <button class="btn btn-ghost btn-xs btn-square" disabled={!i} aria-label={`Move ${label} up`} onclick={() => move(href,group,i-1)}><ChevronUp class="size-4"/></button>
+                      <button class="btn btn-ghost btn-xs btn-square" disabled={i === entries.length-1} aria-label={`Move ${label} down`} onclick={() => move(href,group,i+1)}><ChevronDown class="size-4"/></button>
+                      {#if group === 'More'}
+                        <button class="btn btn-ghost btn-xs btn-square" aria-label={`Restore ${label}`} title="Restore" onclick={() => move(href,originalGroup(href),Infinity)}><Eye class="size-4"/></button>
+                      {:else}
+                        <button class="btn btn-ghost btn-xs btn-square" aria-label={`Move ${label} to More`} title="Move to More" onclick={() => move(href,'More',Infinity)}><EyeOff class="size-4"/></button>
+                      {/if}
+                    </div>
+                  {:else}
+                    {@const active = isActive(href)}
+                    <a {href} onclick={closeDrawer} aria-current={active ? 'page' : undefined}
+                      class={['flex min-h-10 items-center gap-3 rounded-field px-3 text-sm font-medium',
+                        active ? 'bg-primary text-primary-content' : 'text-base-content/75 hover:bg-base-200']}>
+                      <Icon class="size-5 shrink-0"/>{label}
+                    </a>
+                  {/if}
+                </li>
+              {/each}
+            </ul>
+          {/if}
+        </section>
+      {/if}
+      {#if group === 'Home' && favorites.length && !editing}
+        <section class="border-t border-base-300/70 pt-1">
+          {@render heading('Favorites')}
+          {#if !sidebar.collapsed.includes('Favorites')}
+            {#each favorites as account (account.accountId)}
+              {@const href = '/channel/'+account.accountId}
+              <a {href} onclick={closeDrawer} aria-current={page.url.pathname === href ? 'page' : undefined}
+                class="flex items-center gap-2 rounded-field px-3 py-2 text-sm hover:bg-base-200 aria-[current=page]:bg-primary/15">
+                <span class="relative grid size-6 shrink-0 place-items-center overflow-hidden rounded-full bg-base-300 text-xs">
+                  {initialsFor(account.accountName)}
+                  {#if account.avatarStoragePath}
+                    <img alt="" class="absolute inset-0 size-full object-cover" src={`/api/media/watch/accounts/${account.accountId}/avatar`} onerror={hideBrokenImage}/>
+                  {/if}
+                </span>
+                <span class="truncate">{account.accountName}</span>
+                <span class="badge badge-sm ml-auto" title="Unwatched videos">{account.unreadCount}</span>
+              </a>
+            {/each}
+          {/if}
+        </section>
+      {/if}
+    {/each}
+  </nav>
 {/snippet}
 
 {#if data.preferences?.self?.child}

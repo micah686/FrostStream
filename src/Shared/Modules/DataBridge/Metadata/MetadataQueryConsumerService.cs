@@ -235,7 +235,7 @@ public sealed class MetadataQueryConsumerService(
     {
         try
         {
-            var item = await WithQuery(query => query.GetAccountAsync(context.Message.AccountId));
+            var item = await WithQuery(query => query.GetAccountAsync(context.Message.AccountId, context.Message.OwnerSubject));
             if (item is not null)
                 item = await AttachAccountNoteAsync(item, context.Message.OwnerSubject);
 

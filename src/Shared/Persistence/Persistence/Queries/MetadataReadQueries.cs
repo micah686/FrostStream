@@ -425,9 +425,12 @@ internal static class MetadataReadQueries
                 a.account_description,
                 a.avatar_storage_path,
                 a.banner_storage_path,
-                COUNT(mm.id) AS media_count
+                COUNT(mm.id) AS media_count,
+                COUNT(mm.id) - COUNT(w.media_guid) AS unread_count
             FROM metadata.accounts a
             LEFT JOIN metadata.media_metadata mm ON mm.account_id = a.id
+            LEFT JOIN media.watch_states w ON w.media_guid = mm.media_guid
+                AND w.owner_subject = @owner_subject AND w.completed
             WHERE a.id = @account_id
             GROUP BY a.id
             """,
@@ -444,9 +447,12 @@ internal static class MetadataReadQueries
                 a.account_description,
                 a.avatar_storage_path,
                 a.banner_storage_path,
-                COUNT(mm.id) AS media_count
+                COUNT(mm.id) AS media_count,
+                COUNT(mm.id) - COUNT(w.media_guid) AS unread_count
             FROM metadata_accounts a
             LEFT JOIN metadata_media_metadata mm ON mm.account_id = a.id
+            LEFT JOIN media_watch_states w ON w.media_guid = mm.media_guid
+                AND w.owner_subject = @owner_subject AND w.completed
             WHERE a.id = @account_id
             GROUP BY a.id
             """),

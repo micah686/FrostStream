@@ -25,7 +25,7 @@
     try {
       const result = ids ? await sendJson<{items:Item[]}>(url+'/read','POST',ids)
         : await getJson<{items:Item[]}>(url);
-      items = result.items;
+      items = result.items ?? [];
       failed = false;
     } catch { failed = true; }
     finally { busy = false; }

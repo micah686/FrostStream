@@ -32,6 +32,7 @@ public sealed record MetadataCardDto
 
 public sealed record AccountDto
 {
+    public long UnreadCount { get; init; }
     public required long AccountId { get; init; }
     public required string Platform { get; init; }
     public required string AccountName { get; init; }

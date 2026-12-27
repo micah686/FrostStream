@@ -22,7 +22,7 @@ interface VideoPreferences {
   dismissed?: boolean;
 }
 
-interface ChannelPreferences { tags?: string[]; followed?: boolean; allowShorts?: boolean }
+interface ChannelPreferences { favorite?: boolean; tags?: string[]; followed?: boolean; allowShorts?: boolean }
 
 export const matchFields = {
   title: 'Title', description: 'Description', creator: 'Creator', platform: 'Platform', tag: 'Personal tag'
@@ -164,13 +164,15 @@ export const playlistPreferences = (id: string) => records['library-playlist'][g
 export const libraryRules = () => Object.entries(records['library-rule']);
 
 export const channelPreferences = (id?: number) => id == null ? undefined : records['library-channel'][String(id)];
+export const favoriteChannels = () => Object.entries(records["library-channel"])
+  .filter(([, settings]) => settings.favorite).map(([id]) => Number(id));
 export const followedChannels = () => Object.entries(records['library-channel'])
   .filter(([, settings]) => settings.followed).map(([id]) => Number(id));
 
 export function updateChannel(id: number, patch: ChannelPreferences) {
   return update('library-channel', String(id), (current) => {
     const next = { ...current, ...patch };
-    return next.followed || next.allowShorts || next.tags?.length ? next : null;
+    return next.favorite || next.followed || next.allowShorts || next.tags?.length ? next : null;
   });
 }
 
@@ -204,7 +206,7 @@ export function updateTags(kind: 'video' | 'channel', id: string, tags: string[]
     if (next.length > 50) throw new Error('Use up to 50 personal tags per video or channel.');
     const video = current as VideoPreferences | undefined;
     const channel = current as ChannelPreferences | undefined;
-    return next.length || video?.pinned || video?.dismissed || video?.scheduledAt || channel?.followed || channel?.allowShorts ? { ...current, tags: next } : null;
+    return next.length || video?.pinned || video?.dismissed || video?.scheduledAt || channel?.favorite || channel?.followed || channel?.allowShorts ? { ...current, tags: next } : null;
   });
 }
 

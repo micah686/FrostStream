@@ -1,4 +1,5 @@
 <script lang="ts">
+  import CardAppearance from '#lib/components/CardAppearance.svelte';
 import LanguageSelect from '#lib/components/LanguageSelect.svelte';
 import { page } from '$app/state';
 import { Code2, Palette } from '@lucide/svelte';
@@ -91,3 +92,5 @@ import { customCssEnabled, theme, themes, themeLabels, setCustomCssEnabled, setT
     </div>
   </div>
 </section>
+
+<CardAppearance />

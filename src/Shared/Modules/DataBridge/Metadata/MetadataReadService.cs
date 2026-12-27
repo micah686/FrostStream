@@ -264,9 +264,10 @@ public sealed class MetadataReadService(ApplicationDatabase dataSource) : IMetad
         return new AccountsListResult(items, nextCursor, hasMore);
     }
 
-    public async Task<AccountDto?> GetAccountAsync(long accountId, CancellationToken ct = default)
+    public async Task<AccountDto?> GetAccountAsync(long accountId, string? ownerSubject = null, CancellationToken ct = default)
     {
         await using var command = dataSource.CreateCommand(dataSource.Sql("MetadataReadService.GetAccountAsync.1"));
+        command.Parameters.AddWithValue("@owner_subject", ownerSubject ?? string.Empty);
         command.Parameters.AddWithValue("@account_id", accountId);
 
         await using var reader = await command.ExecuteReaderAsync(ct);
@@ -286,6 +287,7 @@ public sealed class MetadataReadService(ApplicationDatabase dataSource) : IMetad
             Description = GetNullableString(reader, "account_description"),
             AvatarStoragePath = GetNullableString(reader, "avatar_storage_path"),
             BannerStoragePath = GetNullableString(reader, "banner_storage_path"),
+            UnreadCount = GetInt64(reader, "unread_count"),
             MediaCount = GetInt64(reader, "media_count")
         };
     }

@@ -40,7 +40,7 @@ test('profile overview displays account details and navigation', async ({ page }
   await expect(page.getByText('user-123')).toBeVisible();
   await expect(page.getByText('viewers')).toBeVisible();
   const sections = page.getByLabel('Settings sections');
-  await expect(sections.getByRole('link', { name: 'Overview' })).toHaveAttribute('aria-current', 'page');
+  await expect(sections.getByRole('link', { name: 'Overview', exact: true })).toHaveAttribute('aria-current', 'page');
   await sections.getByRole('link', { name: 'Appearance' }).click();
   await expect(sections.getByRole('link', { name: 'Appearance' })).toHaveAttribute('aria-current', 'page');
 });
@@ -189,10 +189,10 @@ test('settings group personal and server pages in one menu', async ({ page }) =>
   ]);
   await expect(menu.getByRole('link')).toHaveText([
     'Overview', 'Playlists', 'Notes', 'Config sets', 'Option presets', 'Cookie management',
-    'Appearance', 'Notifications', 'Storage', 'Access control', 'Metadata', 'Import',
-    'Statistics', 'Workers', 'Media tools', 'Backups', 'Schedules'
+    'Appearance', 'Data transfer', 'Notifications', 'Playback', 'Storage', 'Archive rules', 'Access control', 'Metadata', 'Import',
+    'Statistics', 'User viewing insights', 'System overview', 'Workers', 'Media tools', 'Backups', 'Schedules'
   ]);
-  await expect(menu.getByText('Planned')).toHaveCount(3);
+  await expect(menu.getByText('Planned')).toHaveCount(1);
   await menu.getByRole('link', { name: 'Storage' }).click();
   await expect(menu.getByRole('link', { name: 'Storage' })).toHaveAttribute('aria-current', 'page');
   await menu.getByRole('link', { name: 'Notes' }).click();

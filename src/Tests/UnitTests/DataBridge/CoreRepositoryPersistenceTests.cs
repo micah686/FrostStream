@@ -435,6 +435,10 @@ public sealed class CoreRepositoryPersistenceTests
             response = (await bus.InvokeAsync<WatchStateUpsertRequest, WatchStateResponse>(WatchStateSubjects.Upsert, request with { Completed = false })).ShouldNotBeNull();
             response.State!.WatchedAt.ShouldBeNull();
             (await bus.InvokeAsync<WatchStateGetRequest, WatchStateResponse>(WatchStateSubjects.Get, new() { OwnerSubject = "bob", MediaGuid = media }))!.State!.Completed.ShouldBeTrue();
+            var reader = new MetadataReadService(f.Database);
+            var accountId = (await reader.GetDetailAsync(media)).ShouldNotBeNull().Account.AccountId;
+            (await reader.GetAccountAsync(accountId, "alice")).ShouldNotBeNull().UnreadCount.ShouldBe(1);
+            (await reader.GetAccountAsync(accountId, "bob")).ShouldNotBeNull().UnreadCount.ShouldBe(0);
             var like = new MediaLikeStateRequest { OwnerSubject = "alice", MediaGuid = media };
             (await bus.InvokeAsync<MediaLikeStateRequest, MediaLikeStateResponse>(MediaLikeSubjects.Like, like))!.State!.LikedAt.ShouldBe(Timestamp);
             (await bus.InvokeAsync<MediaLikeListRequest, MediaLikeListResponse>(MediaLikeSubjects.List, new() { OwnerSubject = "alice" }))!.Items.Count.ShouldBe(1);

@@ -15,7 +15,7 @@ public interface IMetadataReadService
 
     Task<AccountsListResult> ListAccountsAsync(int pageSize, string? after, string? platform, CancellationToken ct = default, string? query = null);
 
-    Task<AccountDto?> GetAccountAsync(long accountId, CancellationToken ct = default);
+    Task<AccountDto?> GetAccountAsync(long accountId, string? ownerSubject = null, CancellationToken ct = default);
 
     Task<TaxonomyListResult> ListTaxonomyAsync(MetadataTaxonomyKind kind, int pageSize, int pageOffset, string? search, CancellationToken ct = default);
 }

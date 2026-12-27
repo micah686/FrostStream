@@ -368,10 +368,10 @@ I would retain FrostStream's existing SvelteKit and DaisyUI foundation, includin
 
 | ID | UI improvement | Priority | Suggested implementation | Implemented |
 |---|---|---|---|---|
-| UI-01 | Reorderable sidebar | 🟢 | Drag navigation entries into a preferred order. | ❌ |
-| UI-02 | Hideable navigation entries | 🟢 | Move infrequently used destinations under More. | ❌ |
-| UI-03 | Favorite channels in sidebar | 🟢 | Display selected creators with their avatars and unread counts. | ❌ |
-| UI-04 | Collapsible navigation groups | 🟢 | Group personal library, discovery, downloads and administration. | ❌ |
+| UI-01 | Reorderable sidebar | 🟢 | Drag navigation entries into a preferred order. | ✅ |
+| UI-02 | Hideable navigation entries | 🟢 | Move infrequently used destinations under More. | ✅ |
+| UI-03 | Favorite channels in sidebar | 🟢 | Display selected creators with their avatars and unread counts. | ✅ |
+| UI-04 | Collapsible navigation groups | 🟢 | Group personal library, discovery, downloads and administration. | ✅ |
 | UI-05 | Configurable card density | 🟢 | Compact, Comfortable and Large layouts. | ✅ |
 | UI-06 | Configurable watched appearance | 🟢 | Choose between dimming, checkmarks, hiding or normal presentation. | ✅ |
 | UI-07 | Mobile navigation selector | 🟡 | Replace crowded settings navigation with a compact section selector on narrow screens. | ❌ |
