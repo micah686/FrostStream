@@ -15,11 +15,11 @@ Features marked Partial in the master column remain here because only related fu
 | --- | --- | :---: | :---: | :---: | :---: |
 | LIB-01 | Watch Later | ❌ | ✅ | Yes | - |
 | LIB-02 | Scheduled watching | ❌ | ✅ | Yes | - |
-| LIB-03 | Personal video tags | ❌ | ✅ | Yes | - |
-| LIB-04 | Personal channel tags | ❌ | ✅ | Yes | - |
-| LIB-05 | Inherited tags | ❌ | ✅ | Yes | - |
-| LIB-06 | Bulk tagging | ❌ | ✅ | Yes | - |
-| LIB-07 | Automatic tagging rules | ❌ | ✅ | Yes | - |
+| LIB-03 | Personal video tags | ❌ | ✅ | Yes | ✅ |
+| LIB-04 | Personal channel tags | ❌ | ✅ | Yes | ✅ |
+| LIB-05 | Inherited tags | ❌ | ✅ | Yes | ✅ |
+| LIB-06 | Bulk tagging | ❌ | ✅ | Yes | ✅ |
+| LIB-07 | Automatic tagging rules | ❌ | ✅ | Yes | ✅ |
 | LIB-08 | Smart playlists | Partial | ✅ | Partial | - |
 | LIB-09 | Pin videos | ❌ | ✅ | Yes | - |
 | LIB-10 | Dismissed videos | ❌ | ✅ | Yes | - |
