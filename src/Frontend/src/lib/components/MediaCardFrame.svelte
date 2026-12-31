@@ -1,23 +1,26 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
-  import { Check, Play } from '@lucide/svelte';
+  import { Check, Music2, Play } from '@lucide/svelte';
   import { getWatchState, type WatchState } from '#lib/api/watchState.js';
   import { accentFor, formatDuration, initialsFor } from '#lib/media.js';
   import { viewing } from '#lib/viewing.svelte.js';
   import { effectiveTags, videoPreferences } from '#lib/personalLibrary.svelte.js';
-  import { browsingHidden, discovery, loadBranding, type Branding } from '#lib/discovery.svelte.js';
+  import { browsingHidden, browsingWatchState, discovery, isShort, loadBranding, type Branding } from '#lib/discovery.svelte.js';
   import OrganizeVideo from './library/OrganizeVideo.svelte';
+  import CardPreview from './library/CardPreview.svelte';
+  import CardTagPicker from './library/CardTagPicker.svelte';
   import MediaActions from './MediaActions.svelte';
 
   let {
-    mediaGuid, title, creator, accountId, description, videoWidth, videoHeight, wasLive, explicitShorts = false, continueWatching = false, duration = null, thumbnail = null, platform,
-    href = `/watch/${mediaGuid}`, initialWatchState, children
+    mediaGuid, title, creator, accountId, description, audioOnly, videoWidth, videoHeight, wasLive, explicitShorts = false, continueWatching = false, duration = null, thumbnail = null, platform,
+    href = `/watch/${mediaGuid}`, initialWatchState, showWatchState = false, selected = false, onselect, children
   }: {
     mediaGuid: string;
     title: string;
     creator: string;
     accountId?: number;
     description?: string | null;
+    audioOnly?: boolean;
     videoWidth?: number | null;
     videoHeight?: number | null;
     wasLive?: boolean;
@@ -28,13 +31,18 @@
     platform?: string;
     href?: string;
     initialWatchState?: Pick<WatchState, 'completed' | 'positionSeconds' | 'durationSeconds'>;
+    showWatchState?: boolean;
+    selected?: boolean;
+    onselect?: (selected: boolean) => void;
     children?: Snippet<[string]>;
   } = $props();
 
-  const media = $derived({ mediaGuid, title, description, videoWidth, videoHeight, wasLive, durationSeconds: duration,
+  const media = $derived({ mediaGuid, title, description, audioOnly, videoWidth, videoHeight, wasLive, durationSeconds: duration,
     account: { accountId, accountName: creator, platform } });
   const tags = $derived(effectiveTags(media).all);
-  const hidden = $derived(browsingHidden(media, explicitShorts ? 'shorts' : continueWatching ? 'continue' : 'browse'));
+  const hidden = $derived(browsingHidden(media, explicitShorts ? 'shorts' : continueWatching ? 'continue' : 'browse', showWatchState));
+  const vertical = $derived(explicitShorts || isShort(media));
+  let hoverPreview = $state(false);
   let branding = $state<Branding | null>(null);
   let cardElement = $state<HTMLElement | null>(null);
   const displayTitle = $derived(branding?.title || title);
@@ -56,7 +64,7 @@
   });
 
   let fetchedState = $state<WatchState | null>(null);
-  const watchState = $derived(initialWatchState ?? fetchedState);
+  const watchState = $derived(browsingWatchState(mediaGuid) ?? initialWatchState ?? fetchedState);
   const watched = $derived(watchState?.completed === true);
   const appearance = $derived(viewing.appearance.watched);
   const total = $derived(watchState?.durationSeconds ?? duration ?? 0);
@@ -64,7 +72,7 @@
 
   $effect(() => {
     const guid = mediaGuid;
-    if (initialWatchState || hidden) return;
+    if (initialWatchState || browsingWatchState(guid) || hidden) return;
     let active = true;
     void getWatchState(guid).then((result) => {
       if (active) fetchedState = result;
@@ -73,28 +81,30 @@
   });
 </script>
 
-{#if !hidden && !(watched && appearance === 'hide')}
+{#if !hidden && !(watched && appearance === 'hide' && !showWatchState)}
   <article class="group min-w-0" bind:this={cardElement}>
-    <div class="relative">
+    <div class="relative" onpointerenter={(event) => hoverPreview = event.pointerType === 'mouse'}
+      onpointerleave={() => hoverPreview = false} role="presentation">
       <a {href} aria-label={`Play ${displayTitle}`}
-        class={`relative block ${explicitShorts ? 'aspect-[9/16]' : 'aspect-video'} w-full overflow-hidden rounded-box bg-gradient-to-br ${accentFor(mediaGuid)} shadow-lg shadow-black/20`}>
+        class={`relative block ${vertical ? 'aspect-[9/16] max-w-52' : audioOnly ? 'aspect-square max-w-60' : 'aspect-video'} w-full overflow-hidden rounded-box bg-gradient-to-br ${accentFor(mediaGuid)} shadow-lg shadow-black/20`}>
         <span class="absolute inset-0 grid place-items-center text-3xl font-black text-base-content/30">
-          {initialsFor(creator)}
+          {#if audioOnly}<Music2 class="size-10" />{:else}{initialsFor(creator)}{/if}
         </span>
         {#if displayThumbnail}
-          {#key displayThumbnail}<img src={displayThumbnail} alt="" loading="lazy" decoding="async" class={["absolute inset-0 h-full w-full", explicitShorts ? "object-contain bg-black" : "object-cover"]}
+          {#key displayThumbnail}<img src={displayThumbnail} alt="" loading="lazy" decoding="async" class={["absolute inset-0 h-full w-full", vertical ? "object-contain bg-black" : audioOnly ? "object-contain" : "object-cover"]}
             onerror={(event) => { if (event.currentTarget instanceof HTMLImageElement) {
               if (branding?.thumbnail && thumbnail) branding = { ...branding, thumbnail: null };
               else event.currentTarget.hidden = true;
             } }} />{/key}
         {/if}
+        {#if hoverPreview && !audioOnly && !selected}<CardPreview {mediaGuid} />{/if}
         {#if watched && appearance === 'dim'}
           <span class="absolute inset-0 bg-black/55"></span>
         {/if}
         {#if platform}
           <span class="absolute left-2 top-2 rounded bg-neutral px-2 py-0.5 text-[10px] font-semibold uppercase text-neutral-content">{platform}</span>
         {/if}
-        {#if watched && appearance === 'check'}
+        {#if watched && (appearance === 'check' || showWatchState && appearance === 'hide')}
           <span class="absolute bottom-2 left-2 rounded bg-neutral p-1 text-neutral-content" title="Watched">
             <Check class="h-4 w-4" aria-label="Watched" />
           </span>
@@ -110,16 +120,24 @@
             <span class="block h-full bg-primary" style:width={`${progress}%`}></span>
           </span>
         {/if}
-        <span class="absolute inset-0 grid place-items-center opacity-0 transition-opacity group-hover:opacity-100">
+        {#if !hoverPreview || audioOnly}<span class="absolute inset-0 grid place-items-center opacity-0 transition-opacity group-hover:opacity-100">
           <span class="grid h-10 w-10 place-items-center rounded-full bg-neutral text-neutral-content"><Play class="h-5 w-5" /></span>
-        </span>
+        </span>{/if}
       </a>
-      <div class="absolute inset-x-1 top-1 flex justify-end opacity-100 transition-opacity
-        [@media(hover:hover)]:opacity-0 group-hover:opacity-100 group-focus-within:opacity-100">
+      <div class="pointer-events-none absolute inset-x-1 top-1 flex justify-end opacity-100 transition-opacity
+        [&>*]:pointer-events-auto [@media(hover:hover)]:opacity-0 group-hover:opacity-100 group-focus-within:opacity-100">
+        <CardTagPicker {media} />
         <OrganizeVideo {media} compact />
         <MediaActions {mediaGuid} {title} {creator} {duration} seconds={watchState?.positionSeconds ?? 0} compact />
       </div>
     </div>
+    {#if onselect}
+      <label class="mt-2 inline-flex items-center gap-1.5 text-xs">
+        <input type="checkbox" class="checkbox checkbox-xs" checked={selected}
+          aria-label={`Select ${displayTitle}`} onchange={(event) => onselect?.(event.currentTarget.checked)} />
+        Select
+      </label>
+    {/if}
     {@render children?.(displayTitle)}
     {#if videoPreferences(mediaGuid)?.pinned || tags.length}
       <div class="mt-1 flex flex-wrap gap-1 px-1">

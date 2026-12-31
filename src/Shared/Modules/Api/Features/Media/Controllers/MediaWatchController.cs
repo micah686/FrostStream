@@ -259,6 +259,50 @@ public sealed class MediaWatchController(
         }
     }
 
+    [HttpGet("{mediaGuid:guid}/preview")]
+    [Endpoint(EndpointIds.MediaPreview)]
+    [EndpointSummary("Play a muted preview of an archived video")]
+    [EndpointDescription("Serves a small local preview clip. Returns 202 while a requested clip is being generated.")]
+    public async Task<IActionResult> GetPreview(
+        Guid mediaGuid,
+        [FromServices] IDurableJobPublisher publisher,
+        [FromQuery] bool prepare = true,
+        CancellationToken cancellationToken = default)
+    {
+        if (await accessChecker.CheckWatchAccessAsync(User, mediaGuid, cancellationToken) is { } denied)
+            return denied;
+
+        try
+        {
+            var resolution = await messageBus.RequestAsync<MediaStreamResolveRequestMessage, MediaStreamResolveResponseMessage>(
+                MediaStreamSubjects.Resolve, new MediaStreamResolveRequestMessage { MediaGuid = mediaGuid },
+                QueryTimeout, cancellationToken);
+            if (resolution?.Item is not { } source)
+                return NotFound();
+
+            var preview = new MediaPreviewRequest(source);
+            var result = await this.ServeBlobAsync(blobStorageProvider, logger, source.StorageKey, preview.PreviewPath,
+                subject: "media preview", contentType: "video/mp4", cacheControl: "private, no-cache",
+                cancellationToken: cancellationToken);
+            if (result is not NotFoundObjectResult)
+                return result;
+
+            Response.Headers.CacheControl = "no-store";
+            if (prepare)
+            {
+                var window = DateTimeOffset.UtcNow.ToUnixTimeSeconds() / 120;
+                await publisher.PublishAsync(BackgroundJobSubjects.MediaPreviewRequest, preview,
+                    $"preview:{mediaGuid:N}:{source.Version}:{window}", cancellationToken: cancellationToken);
+            }
+            return Accepted();
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+        {
+            logger.LogDebug(ex, "Preview unavailable for {MediaGuid}.", mediaGuid);
+            return StatusCode(StatusCodes.Status503ServiceUnavailable);
+        }
+    }
+
     [HttpGet("{mediaGuid:guid}/thumbnail")]
     [HttpHead("{mediaGuid:guid}/thumbnail")]
     [Endpoint(EndpointIds.MediaThumbnail)]

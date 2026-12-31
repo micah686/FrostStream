@@ -502,6 +502,7 @@ public sealed class WatchStateConsumerService(
             Description = GetNullableString(reader, "description"),
             VideoWidth = GetNullableInt32(reader, "video_width"),
             VideoHeight = GetNullableInt32(reader, "video_height"),
+            AudioOnly = GetBoolean(reader, "audio_only"),
             ThumbnailStoragePath = GetNullableString(reader, "thumbnail_storage_path"),
             DurationSeconds = GetNullableDouble(reader, "duration"),
             ReleaseDate = GetNullableInstant(reader, "release_date"),

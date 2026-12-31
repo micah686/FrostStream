@@ -65,6 +65,7 @@
     mediaGuid: string;
     title: string;
     description?: string | null;
+    audioOnly?: boolean;
     videoWidth?: number | null;
     videoHeight?: number | null;
     thumbnailStoragePath?: string | null;
@@ -954,7 +955,7 @@
       <div class={["mt-5", gridClasses[viewing.appearance.density]]}>
         {#each visibleItems as card (card.mediaGuid)}
           <MediaCardFrame mediaGuid={card.mediaGuid} title={card.title} creator={account.accountName} accountId={account.accountId} description={card.description} platform={account.platform}
-            videoWidth={card.videoWidth} videoHeight={card.videoHeight} wasLive={card.wasLive} duration={card.durationSeconds} thumbnail={thumbnailUrl(card)}>
+            audioOnly={card.audioOnly} videoWidth={card.videoWidth} videoHeight={card.videoHeight} wasLive={card.wasLive} duration={card.durationSeconds} thumbnail={thumbnailUrl(card)}>
           {#snippet children(displayTitle)}
             <div class="mt-3 min-w-0 px-1">
               <h3 class="line-clamp-2 text-sm font-semibold leading-snug text-base-content/90">

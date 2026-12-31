@@ -61,5 +61,6 @@ public static class ApplicationJobRoutes
         new(BackgroundJobsTopology.StreamNameValue, BackgroundJobsTopology.MediaProcessorAudioRenditionConsumer, BackgroundJobSubjects.AudioRenditionEncodeRequest),
         new(BackgroundJobsTopology.StreamNameValue, BackgroundJobsTopology.MediaProcessorStreamRenditionConsumer, BackgroundJobSubjects.StreamRenditionEncodeRequest),
         new(BackgroundJobsTopology.StreamNameValue, BackgroundJobsTopology.MediaProcessorThumbnailGenerationConsumer, BackgroundJobSubjects.MediaThumbnailGenerationRequest),
+        new(BackgroundJobsTopology.StreamNameValue, BackgroundJobsTopology.MediaProcessorPreviewConsumer, BackgroundJobSubjects.MediaPreviewRequest),
     ];
 }

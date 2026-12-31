@@ -22,5 +22,6 @@ public static class BackgroundJobsTopology
     public const string LiveChatBackfillConsumer = "databridge-livechat-backfill";
     public const string MediaProcessorStreamRenditionConsumer = "mediaprocessor-stream-rendition";
     public const string MediaProcessorThumbnailGenerationConsumer = "mediaprocessor-thumbnail-generation";
+    public const string MediaProcessorPreviewConsumer = "mediaprocessor-preview";
 
 }

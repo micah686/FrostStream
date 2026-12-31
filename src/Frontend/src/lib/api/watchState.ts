@@ -20,6 +20,7 @@ export interface MediaCard {
   title: string;
   description?: string | null;
   archivedAt?: string | null;
+  audioOnly?: boolean;
   videoWidth?: number | null;
   videoHeight?: number | null;
   thumbnailStoragePath?: string | null;

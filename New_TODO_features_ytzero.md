@@ -402,18 +402,18 @@ YT Zero places considerably more interaction directly on media cards.
 | ID | UI improvement | Priority | Suggested implementation | Implemented |
 |---|---|---|---|---|
 | UI-09 | Thumbnail hover actions | 🟢 | Show Watch Later, Play Next, Bookmark and More controls on hover or keyboard focus. | ✅ |
-| UI-10 | Local thumbnail video previews | 🟢 | Play a short muted preview generated from archived media after a hover delay. | ❌ |
+| UI-10 | Local thumbnail video previews | 🟢 | Play a short muted preview generated from archived media after a hover delay. | ✅ |
 | UI-11 | Quick playlist picker | 🟢 | Add or remove videos from multiple playlists without leaving the current page. | ✅ |
-| UI-12 | Inline tag picker | 🟢 | Add, remove and create tags from the media card. | ❌ |
+| UI-12 | Inline tag picker | 🟢 | Add, remove and create tags from the media card. | ✅ |
 | UI-13 | Quick schedule menu | 🟢 | Schedule viewing using preset dates directly from the card. | ❌ |
 | UI-14 | Original/alternative metadata toggle | 🟡 | Switch between original and alternative titles or thumbnails. | ❌ |
 | UI-15 | Consistent watched indicators | 🟢 | Standardize progress bars and completed indicators across all media grids. | ✅ |
 | UI-16 | Contextual dismissal action | 🟢 | Dismiss a video with a temporary undo notification. | ❌ |
 | UI-17 | Action feedback | 🟢 | Provide immediate confirmation when adding to queues, scheduling or tagging. | ✅ |
-| UI-18 | Format-specific cards | 🟡 | Use vertical thumbnails for Shorts and appropriate artwork for audio. | ❌ |
-| UI-19 | Batch selection toolbar | 🟢 | Display contextual actions when multiple media cards are selected. | ❌ |
+| UI-18 | Format-specific cards | 🟡 | Use vertical thumbnails for Shorts and appropriate artwork for audio. | ✅ |
+| UI-19 | Batch selection toolbar | 🟢 | Display contextual actions when multiple media cards are selected. | ✅ |
 
-For **UI-10**, I would generate small preview files or storyboard sprites through FrostStream's media processing pipeline. This would avoid opening full-resolution media streams every time someone moves their mouse over a thumbnail.
+For **UI-10**, MediaProcessor generates a muted preview of up to six seconds on demand. The first hover can show the still thumbnail while the clip is prepared. Later hovers reuse the clip stored with that archived version.
 
 **Sources:** [VideoCard](https://github.com/Pelski/ytzero/blob/main/ui/src/components/VideoCard.tsx) · [VideoCardHoverPreview](https://github.com/Pelski/ytzero/blob/main/ui/src/components/VideoCardHoverPreview.tsx) · [TagPickerMenu](https://github.com/Pelski/ytzero/blob/main/ui/src/components/TagPickerMenu.tsx) · [PlaylistPicker](https://github.com/Pelski/ytzero/blob/main/ui/src/components/PlaylistPicker.tsx)
 
@@ -423,15 +423,15 @@ For **UI-10**, I would generate small preview files or storyboard sprites throug
 
 | ID | UI improvement | Priority | Suggested implementation | Implemented |
 |---|---|---|---|---|
-| UI-20 | Horizontal tag filter bar | 🟢 | Display selectable tag chips above the video grid. | ❌ |
-| UI-21 | Visible active filters | 🟢 | Show removable filter chips and a Clear All action. | ❌ |
-| UI-22 | Quick watched-state filtering | 🟢 | All, Unwatched, In Progress and Completed. | ❌ |
-| UI-23 | Quick content-type filtering | 🟢 | Videos, Audio, Shorts and archived livestream recordings. | ❌ |
-| UI-24 | Bulk action preview | 🟢 | Show item counts and example matches before applying rules or cleanup. | ❌ |
-| UI-25 | Channel avatar strip | 🟡 | Quickly filter the current view by favorite or followed channels. | ❌ |
-| UI-26 | Date-grouped media sections | 🟡 | Group items under Today, Yesterday, This Week and Earlier. | ❌ |
-| UI-27 | Actionable empty states | 🟢 | Provide relevant actions when a library, playlist or inbox is empty. | ❌ |
-| UI-28 | Context-sensitive restoration | 🟡 | Provide Restore actions when viewing dismissed content. | ❌ |
+| UI-20 | Horizontal tag filter bar | 🟢 | Display selectable tag chips above the video grid. | ✅ |
+| UI-21 | Visible active filters | 🟢 | Show removable filter chips and a Clear All action. | ✅ |
+| UI-22 | Quick watched-state filtering | 🟢 | All, Unwatched, In Progress and Completed. | ✅ |
+| UI-23 | Quick content-type filtering | 🟢 | Videos, Audio, Shorts and archived livestream recordings. | ✅ |
+| UI-24 | Bulk action preview | 🟢 | Show item counts and example matches before applying rules or cleanup. | ✅ |
+| UI-25 | Channel avatar strip | 🟡 | Quickly filter the current view by favorite or followed channels. | ✅ |
+| UI-26 | Date-grouped media sections | 🟡 | Group items under Today, Yesterday, This Week and Earlier. | ✅ |
+| UI-27 | Actionable empty states | 🟢 | Provide relevant actions when a library, playlist or inbox is empty. | ✅ |
+| UI-28 | Context-sensitive restoration | 🟡 | Provide Restore actions when viewing dismissed content. | ✅ |
 
 I would apply the same combination-filter philosophy you previously wanted for the FrostStream Jobs page.
 
@@ -614,7 +614,7 @@ The foundation for more sophisticated discovery and automation.
 | Personal visibility rules | LIB-17 | ✅ |
 | Personal subscriptions | LIB-18 | ✅ |
 | Personalized inbox | DSC-01–05 | ✅ |
-| Library filters | UI-20–24 | ❌ |
+| Library filters | UI-20–24 | ✅ |
 | Customizable navigation | UI-01–04, UI-08 | ❌ |
 
 ## Phase 3 — Advanced playback

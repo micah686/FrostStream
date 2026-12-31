@@ -20,6 +20,7 @@ public sealed record MetadataCardDto
     public Instant? ArchivedAt { get; init; }
     public int? VideoWidth { get; init; }
     public int? VideoHeight { get; init; }
+    public bool AudioOnly { get; init; }
     public string? ThumbnailStoragePath { get; init; }
     public double? DurationSeconds { get; init; }
     public Instant? ReleaseDate { get; init; }
@@ -97,6 +98,7 @@ public sealed record MetadataDetailDto
     public string? Description { get; init; }
     public int? VideoWidth { get; init; }
     public int? VideoHeight { get; init; }
+    public bool AudioOnly { get; init; }
     public string? ThumbnailStoragePath { get; init; }
     public double? DurationSeconds { get; init; }
     public Instant? ReleaseDate { get; init; }

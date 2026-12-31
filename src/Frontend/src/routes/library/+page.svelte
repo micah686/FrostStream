@@ -2,16 +2,20 @@
   import { translate } from '#lib/household.js';
   const t = (key:string)=>translate(page.data.preferences?.language,key);
   import TagFilter from '#lib/components/discovery/TagFilter.svelte';
-  import { browsingHidden, includesTags } from '#lib/discovery.svelte.js';
+  import { browsingHidden, browsingWatchState, discoveryHistory, includesTags, loadBrowsingHistory } from '#lib/discovery.svelte.js';
+  import BatchMediaToolbar from '#lib/components/library/BatchMediaToolbar.svelte';
+  import { contentType, contentTypes, groupByDate, watchedState, watchedStates } from '#lib/libraryFilters.js';
+  import { getJson } from '#lib/api/http.js';
+  import type { AccountSummary } from '#lib/api/accounts.js';
   import PlaylistBadge from '#lib/components/library/PlaylistBadge.svelte';
-  import { playlistPreferences } from '#lib/personalLibrary.svelte.js';
+  import { favoriteChannels, followedChannels, playlistPreferences } from '#lib/personalLibrary.svelte.js';
   import MediaCardFrame from '#lib/components/MediaCardFrame.svelte';
   import { gridClasses, viewing } from '#lib/viewing.svelte.js';
   import SearchStatusBanner from '#lib/components/SearchStatusBanner.svelte';
   import { requiresLogin } from '#lib/frontendAccess.js';
   import { page } from '$app/state';
   import { goto } from '$app/navigation';
-  import { onMount } from 'svelte';
+  import { onMount, untrack } from 'svelte';
   import { Select } from '#lib/components/ui/index.js';
   import {
     ChevronLeft,
@@ -36,27 +40,8 @@
     formatViews,
     initialsFor
   } from '#lib/media.js';
-  import { listWatchHistory, type WatchState } from '#lib/api/watchState.js';
+  import { listWatchHistory, type MediaCard, type WatchState } from '#lib/api/watchState.js';
   import { listLikedMedia } from '#lib/api/mediaLikes.js';
-
-  interface MediaCard {
-    mediaGuid: string;
-    title: string;
-    description?: string | null;
-    videoWidth?: number | null;
-    videoHeight?: number | null;
-    thumbnailStoragePath?: string | null;
-    durationSeconds?: number | null;
-    releaseDate?: string | null;
-    viewCount?: number | null;
-    wasLive: boolean;
-    account: {
-      accountId: number;
-      platform: string;
-      accountName: string;
-      accountHandle: string;
-    };
-  }
 
   interface PagedResponse {
     items: MediaCard[];
@@ -114,9 +99,16 @@
   let currentPage = $state(1);
   let items = $state<MediaCard[]>([]);
   let selectedTags = $state<string[]>([]);
-  const visibleItems = $derived(items.filter((item) => !browsingHidden(item) && includesTags(item, selectedTags)));
+  let selectedWatch = $state<keyof typeof watchedStates>('all');
+  let selectedType = $state<keyof typeof contentTypes>('all');
+  let selectedChannel = $state<AccountSummary | null>(null);
+  let channels = $state<AccountSummary[]>([]);
+  let batch = $state(false);
+  let selectedMedia = $state<MediaCard[]>([]);
+  let groupDates = $state(true);
   let totalCount = $state(0);
   let hasMore = $state(false);
+  let pageRequest: AbortController | undefined;
   let loading = $state(true);
   let loadError = $state<string | null>(null);
   let needsLogin = $state(false);
@@ -124,7 +116,20 @@
   let historyStates = $state<Record<string, WatchState>>({});
   let likedAtByGuid = $state<Record<string, string>>({});
 
-  const totalPages = $derived(Math.max(1, Math.ceil(totalCount / pageSize)));
+
+  const channelIds = $derived([...new Set([...favoriteChannels(), ...followedChannels()])].sort((a, b) => a - b).join(','));
+  const hasFilters = $derived(!!(selectedTags.length || selectedWatch !== 'all' || selectedType !== 'all' || selectedChannel));
+  const matchingItems = $derived(items.filter((item) =>
+    !browsingHidden(item, selectedType === 'short' ? 'shorts' : 'browse', selectedWatch !== 'all')
+    && includesTags(item, selectedTags)
+    && (selectedType === 'all' || contentType(item) === selectedType)
+    && (selectedChannel === null || item.account.accountId === selectedChannel.accountId)
+    && (selectedWatch === 'all' || watchedState(browsingWatchState(item.mediaGuid) ?? historyStates[item.mediaGuid]) === selectedWatch)
+  ));
+
+  const totalPages = $derived(Math.max(1, Math.ceil((hasFilters ? matchingItems.length : totalCount) / pageSize)));
+  const displayPage = $derived(Math.min(currentPage, totalPages));
+  const nextPage = $derived(hasFilters ? displayPage < totalPages : hasMore);
   const tabFromQuery = $derived.by(() => {
     const value = page.url.searchParams.get('tab');
     return value === 'Videos' || value === 'Playlists' || value === 'History' || value === 'Liked'
@@ -137,6 +142,48 @@
   // still said, since nothing told the URL about the click (most visibly, clicking back to the
   // default "Videos" tab never cleared the leftover ?tab=History from a previous click).
   const activeTab = $derived(tabFromQuery ?? 'Videos');
+  const visibleItems = $derived(hasFilters ? matchingItems.slice((displayPage - 1) * pageSize, displayPage * pageSize) : matchingItems);
+  const canGroupByDate = $derived(activeTab !== 'Videos' || sort === 'added_at:desc');
+  const dateSections = $derived(groupDates && canGroupByDate
+    ? groupByDate(visibleItems, (card) => activeTab === 'History'
+      ? historyStates[card.mediaGuid]?.lastPlayedAt : activeTab === 'Liked' ? likedAtByGuid[card.mediaGuid] : card.archivedAt)
+    : [['', visibleItems]] as [string, MediaCard[]][]);
+
+  $effect(() => {
+    const ids = channelIds;
+    if (!ids) {
+      channels = [];
+      return;
+    }
+    const controller = new AbortController();
+    void Promise.allSettled(ids.split(',').map((id) => getJson<AccountSummary>(`/api/metadata/accounts/${id}`,
+      (url, init) => fetch(url, { ...init, signal: controller.signal })))).then((results) => {
+      if (!controller.signal.aborted) channels = results.flatMap((result) => result.status === 'fulfilled' ? [result.value] : []);
+    });
+    return () => controller.abort();
+  });
+
+  function clearFilters() {
+    selectedTags = [];
+    selectedWatch = 'all';
+    selectedType = 'all';
+    selectedChannel = null;
+  }
+
+  $effect(() => {
+    const watch = selectedWatch;
+    if (watch !== 'all' && page.data.user?.subject) untrack(() => void loadBrowsingHistory());
+  });
+
+  $effect(() => {
+    void selectedWatch;
+    void selectedType;
+    void selectedTags;
+    void selectedChannel;
+    void activeTab;
+    currentPage = 1;
+    selectedMedia = [];
+  });
 
   onMount(() => {
     void loadOverview();
@@ -144,6 +191,8 @@
 
   $effect(() => {
     const tab = activeTab;
+    const filtered = hasFilters;
+    const order = sort;
     if (tab === 'Playlists' && !playlistsRequested) {
       playlistsRequested = true;
       void loadUserPlaylistCards();
@@ -151,7 +200,8 @@
       return;
     }
     if (tab === 'Videos' || tab === 'History' || tab === 'Liked') {
-      void loadPage(1);
+      void untrack(() => loadPage(1, tab, filtered, order));
+      return () => pageRequest?.abort();
     }
   });
 
@@ -166,71 +216,72 @@
     }
   }
 
-  async function loadPage(target: number) {
+  async function loadPage(target: number, tab = activeTab, filtered = hasFilters, order = sort) {
+    pageRequest?.abort();
+    const controller = new AbortController();
+    pageRequest = controller;
+    const request: typeof fetch = (url, init) => fetch(url, { ...init, signal: controller.signal });
     loading = true;
     loadError = null;
     needsLogin = false;
 
+    const found = new Map<string, MediaCard>();
+    const history: Record<string, WatchState> = {};
+    const likes: Record<string, string> = {};
+    const limit = filtered ? 100 : pageSize;
+    const [sortBy, sortOrder] = order.split(':');
+    let more = false;
+    let count = 0;
     try {
-      if (activeTab === 'History') {
-        const data = await listWatchHistory(target, pageSize);
-        items = data.items.map((item) => item.media);
-        historyStates = Object.fromEntries(data.items.map((item) => [item.media.mediaGuid, item.watchState]));
-        likedAtByGuid = {};
-        currentPage = data.page;
-        totalCount = data.totalCount;
-        hasMore = data.hasMore;
-        return;
+      for (let index = target; ; index++) {
+        let result: PagedResponse;
+        if (tab === 'History') {
+          const data = await listWatchHistory(index, limit, request);
+          for (const { media, watchState } of data.items) history[media.mediaGuid] = watchState;
+          result = { ...data, items: data.items.map(({ media }) => media) };
+        } else if (tab === 'Liked') {
+          const data = await listLikedMedia(index, limit, request);
+          for (const { media, like } of data.items) if (like.likedAt) likes[media.mediaGuid] = like.likedAt;
+          result = { ...data, items: data.items.map(({ media }) => media) };
+        } else {
+          const query = new URLSearchParams({ page: String(index), pageSize: String(limit), sortBy, sortOrder });
+          const response = await request(`/api/metadata?${query}`);
+          if (requiresLogin(response.status)) {
+            if (!controller.signal.aborted) {
+              needsLogin = true;
+              loadError = 'Your session has expired.';
+            }
+            return;
+          }
+          if (!response.ok) throw new Error(`Could not load your library (status ${response.status}).`);
+          result = await response.json() as PagedResponse;
+        }
+        if (controller.signal.aborted) return;
+        for (const item of result.items) found.set(item.mediaGuid, item);
+        more = result.hasMore;
+        count = result.totalCount;
+        if (!filtered || !more || !result.items.length) break;
       }
-
-      if (activeTab === 'Liked') {
-        const data = await listLikedMedia(target, pageSize);
-        items = data.items.map((item) => item.media);
-        likedAtByGuid = Object.fromEntries(
-          data.items
-            .filter((item) => item.like.likedAt)
-            .map((item) => [item.media.mediaGuid, item.like.likedAt as string])
-        );
-        historyStates = {};
-        currentPage = data.page;
-        totalCount = data.totalCount;
-        hasMore = data.hasMore;
-        return;
-      }
-
-      historyStates = {};
-      likedAtByGuid = {};
-      const [sortBy, sortOrder] = sort.split(':');
-      const query = new URLSearchParams({
-        page: String(target),
-        pageSize: String(pageSize),
-        sortBy,
-        sortOrder
-      });
-      const response = await fetch(`/api/metadata?${query}`);
-      if (requiresLogin(response.status)) {
-        needsLogin = true;
-        loadError = 'Your session has expired.';
-        return;
-      }
-      if (!response.ok) {
-        loadError = `Could not load your library (status ${response.status}).`;
-        return;
-      }
-      const data = (await response.json()) as PagedResponse;
-      items = data.items;
-      currentPage = data.page;
-      totalCount = data.totalCount;
-      hasMore = data.hasMore;
+      items = [...found.values()];
+      historyStates = history;
+      likedAtByGuid = likes;
+      currentPage = target;
+      totalCount = count;
+      hasMore = more;
     } catch (err) {
-      loadError = err instanceof Error ? err.message : 'Could not load your library.';
+      if (!controller.signal.aborted) loadError = err instanceof Error ? err.message : 'Could not load your library.';
     } finally {
-      loading = false;
+      if (!controller.signal.aborted) loading = false;
     }
   }
 
-  function changeSort() {
-    void loadPage(1);
+  function goToPage(target: number) {
+    if (hasFilters) currentPage = target;
+    else void loadPage(target);
+  }
+
+  function selectMedia(card: MediaCard, checked: boolean) {
+    selectedMedia = checked ? [...selectedMedia, card] : selectedMedia.filter((item) => item.mediaGuid !== card.mediaGuid);
   }
 
   function selectTab(tab: Tab) {
@@ -337,6 +388,7 @@
     if (loading) {
       return 'Loading...';
     }
+    if (hasFilters) return `${matchingItems.length} matching titles`;
     if (activeTab === 'History') {
       return `${totalCount} ${totalCount === 1 ? 'history item' : 'history items'}`;
     }
@@ -445,10 +497,75 @@
       </p>
       {#if activeTab === 'Videos'}
         <div class="w-48 max-w-full">
-          <Select items={sortOptions} bind:value={sort} onchange={changeSort} aria-label="Sort library" class="text-sm" />
+          <Select items={sortOptions} bind:value={sort} aria-label="Sort library" class="text-sm" />
         </div>
       {/if}
     </div>
+
+    <div class="mt-4 space-y-3" aria-label="Library filters">
+      <TagFilter bind:selected={selectedTags} />
+      {#if channels.length}
+        <div class="flex gap-2 overflow-x-auto pb-1" role="group" aria-label="Favorite and followed channels">
+          {#each channels as channel (channel.accountId)}
+            <button type="button" class={['btn btn-sm shrink-0', selectedChannel?.accountId === channel.accountId && 'btn-primary']}
+              aria-pressed={selectedChannel?.accountId === channel.accountId}
+              onclick={() => selectedChannel = selectedChannel?.accountId === channel.accountId ? null : channel}>
+              <span class="relative grid size-6 place-items-center overflow-hidden rounded-full bg-base-300 text-xs text-base-content">
+                {initialsFor(channel.accountName)}
+                <img src={`/api/media/watch/accounts/${channel.accountId}/avatar`} alt="" loading="lazy"
+                  class="absolute inset-0 size-full object-cover" onerror={hideBrokenImage} />
+              </span>
+              {channel.accountName}
+            </button>
+          {/each}
+        </div>
+      {/if}
+      <div class="flex flex-wrap items-center gap-2">
+        <label class="text-sm">Watched state
+          <select class="select select-sm w-auto" bind:value={selectedWatch}>
+            {#each Object.entries(watchedStates) as [value, label]}<option {value}>{label}</option>{/each}
+          </select>
+        </label>
+        <label class="text-sm">Format
+          <select class="select select-sm w-auto" bind:value={selectedType}>
+            {#each Object.entries(contentTypes) as [value, label]}<option {value}>{label}</option>{/each}
+          </select>
+        </label>
+        {#if canGroupByDate}
+          <label class="flex items-center gap-1 text-sm">
+            <input class="checkbox checkbox-xs" type="checkbox" bind:checked={groupDates} /> Group by date
+          </label>
+        {/if}
+        {#if page.data.user && !page.data.preferences?.self?.child}
+          <button class="btn btn-sm ml-auto" type="button" aria-pressed={batch} onclick={() => {
+            batch = !batch;
+            if (!batch) selectedMedia = [];
+          }}>{batch ? 'Exit selection' : 'Select videos'}</button>
+        {/if}
+      </div>
+      {#if hasFilters}
+        <div class="flex flex-wrap gap-2" aria-label="Active filters">
+          {#each selectedTags as tag}
+            <button class="btn btn-xs" type="button" aria-label={`Remove tag filter ${tag}`}
+              onclick={() => selectedTags = selectedTags.filter((value) => value !== tag)}>{tag} ×</button>
+          {/each}
+          {#if selectedWatch !== 'all'}
+            <button class="btn btn-xs" type="button" onclick={() => selectedWatch = 'all'}>{watchedStates[selectedWatch]} ×</button>
+          {/if}
+          {#if selectedType !== 'all'}
+            <button class="btn btn-xs" type="button" onclick={() => selectedType = 'all'}>{contentTypes[selectedType]} ×</button>
+          {/if}
+          {#if selectedChannel}
+            <button class="btn btn-xs" type="button" onclick={() => selectedChannel = null}>{selectedChannel.accountName} ×</button>
+          {/if}
+          <button class="btn btn-xs btn-ghost" type="button" onclick={clearFilters}>Clear all</button>
+        </div>
+      {/if}
+    </div>
+    {#if batch}
+      <BatchMediaToolbar selected={selectedMedia} onclear={() => selectedMedia = []}
+        oncomplete={(ids) => selectedMedia = selectedMedia.filter((item) => !ids.includes(item.mediaGuid))} />
+    {/if}
 
     {#if loadError}
       <div
@@ -463,9 +580,17 @@
           </a>
         {/if}
       </div>
-    {:else if loading}
+    {:else if selectedWatch !== 'all' && discoveryHistory.error}
+      <p class="mt-4 text-sm text-error" role="alert">{discoveryHistory.error}</p>
+      <button class="btn btn-sm mt-2" type="button" onclick={loadBrowsingHistory}>Retry</button>
+    {:else if loading || selectedWatch !== 'all' && discoveryHistory.loading}
       <div class="mt-16 flex justify-center">
         <span class="loading loading-spinner loading-md"></span>
+      </div>
+    {:else if hasFilters && !visibleItems.length}
+      <div class="mt-8 rounded-box border border-base-300 p-8 text-center">
+        <p>No titles match these filters.</p>
+        <button class="btn btn-sm mt-3" type="button" onclick={clearFilters}>Clear all filters</button>
       </div>
     {:else if items.length === 0}
       <div class="mt-10 rounded-box border-[length:var(--border)] border-base-300/80 bg-base-200/40 p-10 text-center">
@@ -476,63 +601,72 @@
           <a class="btn btn-sm btn-primary mt-5 text-xs" href="/download">
             Go to Download
           </a>
+        {:else}
+          <button class="btn btn-sm mt-5" type="button" onclick={() => selectTab('Videos')}>Browse videos</button>
         {/if}
       </div>
     {:else}
-      <TagFilter bind:selected={selectedTags} />
       {#if !visibleItems.length}
         <p class="mt-5 text-sm text-base-content/65">No visible videos on this page.</p>
       {/if}
-      <div class={["mt-5", gridClasses[viewing.appearance.density]]}>
-        {#each visibleItems as card (card.mediaGuid)}
-          <MediaCardFrame mediaGuid={card.mediaGuid} title={card.title} creator={card.account.accountName} accountId={card.account.accountId} description={card.description}
-            videoWidth={card.videoWidth} videoHeight={card.videoHeight} wasLive={card.wasLive} duration={card.durationSeconds} thumbnail={thumbnailUrl(card)} href={cardHref(card)} platform={card.account.platform} initialWatchState={historyStates[card.mediaGuid]}>
-          {#snippet children(displayTitle)}
-            <div class="mt-3 flex min-w-0 gap-3 px-1">
-              <a
-                href={`/channel/${card.account.accountId}`}
-                aria-label={`Open ${card.account.accountName}'s channel`}
-                class={`relative mt-0.5 grid h-8 w-8 shrink-0 place-items-center overflow-hidden rounded-full bg-gradient-to-br ${accentFor(card.mediaGuid)} text-[10px] font-bold text-base-content`}
-              >
-                {initialsFor(card.account.accountName)}
-                <img
-                  src={`/api/media/watch/accounts/${card.account.accountId}/avatar`}
-                  alt=""
-                  loading="lazy"
-                  decoding="async"
-                  class="absolute inset-0 h-full w-full object-cover"
-                  onerror={hideBrokenImage}
-                />
-              </a>
-              <div class="min-w-0">
-                <h3 class="line-clamp-2 text-sm font-semibold leading-snug text-base-content/90">
-                  {displayTitle}
-                </h3>
-                <p class="mt-1 truncate text-xs text-base-content/50">
-                  <a href={`/channel/${card.account.accountId}`} class="hover:text-base-content/80">
-                    {card.account.accountName}
+      {#each dateSections as [label, cards] (label)}
+        <section class="mt-5" aria-label={label || 'Media'}>
+          {#if label}<h2 class="mb-3 text-base font-semibold">{label}</h2>{/if}
+          <div class={gridClasses[viewing.appearance.density]}>
+            {#each cards as card (card.mediaGuid)}
+              <MediaCardFrame mediaGuid={card.mediaGuid} title={card.title} creator={card.account.accountName} accountId={card.account.accountId} description={card.description}
+                audioOnly={card.audioOnly} videoWidth={card.videoWidth} videoHeight={card.videoHeight} wasLive={card.wasLive} duration={card.durationSeconds} thumbnail={thumbnailUrl(card)} href={cardHref(card)} platform={card.account.platform} initialWatchState={historyStates[card.mediaGuid]}
+                explicitShorts={selectedType === 'short'} showWatchState={selectedWatch !== 'all'}
+                selected={selectedMedia.some((item) => item.mediaGuid === card.mediaGuid)}
+                onselect={batch ? (checked) => selectMedia(card, checked) : undefined}>
+              {#snippet children(displayTitle)}
+                <div class="mt-3 flex min-w-0 gap-3 px-1">
+                  <a
+                    href={`/channel/${card.account.accountId}`}
+                    aria-label={`Open ${card.account.accountName}'s channel`}
+                    class={`relative mt-0.5 grid h-8 w-8 shrink-0 place-items-center overflow-hidden rounded-full bg-gradient-to-br ${accentFor(card.mediaGuid)} text-[10px] font-bold text-base-content`}
+                  >
+                    {initialsFor(card.account.accountName)}
+                    <img
+                      src={`/api/media/watch/accounts/${card.account.accountId}/avatar`}
+                      alt=""
+                      loading="lazy"
+                      decoding="async"
+                      class="absolute inset-0 h-full w-full object-cover"
+                      onerror={hideBrokenImage}
+                    />
                   </a>
-                </p>
-                <p class="mt-0.5 truncate text-xs text-base-content/40">
-                  {cardMetaLine(card)}
-                </p>
-              </div>
-            </div>
-          {/snippet}
-          </MediaCardFrame>
-        {/each}
-      </div>
+                  <div class="min-w-0">
+                    <h3 class="line-clamp-2 text-sm font-semibold leading-snug text-base-content/90">
+                      {displayTitle}
+                    </h3>
+                    <p class="mt-1 truncate text-xs text-base-content/50">
+                      <a href={`/channel/${card.account.accountId}`} class="hover:text-base-content/80">
+                        {card.account.accountName}
+                      </a>
+                    </p>
+                    <p class="mt-0.5 truncate text-xs text-base-content/40">
+                      {cardMetaLine(card)}
+                    </p>
+                  </div>
+                </div>
+              {/snippet}
+              </MediaCardFrame>
+            {/each}
+          </div>
+        </section>
+      {/each}
 
       <div class="mt-8 flex items-center justify-between border-t border-base-300/70 pt-5">
         <p class="text-xs text-base-content/40">
-          Page {currentPage} of {totalPages}
+          Page {displayPage} of {totalPages}
         </p>
         <div class="flex gap-2">
-          <button class="btn btn-sm btn-neutral text-xs" disabled={currentPage <= 1 || loading} onclick={() => loadPage(currentPage - 1)}>
+          <button class="btn btn-sm btn-neutral text-xs" disabled={displayPage <= 1 || loading} onclick={() => goToPage(displayPage - 1)}>
             <ChevronLeft class="mr-1 h-3.5 w-3.5" />
             {t('Previous')}
           </button>
-          <button class="btn btn-sm btn-neutral text-xs" disabled={!hasMore || loading} onclick={() => loadPage(currentPage + 1)}>
+          <button class="btn btn-sm btn-neutral text-xs" disabled={!nextPage || loading} onclick={() => goToPage(displayPage + 1)}>
             {t('Next')}
             <ChevronRight class="ml-1 h-3.5 w-3.5" />
           </button>
@@ -654,8 +788,9 @@
           <ListMusic class="mx-auto h-10 w-10 text-base-content/30" />
           <p class="mt-4 text-sm font-semibold text-base-content/80">{t('No downloaded playlists')}</p>
           <p class="mt-1 text-sm text-base-content/50">
-            Queue a provider playlist from the Download page and it will show up here.
+            Download a provider playlist to see it here.
           </p>
+          <a href="/download" class="btn btn-sm mt-4">Go to Download</a>
         </div>
       {:else}
         <div class={["mt-4", gridClasses[viewing.appearance.density]]}>

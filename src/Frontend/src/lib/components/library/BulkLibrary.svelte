@@ -31,6 +31,7 @@
     signature = '';
     error = '';
     message = '';
+    const snapshot = criteria;
     try {
       if (kind === 'channel') {
         const found: Entry[] = [];
@@ -55,7 +56,7 @@
         }));
       }
       selected = [];
-      signature = criteria;
+      signature = snapshot;
     } catch (err) {
       error = err instanceof Error ? err.message : 'Could not preview matching items.';
     } finally {
@@ -126,7 +127,9 @@
     <button class="btn btn-sm btn-primary" disabled={busy}>Preview matches</button>
   </form>
 
-  {#if previewReady}
+  {#if previewReady && !entries.length}
+    <p role="status" class="text-sm">No items match these cleanup criteria.</p>
+  {:else if previewReady}
     <div class="flex flex-wrap items-center gap-2">
       <h2 class="flex-1 font-semibold">{entries.length} matching · {selected.length} selected</h2>
       {#if entries.length}

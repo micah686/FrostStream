@@ -7,6 +7,7 @@ export interface MediaIdentity {
   title: string;
   description?: string | null;
   archivedAt?: string | null;
+  audioOnly?: boolean;
   videoWidth?: number | null;
   videoHeight?: number | null;
   wasLive?: boolean;
@@ -234,11 +235,11 @@ export function matches(media: MediaIdentity, condition: Matcher, tags: string[]
   return typeof field === 'string' && field.toLowerCase().includes(needle);
 }
 
-export function effectiveTags(media: MediaIdentity) {
+export function effectiveTags(media: MediaIdentity, excludingRule?: string | null) {
   const manual = safeTags(videoPreferences(media.mediaGuid)?.tags);
   const inherited = channelTags(media.account.accountId);
-  const automatic = libraryRules().flatMap(([, rule]) =>
-    rule.action === 'tag' && typeof rule.tag === 'string' && matches(media, rule) ? [rule.tag] : []);
+  const automatic = libraryRules().flatMap(([id, rule]) =>
+    id !== excludingRule && rule.action === 'tag' && typeof rule.tag === 'string' && matches(media, rule) ? [rule.tag] : []);
   return { manual, inherited, automatic, all: mergeTags([...manual, ...inherited, ...automatic]) };
 }
 

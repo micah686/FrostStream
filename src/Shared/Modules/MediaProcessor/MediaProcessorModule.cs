@@ -35,6 +35,7 @@ public static class MediaProcessorModule
         builder.Services.AddHostedService<AudioRenditionProcessorService>();
         builder.Services.AddHostedService<StreamRenditionProcessorService>();
         builder.Services.AddHostedService<MediaThumbnailGenerationService>();
+        builder.Services.AddHostedService<MediaPreviewService>();
 
         return builder;
     }

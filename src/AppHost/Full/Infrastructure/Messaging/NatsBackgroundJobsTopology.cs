@@ -30,7 +30,8 @@ public sealed class NatsBackgroundJobsTopology : ITopologySource
                 BackgroundJobSubjects.LiveChatIngestRequest,
                 BackgroundJobSubjects.LiveChatBackfillRequest,
                 BackgroundJobSubjects.StreamRenditionEncodeRequest,
-                BackgroundJobSubjects.MediaThumbnailGenerationRequest
+                BackgroundJobSubjects.MediaThumbnailGenerationRequest,
+                BackgroundJobSubjects.MediaPreviewRequest
             ],
             MaxAge = TimeSpan.FromDays(7),
             RetentionPolicy = StreamRetention.WorkQueue,
@@ -63,6 +64,7 @@ public sealed class NatsBackgroundJobsTopology : ITopologySource
         yield return MediaProcessorConsumer(MediaProcessorAudioRenditionConsumer, BackgroundJobSubjects.AudioRenditionEncodeRequest, TimeSpan.FromMinutes(2), maxDeliver: 3);
         yield return MediaProcessorConsumer(MediaProcessorStreamRenditionConsumer, BackgroundJobSubjects.StreamRenditionEncodeRequest, TimeSpan.FromMinutes(2), maxDeliver: 2);
         yield return MediaProcessorConsumer(MediaProcessorThumbnailGenerationConsumer, BackgroundJobSubjects.MediaThumbnailGenerationRequest, TimeSpan.FromMinutes(2), maxDeliver: 3);
+        yield return MediaProcessorConsumer(MediaProcessorPreviewConsumer, BackgroundJobSubjects.MediaPreviewRequest, TimeSpan.FromMinutes(2), maxDeliver: 2);
         // Scheduled backups moved to REST dispatch (Scheduler → BackupService HTTP). On live NATS
         // stores the old durable must be removed before this topology applies:
         //   nats consumer rm FROSTSTREAM_BACKGROUND databridge-backup

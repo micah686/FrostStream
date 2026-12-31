@@ -16,4 +16,5 @@ public static class BackgroundJobSubjects
     public const string LiveChatBackfillRequest = "fs.livechat.backfill.request";
     public const string StreamRenditionEncodeRequest = "fs.media.stream-rendition.encode.request";
     public const string MediaThumbnailGenerationRequest = "fs.media.thumbnail-generation.request";
+    public const string MediaPreviewRequest = "fs.media.preview.request";
 }

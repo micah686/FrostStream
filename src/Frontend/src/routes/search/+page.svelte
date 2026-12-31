@@ -285,7 +285,7 @@
     <div class={["mt-6", gridClasses[viewing.appearance.density]]}>
       {#each visibleHits as hit (hit.media.mediaGuid)}
         <MediaCardFrame mediaGuid={hit.media.mediaGuid} title={hit.media.title} creator={hit.media.account.accountName} accountId={hit.media.account.accountId} description={hit.media.description}
-            videoWidth={hit.media.videoWidth} videoHeight={hit.media.videoHeight} wasLive={hit.media.wasLive} duration={hit.media.durationSeconds} thumbnail={thumbnailUrl(hit)} platform={hit.media.account.platform}>
+            audioOnly={hit.media.audioOnly} videoWidth={hit.media.videoWidth} videoHeight={hit.media.videoHeight} wasLive={hit.media.wasLive} duration={hit.media.durationSeconds} thumbnail={thumbnailUrl(hit)} platform={hit.media.account.platform}>
           {#snippet children(displayTitle)}
           <div class="mt-3 flex min-w-0 gap-3 px-1">
             <span

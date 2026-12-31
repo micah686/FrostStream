@@ -90,12 +90,15 @@ export function isShort(media: MediaIdentity): boolean {
     && !!durationSeconds && durationSeconds <= 180;
 }
 
-export function browsingHidden(media: MediaIdentity, view: 'browse' | 'continue' | 'shorts' = 'browse'): boolean {
+export const browsingWatchState = (id: string) => states[guidKey(id)];
+
+export function browsingHidden(media: MediaIdentity, view: 'browse' | 'continue' | 'shorts' = 'browse', showWatchState = false): boolean {
   if (hiddenVideo(media)) return true;
   if (view !== 'shorts' && isShort(media)
     && (discovery.shorts === 'hide' || discovery.shorts === 'selected' && !channelPreferences(media.account.accountId)?.allowShorts)) return true;
 
-  const state = states[guidKey(media.mediaGuid)];
+  if (showWatchState) return false;
+  const state = browsingWatchState(media.mediaGuid);
   if (discovery.hideWatched && state?.completed) return true;
   return view !== 'continue' && discovery.inProgress === 'continue'
     && !state?.completed && (state?.positionSeconds ?? 0) > 0;

@@ -105,7 +105,8 @@
   <div class="rounded-box border-[length:var(--border)] border-base-300/80 bg-base-200/30 p-8 text-center">
     <ListMusic class="mx-auto h-9 w-9 text-base-content/30" />
     <p class="mt-4 text-sm font-semibold text-base-content/80">This playlist is empty</p>
-    <p class="mt-1 text-sm text-base-content/50">Add videos to it from the watch page.</p>
+    <p class="mt-1 text-sm text-base-content/50">Use the playlist action on a video to add it here.</p>
+    <a class="btn btn-sm mt-4" href="/library">Browse library</a>
   </div>
 {:else}
   {#if itemActionError}

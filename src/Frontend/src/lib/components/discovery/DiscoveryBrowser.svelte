@@ -7,6 +7,7 @@
   } from '#lib/discovery.svelte.js';
   import { followedChannels, personalLibrary, scanLibrary, type MediaIdentity } from '#lib/personalLibrary.svelte.js';
   import { rememberShorts, shortsWatchUrl } from '#lib/shortsSession.js';
+  import { groupByDate } from '#lib/libraryFilters.js';
   import { gridClasses, viewing } from '#lib/viewing.svelte.js';
 
   let { mode }: { mode: 'inbox' | 'shorts' | 'recommended' } = $props();
@@ -26,6 +27,8 @@
   const matching = $derived(items.filter((item) => !browsingHidden(item, mode === 'shorts' ? 'shorts' : 'browse')
     && includesTags(item, tags)));
   const visible = $derived(matching.slice(0, visibleCount));
+  const sections = $derived(mode === 'inbox' ? groupByDate(visible, (item) => item.archivedAt)
+    : [['', visible]] as [string, MediaIdentity[]][]);
   const allVisible = $derived(matching.length);
 
   $effect(() => {
@@ -140,36 +143,48 @@
     {#if mode === 'inbox' && !followed.length}
       <p class="text-sm text-base-content/65">Follow channels to see their newly archived videos here.</p>
       <a class="btn btn-sm" href="/library/creators">Browse channels</a>
+    {:else if tags.length}
+      <p class="text-sm text-base-content/65">No videos match these tags.</p>
+      <button class="btn btn-sm" type="button" onclick={() => tags = []}>Clear tag filters</button>
+    {:else if mode === 'inbox'}
+      <p class="text-sm text-base-content/65">No visible archives from followed channels in this window.</p>
+      <a class="btn btn-sm" href="/library/creators">Manage followed channels</a>
+      <a class="btn btn-sm" href="/library/organize?tab=dismissed">Review dismissed videos</a>
     {:else}
       <p class="text-sm text-base-content/65">{mode === 'recommended' ? 'No matching recommendations yet.' : 'No videos match this view.'}</p>
     {/if}
   {:else}
-    <div class={gridClasses[viewing.appearance.density]}>
-      {#each visible as media (media.mediaGuid)}
-        <MediaCardFrame mediaGuid={media.mediaGuid} title={media.title} creator={media.account.accountName}
-          accountId={media.account.accountId} platform={media.account.platform} description={media.description}
-          videoWidth={media.videoWidth} videoHeight={media.videoHeight} wasLive={media.wasLive} explicitShorts={mode === 'shorts'}
-          href={mode === 'shorts' ? shortsWatchUrl(media.mediaGuid) : undefined}
-          duration={media.durationSeconds} thumbnail={media.thumbnailStoragePath ? `/api/media/watch/${media.mediaGuid}/thumbnail` : null}>
-          {#snippet children(displayTitle)}
-            <div class="space-y-1 px-1 pt-2">
-              <h2 class="line-clamp-2 text-sm font-semibold">{displayTitle}</h2>
-              <a class="link-hover text-xs text-base-content/65" href={`/channel/${media.account.accountId}`}>{media.account.accountName}</a>
-              {#if mode === 'inbox' && media.archivedAt}
-                <p class="text-xs text-base-content/65">Archived {new Date(media.archivedAt).toLocaleDateString()}</p>
-              {/if}
-              {#if mode === 'recommended'}
-                <ul class="space-y-1 text-xs text-base-content/70">
-                  {#each recommendations.find((item) => item.media.mediaGuid === media.mediaGuid)?.reasons ?? [] as reason}
-                    <li>{reason}</li>
-                  {/each}
-                </ul>
-              {/if}
-            </div>
-          {/snippet}
-        </MediaCardFrame>
-      {/each}
-    </div>
+    {#each sections as [label, cards] (label)}
+      <section aria-label={label || title}>
+          {#if label}<h2 class="mb-3 text-base font-semibold">{label}</h2>{/if}
+        <div class={gridClasses[viewing.appearance.density]}>
+          {#each cards as media (media.mediaGuid)}
+            <MediaCardFrame mediaGuid={media.mediaGuid} title={media.title} creator={media.account.accountName}
+              accountId={media.account.accountId} platform={media.account.platform} description={media.description}
+              audioOnly={media.audioOnly} videoWidth={media.videoWidth} videoHeight={media.videoHeight} wasLive={media.wasLive} explicitShorts={mode === 'shorts'}
+              href={mode === 'shorts' ? shortsWatchUrl(media.mediaGuid) : undefined}
+              duration={media.durationSeconds} thumbnail={media.thumbnailStoragePath ? `/api/media/watch/${media.mediaGuid}/thumbnail` : null}>
+              {#snippet children(displayTitle)}
+                <div class="space-y-1 px-1 pt-2">
+                  <h2 class="line-clamp-2 text-sm font-semibold">{displayTitle}</h2>
+                  <a class="link-hover text-xs text-base-content/65" href={`/channel/${media.account.accountId}`}>{media.account.accountName}</a>
+                  {#if mode === 'inbox' && media.archivedAt}
+                    <p class="text-xs text-base-content/65">Archived {new Date(media.archivedAt).toLocaleDateString()}</p>
+                  {/if}
+                  {#if mode === 'recommended'}
+                    <ul class="space-y-1 text-xs text-base-content/70">
+                      {#each recommendations.find((item) => item.media.mediaGuid === media.mediaGuid)?.reasons ?? [] as reason}
+                        <li>{reason}</li>
+                      {/each}
+                    </ul>
+                  {/if}
+                </div>
+              {/snippet}
+            </MediaCardFrame>
+          {/each}
+        </div>
+      </section>
+    {/each}
     {#if allVisible > visibleCount}
       <button type="button" class="btn btn-sm" onclick={() => visibleCount += 24}>Show more</button>
     {/if}

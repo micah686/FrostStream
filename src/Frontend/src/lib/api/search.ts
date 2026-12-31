@@ -5,6 +5,7 @@ export interface SearchMediaCard {
   mediaGuid: string;
   title: string;
   description?: string | null;
+  audioOnly?: boolean;
   videoWidth?: number | null;
   videoHeight?: number | null;
   thumbnailStoragePath: string | null;

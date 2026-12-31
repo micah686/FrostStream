@@ -19,6 +19,7 @@
   let loading = $state(false);
   let error = $state('');
   let restoreError = $state('');
+  let restoreNotice = $state('');
   let restoring = $state<string | null>(null);
   const ids = $derived(current === 'scheduled' || current === 'pinned' || current === 'dismissed'
     ? savedVideoIds(current).sort().join(',') : '');
@@ -61,11 +62,13 @@
     });
     return () => controller.abort();
   });
-  async function restore(id: string) {
-    restoring = id;
+  async function restore(item: MediaIdentity) {
+    restoring = item.mediaGuid;
     restoreError = '';
+    restoreNotice = '';
     try {
-      await updateVideo(id, { dismissed: false });
+      await updateVideo(item.mediaGuid, { dismissed: false });
+      restoreNotice = `Restored ${item.title}.`;
     } catch {
       restoreError = 'Could not restore the video.';
     } finally {
@@ -84,6 +87,7 @@
     {/each}
   </nav>
 
+  {#if current === 'dismissed' && restoreNotice}<p role="status" class="text-sm">{restoreNotice}</p>{/if}
   {#if personalLibrary.error}
     <p role="alert" class="text-error">{personalLibrary.error}</p>
     <button type="button" class="btn btn-sm" onclick={() => loadPersonalLibrary(page.data.user?.subject ?? '')}>Retry</button>
@@ -128,14 +132,16 @@
           </div>
           {#if current === 'dismissed'}
             <button type="button" class="btn btn-sm" disabled={restoring !== null}
-              onclick={() => restore(item.mediaGuid)}>Restore</button>
+              onclick={() => restore(item)}>Restore</button>
+          {:else}
+            <OrganizeVideo media={item} compact />
           {/if}
-          <OrganizeVideo media={item} compact />
         </li>
       {:else}
         {#if current !== 'tags' || selectedTag}
           <li class="text-sm text-base-content/60">
             {current === 'scheduled' ? 'No videos scheduled.' : current === 'tags' ? 'No visible videos match this tag.' : `No ${current} videos.`}
+            <a class="link ml-2" href="/library">Browse library</a>
           </li>
         {/if}
       {/each}
