@@ -444,12 +444,12 @@ Users should be able to combine filters, immediately see what is active and clea
 | ID | UI improvement | Priority | Suggested implementation | Implemented |
 |---|---|---|---|---|
 | UI-29 | Up Next overlay | 🟢 | Thumbnail, title, countdown, Play Now, Skip and Cancel. | ✅ |
-| UI-30 | Session queue drawer | 🟢 | Reorder upcoming videos without interrupting playback. | ❌ |
+| UI-30 | Session queue drawer | 🟢 | Reorder upcoming videos without interrupting playback. | ✅ |
 | UI-31 | Dedicated transcript panel | 🟢 | Add Transcript alongside the existing chat and Up Next tabs. | ✅ |
 | UI-32 | Dedicated bookmark panel | 🟢 | List timestamped bookmarks beside the player. | ✅ |
-| UI-33 | Audio/video mode switch | 🟢 | Switch presentation while preserving playback position. | ❌ |
-| UI-34 | Chapter timeline markers | 🟢 | Expose existing chapter information directly in the player. | ❌ |
-| UI-35 | SponsorBlock timeline visualization | 🟢 | Distinguish segment categories using configurable colors. | ❌ |
+| UI-33 | Audio/video mode switch | 🟢 | Switch presentation while preserving playback position. | ✅ |
+| UI-34 | Chapter timeline markers | 🟢 | Expose existing chapter information directly in the player. | ✅ |
+| UI-35 | SponsorBlock timeline visualization | 🟢 | Distinguish segment categories using configurable colors. | ✅ |
 | UI-36 | Screenshot button | 🟡 | Capture a frame directly from the player. | ❌ |
 | UI-37 | Playback speed popover | 🟢 | Show available speeds and a Remember for this channel option. | ❌ |
 | UI-38 | Keyboard shortcut reference | 🟢 | Open a shortcut overlay using `?`. | ❌ |

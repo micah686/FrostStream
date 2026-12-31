@@ -2,7 +2,7 @@
   import { translate } from '#lib/household.js';
   const t = (key:string)=>translate(page.data.preferences?.language,key);
   import { personalLibrary, scanLibrary } from '#lib/personalLibrary.svelte.js';
-  import { playbackPreferences, preferredTrack, savePlaybackPreferences, timelineSegments } from '#lib/playbackPreferences.svelte.js';
+  import { playbackPreferences, preferredTrack, savePlaybackPreferences, sponsorAction, sponsorCategories, sponsorColor, timelineSegments } from '#lib/playbackPreferences.svelte.js';
   import { rememberedShorts, rememberShorts, shortsWatchUrl } from '#lib/shortsSession.js';
   import OrganizeVideo from '#lib/components/library/OrganizeVideo.svelte';
   import { browsingHidden, discovery, isShort, loadBranding, type Branding } from '#lib/discovery.svelte.js';
@@ -19,12 +19,16 @@
     CircleCheck,
     Ellipsis,
     Heart,
+    ListMusic,
+    Music2,
+    Video,
+    X,
     Pencil,
     Search,
     ThumbsDown,
     ThumbsUp
   } from '@lucide/svelte';
-  import VideoJs10Player, { type TextTrackSource } from '#lib/components/players/VideoJs10Player.svelte';
+  import VideoJs10Player, { type PlaybackSnapshot, type TextTrackSource } from '#lib/components/players/VideoJs10Player.svelte';
   import CastDropdown from '#lib/components/players/CastDropdown.svelte';
   import SavedVideos from '#lib/components/SavedVideos.svelte';
   import MediaActions from '#lib/components/MediaActions.svelte';
@@ -75,6 +79,7 @@
   }
 
   interface Detail {
+    audioOnly?: boolean;
     mediaGuid: string;
     title: string;
     description?: string | null;
@@ -223,6 +228,38 @@
   // Live local playback position for the server cast menu's "start from current position".
   let livePosition = $state(0);
   const timeline = $derived(timelineSegments(technical?.chapters ?? []));
+  const sponsorLegend = $derived([...new Set(timeline.flatMap(({ category }) =>
+    category && sponsorAction(category) !== 'ignore' ? [category] : []))]);
+  const upcomingCount = $derived(viewing.queue.filter(({ mediaGuid: id }) => guidKey(id) !== guidKey(mediaGuid)).length);
+  let queueOpen = $state(false);
+  let queueDrawer = $state<HTMLElement | null>(null);
+  let queueTrigger = $state<HTMLButtonElement | null>(null);
+  let queueClose = $state<HTMLButtonElement | null>(null);
+
+  async function toggleQueue() {
+    queueOpen = !queueOpen;
+    await tick();
+    if (queueOpen) queueClose?.focus();
+    else queueTrigger?.focus();
+  }
+
+  function queueChanged() {
+    if (!pendingNext) return;
+    cancelNext();
+    void offerNext(mediaGuid);
+  }
+
+  $effect(() => {
+    if (!queueOpen) return;
+    function onKey(event: KeyboardEvent) {
+      if (event.key === 'Escape' && queueDrawer?.contains(document.activeElement)) {
+        event.preventDefault();
+        void toggleQueue();
+      }
+    }
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  });
 
   // Sidebar tab; chat is the default for live archives that have an ingested replay.
   let sidebarTab = $state<'chat' | 'upNext' | 'transcript'>('upNext');
@@ -358,6 +395,11 @@
   let nativeAudioSelection = $state<boolean | null>(null);
   let triedPreferredAudio = '';
   let hlsPrepareSeq = 0;
+  let audioMode = $state(false);
+  let audioPreparing = $state(false);
+  let audioError = $state('');
+  let audioRequest: AbortController | undefined;
+  let modeResume = $state<PlaybackSnapshot | null>(null);
   let player = $state<ReturnType<typeof VideoJs10Player> | null>(null);
   const commentsPageSize = 100;
 
@@ -570,6 +612,13 @@
     const query = params.toString();
     return `/api/media/watch/${mediaGuid}${query ? `?${query}` : ''}`;
   });
+  const audioUrl = $derived(`${streamUrl}${streamUrl.includes('?') ? '&' : '?'}audio=true`);
+  const canSwitchMode = $derived(detail && !detail.audioOnly &&
+    (!technical?.streams?.length || technical.streams.some((stream) => stream.streamType === 'audio')));
+  const playerUrl = $derived(audioMode ? audioUrl : hlsPlaybackUrl ?? streamUrl);
+  const playerAutoplay = $derived(modeResume?.playing ??
+    (hlsResumePlaying || shortsMode || autoplayEnabled || page.url.searchParams.get('queue') === '1'));
+
   const hlsManifestUrl = $derived.by(() => {
     const params = new URLSearchParams();
     if (selectedStorage) params.set('storageKey', selectedStorage);
@@ -700,6 +749,11 @@
     if (!guid || loadError) {
       return;
     }
+    audioRequest?.abort();
+    audioMode = false;
+    audioPreparing = false;
+    audioError = '';
+    modeResume = null;
     ++hlsPrepareSeq;
     hlsPreparing = false;
     preparingPreferredAudio = false;
@@ -709,12 +763,14 @@
     triedPreferredAudio = '';
     hlsPlaybackUrl = null;
     void checkStreamAvailability(guid, url);
+    return () => audioRequest?.abort();
   });
 
   async function loadAll(guid: string) {
     cancelNext();
     skippedNext.clear();
     livePosition = 0;
+    queueOpen = false;
     upNext = [];
     detail = null;
     captionTracksAvailable = [];
@@ -758,6 +814,60 @@
     ]);
   }
 
+  function setAudioMode(enabled: boolean) {
+    const snapshot = player?.playbackSnapshot();
+    if (snapshot && (snapshot.position !== null || !modeResume)) modeResume = snapshot;
+    audioMode = enabled;
+  }
+
+  function audioPlaybackFailed() {
+    setAudioMode(false);
+    audioError = 'The audio rendition could not play. Switched back to video.';
+  }
+
+  async function toggleAudioMode() {
+    audioError = '';
+    if (audioMode) {
+      setAudioMode(false);
+      return;
+    }
+    if (audioPreparing) {
+      audioRequest?.abort();
+      audioPreparing = false;
+      return;
+    }
+
+    const url = audioUrl;
+    const controller = new AbortController();
+    const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(120_000)]);
+    audioRequest = controller;
+    audioPreparing = true;
+    try {
+      for (let first = true; ; first = false) {
+        const response = await fetch(first ? url : `${url}&prepare=false`, {
+          headers: { Range: 'bytes=0-0' }, cache: 'no-store', signal
+        });
+        if (response.status === 202) {
+          const result = await response.json() as { status?: string };
+          if (result.status === 'failed') throw new Error('Could not encode this audio rendition.');
+        } else {
+          void response.body?.cancel().catch(() => {});
+          if (!response.ok) throw new Error(`Audio playback is unavailable (status ${response.status}).`);
+          if (!signal.aborted && url === audioUrl) setAudioMode(true);
+          return;
+        }
+        await new Promise((resolve) => setTimeout(resolve, 1500));
+      }
+    } catch (error) {
+      if (!controller.signal.aborted && audioRequest === controller) {
+        audioError = signal.aborted ? 'Audio is still preparing. Try again shortly.'
+          : error instanceof Error ? error.message : 'Could not prepare audio.';
+      }
+    } finally {
+      if (audioRequest === controller) audioPreparing = false;
+    }
+  }
+
   async function checkStreamAvailability(guid: string, url: string) {
     const seq = ++streamCheckSeq;
     streamChecking = true;
@@ -798,7 +908,7 @@
   $effect(() => {
     const language = playbackPreferences.audioLanguage;
     const tracks = technical?.streams?.filter(stream => stream.streamType === 'audio') ?? [];
-    if (nativeAudioSelection !== false || streamChecking || streamError || selectedVersion || hlsPlaybackUrl
+    if (audioMode || nativeAudioSelection !== false || streamChecking || streamError || selectedVersion || hlsPlaybackUrl
         || !language || tracks.length < 2) return;
     const preferred = preferredTrack(tracks, language, track => track.language);
     const attempt = `${streamUrl}:${language}`;
@@ -830,6 +940,8 @@
             const manifest = await response.text();
             if (seq !== hlsPrepareSeq || url !== hlsManifestUrl || !manifest.includes('#EXT-X-MEDIA:TYPE=AUDIO')) return;
           }
+          if (audioMode) return;
+          modeResume = player?.playbackSnapshot() ?? modeResume;
           hlsResumePosition = livePosition > 0 ? livePosition : null;
           hlsResumePlaying = player?.isPlaying() ?? false;
           hlsPlaybackUrl = url;
@@ -1409,6 +1521,25 @@
           {#if shortsError}<p role="status" class="w-full text-sm">{shortsError}</p>{/if}
         </div>
       {/if}
+      {#if detail && !focusMode}
+        <div class="mb-2 flex flex-wrap items-center justify-end gap-2">
+          {#if canSwitchMode}
+            <button type="button" class="btn btn-sm" onclick={toggleAudioMode}
+              disabled={streamChecking || !watchStateLoaded || !!streamError || (hlsPreparing && !preparingPreferredAudio)}>
+              {#if audioMode}<Video class="size-4" />Switch to video
+              {:else if audioPreparing}<span class="loading loading-spinner loading-xs"></span>Cancel audio preparation
+              {:else}<Music2 class="size-4" />Switch to audio{/if}
+            </button>
+          {/if}
+          {#if audioPreparing}<span role="status" class="text-sm">Preparing audio…</span>{/if}
+          <button type="button" class="btn btn-sm" bind:this={queueTrigger} onclick={toggleQueue}
+            aria-expanded={queueOpen} aria-controls="watch-session-queue">
+            <ListMusic class="size-4" />Queue{#if upcomingCount}<span class="badge badge-sm">{upcomingCount}</span>{/if}
+          </button>
+        </div>
+        {#if audioError}<p role="alert" class="mb-2 text-sm text-error">{audioError}</p>{/if}
+      {/if}
+
       <div class={['relative overflow-hidden rounded-box bg-black shadow-2xl shadow-black/30',
         focusMode ? 'h-full min-h-0' : shortsMode ? 'mx-auto aspect-[9/16] w-[min(100%,42.75dvh)] max-w-lg' : 'aspect-video']}>
         {#if !watchStateLoaded || streamChecking || (hlsPreparing && !preparingPreferredAudio)}
@@ -1427,16 +1558,18 @@
             </div>
           </div>
         {:else}
-          {#key `${mediaGuid}:${streamUrl}:${hlsPlaybackUrl ?? 'original'}`}
+          {#key playerUrl}
             <VideoJs10Player
               bind:this={player}
-              src={hlsPlaybackUrl ?? streamUrl}
-              hls={hlsPlaybackUrl !== null}
+              src={playerUrl}
+              hls={!audioMode && hlsPlaybackUrl !== null}
+              audioOnly={audioMode}
+              restorePlayback={modeResume}
               poster={posterUrl}
-              tracks={captionTracks}
+              tracks={audioMode ? [] : captionTracks}
               startTime={hlsPlaybackUrl ? hlsResumePosition ?? resumeTime : resumeTime}
               loop={repeatEnabled}
-              autoplay={hlsResumePlaying || shortsMode || autoplayEnabled || page.url.searchParams.get('queue') === '1'}
+              autoplay={playerAutoplay}
               repeatEnabled={repeatEnabled}
               shuffleEnabled={shuffleEnabled}
               focusAvailable={chatAvailable}
@@ -1449,8 +1582,8 @@
               privateViewing={viewing.privateMode}
               onProgress={handlePlaybackProgress}
               onEnded={handlePlaybackEnded}
-              onPlaybackStalled={() => prepareCompatibleStream()}
-              onAudioCapability={(supported) => { if (!hlsPlaybackUrl) nativeAudioSelection = supported; }}
+              onPlaybackStalled={audioMode ? audioPlaybackFailed : () => prepareCompatibleStream()}
+              onAudioCapability={(supported) => { if (!audioMode && !hlsPlaybackUrl) nativeAudioSelection = supported; }}
               {timeline}
               onVerticalNavigate={shortsMode ? navigateShort : undefined}
               overlay={upNextOverlay}
@@ -1462,6 +1595,17 @@
 
     {#if !focusMode}
     {#if detail}
+      {#if sponsorLegend.length && !streamError}
+        <div class="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-base-content/75" aria-label="SponsorBlock legend">
+          {#each sponsorLegend as category (category)}
+            <span class="inline-flex items-center gap-1.5">
+              <span class="size-2.5 rounded-sm border border-base-content/30" style:background-color={sponsorColor(category)}></span>
+              {sponsorCategories[category]}
+            </span>
+          {/each}
+          <a class="link-hover" href="/profile/playback#sponsorblock">Marker settings</a>
+        </div>
+      {/if}
       <h1 class="mt-4 text-xl font-bold tracking-tight text-base-content sm:text-2xl">{displayTitle}</h1>
       <a class="btn btn-sm btn-ghost mt-2" href={'/household?media='+mediaGuid}>{t('Share, recommend or watch together')}</a>
       {#if discovery.alternativeBranding && (archivedBranding?.title || archivedBranding?.thumbnail)}
@@ -1998,9 +2142,6 @@
           aria-pressed={sidebarTab === 'transcript'} onclick={() => sidebarTab = 'transcript'}>Transcript</button>
       </div>
 
-      {#if sidebarTab === 'upNext'}
-        <SessionQueue />
-      {/if}
       {#if userListId || platformListId}
         <div class="mb-6" hidden={sidebarTab !== 'upNext'}>
           {#key `${userListId ?? platformListId}`}
@@ -2099,6 +2240,18 @@
           {/each}
         </ul>
       {/if}
+    {/if}
+  </aside>
+
+  <aside id="watch-session-queue" aria-label="Session queue" bind:this={queueDrawer}
+    class="fixed inset-y-0 right-0 z-50 flex w-96 max-w-full flex-col overflow-y-auto border-l border-base-300 bg-base-100 p-4 shadow-xl"
+    class:hidden={!queueOpen || focusMode}>
+    {#if queueOpen && !focusMode}
+      <div class="mb-3 flex justify-end">
+        <button type="button" class="btn btn-sm btn-ghost" bind:this={queueClose}
+          aria-label="Close session queue" onclick={toggleQueue}><X class="size-5" /></button>
+      </div>
+      <SessionQueue currentMediaGuid={mediaGuid} onChange={queueChanged} />
     {/if}
   </aside>
 </div>

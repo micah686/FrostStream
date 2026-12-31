@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect, type Route } from '@playwright/test';
 
 const detail = {
   mediaGuid: 'one', title: 'Archived video', description: 'A video description', wasLive: false,
@@ -98,6 +98,7 @@ test('persists language, direction, subtitle appearance, and SponsorBlock prefer
   await page.getByLabel('Customize subtitles').check();
   await page.getByRole('combobox', { name: 'Position', exact: true }).selectOption('top');
   await page.getByRole('combobox', { name: 'Sponsor', exact: true }).selectOption('skip');
+  await page.getByLabel('Sponsor marker color', { exact: true }).fill('#123456');
 
   await page.reload();
   await expect(page.getByLabel('Preferred subtitles')).toHaveValue('es');
@@ -106,4 +107,101 @@ test('persists language, direction, subtitle appearance, and SponsorBlock prefer
   await expect(page.getByLabel('Customize subtitles')).toBeChecked();
   await expect(page.getByRole('combobox', { name: 'Position', exact: true })).toHaveValue('top');
   await expect(page.getByRole('combobox', { name: 'Sponsor', exact: true })).toHaveValue('skip');
+  await expect(page.getByLabel('Sponsor marker color', { exact: true })).toHaveValue('#123456');
+  await page.getByRole('button', { name: 'Reset marker colors' }).click();
+  await expect(page.getByLabel('Sponsor marker color', { exact: true })).toHaveValue('#22c55e');
+});
+
+function silentWav() {
+  const sampleRate = 8000;
+  const size = 60 * sampleRate;
+  const buffer = Buffer.alloc(44 + size, 128);
+  buffer.write('RIFF', 0);
+  buffer.writeUInt32LE(buffer.length - 8, 4);
+  buffer.write('WAVEfmt ', 8);
+  buffer.writeUInt32LE(16, 16);
+  buffer.writeUInt16LE(1, 20);
+  buffer.writeUInt16LE(1, 22);
+  buffer.writeUInt32LE(sampleRate, 24);
+  buffer.writeUInt32LE(sampleRate, 28);
+  buffer.writeUInt16LE(1, 32);
+  buffer.writeUInt16LE(8, 34);
+  buffer.write('data', 36);
+  buffer.writeUInt32LE(size, 40);
+  return buffer;
+}
+
+function serveTestMedia(route: Route) {
+  const media = silentWav();
+  const range = /^bytes=(\d+)-(\d*)$/.exec(route.request().headers().range ?? '');
+  const headers: Record<string, string> = { 'accept-ranges': 'bytes', 'content-type': 'audio/wav' };
+  if (!range) {
+    headers['content-length'] = String(media.length);
+    return route.fulfill({ headers, body: route.request().method() === 'HEAD' ? undefined : media });
+  }
+  const start = Number(range[1]);
+  const end = range[2] ? Math.min(media.length - 1, Number(range[2])) : media.length - 1;
+  headers['content-range'] = `bytes ${start}-${end}/${media.length}`;
+  return route.fulfill({ status: 206, headers, body: media.subarray(start, end + 1) });
+}
+
+test('reorders the open session queue while the current media keeps playing', async ({ page }) => {
+  await page.addInitScript(() => sessionStorage.setItem('froststream:queue', JSON.stringify([
+    { mediaGuid: 'two', title: 'Second video' },
+    { mediaGuid: 'three', title: 'Third video' }
+  ])));
+  await page.route(url => url.pathname === '/api/media/watch/one', serveTestMedia);
+  await page.goto('/watch/one');
+  const playback = page.locator('video');
+  await expect(playback).toHaveJSProperty('readyState', 4);
+  await playback.evaluate((element: HTMLVideoElement) => element.play());
+  await page.getByRole('button', { name: /^Queue/ }).click();
+  const drawer = page.getByRole('complementary', { name: 'Session queue' });
+  await drawer.getByRole('button', { name: 'Move Third video up' }).click();
+  await expect(drawer.getByRole('listitem').first()).toContainText('Third video');
+  await expect(playback).toHaveJSProperty('paused', false);
+  await drawer.getByRole('button', { name: 'Close session queue' }).click();
+  await expect(drawer).toBeHidden();
+  await expect(page).toHaveURL(/\/watch\/one$/);
+});
+
+test('switches modes at the current position and draws chapter and SponsorBlock ranges', async ({ page }) => {
+  const ticks = (seconds: number) => seconds * 10_000_000;
+  await page.addInitScript(() => localStorage.setItem('froststream:playback-preferences',
+    JSON.stringify({ sponsorColors: { sponsor: '#123456' } })));
+  await page.route('**/api/metadata/one/technical', route => route.fulfill({ json: {
+    streams: [{ streamType: 'video' }, { streamType: 'audio' }],
+    chapters: [
+      { title: 'Opening chapter', startTicks: 0, endTicks: ticks(20) },
+      { title: 'Second chapter', startTicks: ticks(20), endTicks: ticks(60) },
+      { title: '[SponsorBlock]: Sponsor', startTicks: ticks(8), endTicks: ticks(12) },
+      { title: '[SponsorBlock]: Intro', startTicks: ticks(32), endTicks: ticks(35) }
+    ]
+  } }));
+  let preparations = 0;
+  await page.route(url => url.pathname === '/api/media/watch/one', route => {
+    const url = new URL(route.request().url());
+    if (url.searchParams.has('audio') && route.request().headers()['range'] === 'bytes=0-0'
+      && preparations++ === 0) return route.fulfill({ status: 202, json: { status: 'pending' } });
+    return serveTestMedia(route);
+  });
+  await page.goto('/watch/one');
+  const playback = page.locator('video');
+  await expect(playback).toHaveJSProperty('readyState', 4);
+  await expect(page.locator('media-time-slider-chapters .media-time-slider-chapter')).toHaveCount(2);
+  await expect(page.locator('[data-timeline-marker="sponsor"]')).toHaveCSS('background-color', 'rgb(18, 52, 86)');
+  await expect(page.locator('[data-timeline-marker="intro"]')).toHaveCSS('background-color', 'rgb(56, 189, 248)');
+  await playback.evaluate((element: HTMLVideoElement) => { element.currentTime = 24; element.volume = 0.4; });
+  await expect.poll(() => playback.evaluate((element: HTMLVideoElement) => element.currentTime)).toBeCloseTo(24);
+  await page.getByRole('button', { name: 'Switch to audio' }).click();
+  await expect(page.getByRole('status').filter({ hasText: 'Preparing audio' })).toBeVisible();
+  await expect(page.getByRole('group', { name: 'Audio playback' })).toBeVisible();
+  await expect.poll(() => playback.evaluate((element: HTMLVideoElement) => element.currentTime)).toBeCloseTo(24);
+  await expect(playback).toHaveJSProperty('paused', true);
+  await expect(playback).toHaveJSProperty('volume', 0.4);
+  await playback.evaluate(async (element: HTMLVideoElement) => { element.currentTime = 28; await element.play(); });
+  await page.getByRole('button', { name: 'Switch to video' }).click();
+  await expect(page.getByRole('group', { name: 'Video playback', exact: true })).toBeVisible();
+  await expect(playback).toHaveJSProperty('paused', false);
+  await expect.poll(() => playback.evaluate((element: HTMLVideoElement) => element.currentTime)).toBeGreaterThanOrEqual(28);
 });

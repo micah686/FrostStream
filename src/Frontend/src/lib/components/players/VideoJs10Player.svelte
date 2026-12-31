@@ -1,4 +1,12 @@
 <script module lang="ts">
+  export interface PlaybackSnapshot {
+    position: number | null;
+    playing: boolean;
+    volume: number;
+    muted: boolean;
+    rate: number;
+  }
+
   export interface TextTrackSource {
     src: string;
     srclang: string;
@@ -12,7 +20,9 @@
 
 <script lang="ts">
   import { onMount, tick, type Snippet } from 'svelte';
-  import { playbackPreferences, preferredTrack, sponsorAction, type TimelineSegment } from '#lib/playbackPreferences.svelte.js';
+  import { playbackPreferences, preferredTrack, sponsorAction, sponsorColor, type TimelineSegment } from '#lib/playbackPreferences.svelte.js';
+  import { chapterVtt } from './chapterTrack.js';
+  import { Music2 } from '@lucide/svelte';
   import { createPlaybackAccounting } from '#lib/playbackAccounting.js';
   import type JASSUB from 'jassub';
   import type { HlsJsVideoElement } from '@videojs/html/media/hlsjs-video';
@@ -29,6 +39,8 @@
   let {
     src,
     hls = false,
+    audioOnly = false,
+    restorePlayback = null,
     poster = null,
     tracks = [],
     startTime = null,
@@ -54,6 +66,8 @@
   }: {
     src: string;
     hls?: boolean;
+    audioOnly?: boolean;
+    restorePlayback?: PlaybackSnapshot | null;
     poster?: string | null;
     tracks?: TextTrackSource[];
     /** Initial playback position in seconds, applied once when metadata loads. */
@@ -106,6 +120,7 @@
   let baseAssStyles: Awaited<ReturnType<JASSUB['renderer']['getStyles']>> = [];
   const cueLines = new WeakMap<VTTCue, VTTCue['line']>();
   let markerDuration = $state(0);
+  let chapterTrackUrl = $state<string | null>(null);
   let activeSegment = $state<TimelineSegment>();
   let undoTarget = $state<{ segment: TimelineSegment; position: number; savedSeconds: number }>();
   let bypass: TimelineSegment | undefined;
@@ -257,6 +272,18 @@
 
   export function isPlaying() {
     return videoElement?.paused === false && !videoElement.ended;
+  }
+
+  export function playbackSnapshot(): PlaybackSnapshot | null {
+    const video = videoElement;
+    if (!video) return null;
+    return {
+      position: video.readyState >= 1 ? video.currentTime : null,
+      playing: isPlaying() || (video.readyState < 1 && autoplay),
+      volume: video.volume,
+      muted: video.muted,
+      rate: video.playbackRate
+    };
   }
 
   function applyPreferredAudio() {
@@ -537,13 +564,19 @@
 
   function applyStartTime(event: Event) {
     const video = event.currentTarget as PlayerVideo;
-    if (!startTimeApplied && startTime !== null && startTime >= 0) {
-      const duration = videoDuration(video);
-      if (duration === null || startTime <= duration) {
-        video.currentTime = startTime;
+    if (!startTimeApplied) {
+      const position = restorePlayback?.position ?? startTime;
+      if (restorePlayback) {
+        video.volume = restorePlayback.volume;
+        video.muted = restorePlayback.muted;
+        video.playbackRate = restorePlayback.rate;
       }
+      if (position !== null && position >= 0) {
+        const duration = videoDuration(video);
+        video.currentTime = duration === null ? position : Math.min(position, duration);
+      }
+      startTimeApplied = true;
     }
-    startTimeApplied = true;
     markerDuration = videoDuration(video) ?? 0;
     applyPreferredAudio();
     onAudioCapability?.(Boolean(getAudioTracks()));
@@ -555,23 +588,32 @@
   }
 
   $effect(() => {
+    const vtt = chapterVtt(timeline, markerDuration);
+    const url = vtt ? URL.createObjectURL(new Blob([vtt], { type: 'text/vtt' })) : null;
+    chapterTrackUrl = url;
+    return () => { if (url) URL.revokeObjectURL(url); };
+  });
+
+  $effect(() => {
     const slider = skinElement?.shadowRoot?.querySelector('media-time-slider');
     const duration = markerDuration;
     if (!slider || duration <= 0) return;
     const layer = document.createElement('span');
     layer.setAttribute('aria-hidden', 'true');
+    layer.dataset.sponsorTimeline = '';
     layer.style.cssText = 'position:absolute;inset:0;pointer-events:none;z-index:1';
     for (const segment of timeline) {
-      if (segment.start >= duration || (segment.category && sponsorAction(segment.category) === 'ignore')) continue;
+      const category = segment.category;
+      if (!category || segment.start >= duration || sponsorAction(category) === 'ignore') continue;
       const marker = document.createElement('span');
-      marker.dataset.timelineMarker = segment.category ?? 'chapter-boundary';
-      const color = segment.category ? '#fbbf24' : '#ffffff';
-      marker.style.cssText = `position:absolute;top:50%;transform:translateY(-50%);height:${segment.category ? 5 : 10}px;background:${color};border-radius:2px`;
+      marker.dataset.timelineMarker = category;
+      marker.style.cssText = 'position:absolute;top:50%;transform:translateY(-50%);height:5px;border-radius:2px;box-shadow:0 0 0 1px #0008';
+      marker.style.backgroundColor = sponsorColor(category);
       marker.style.left = `${100 * segment.start / duration}%`;
-      marker.style.width = segment.category ? `max(2px, ${100 * (Math.min(duration, segment.end) - segment.start) / duration}%)` : '2px';
+      marker.style.width = `max(2px, ${100 * (Math.min(duration, segment.end) - segment.start) / duration}%)`;
       layer.append(marker);
     }
-    slider.append(layer);
+    if (layer.childElementCount) slider.append(layer);
     return () => layer.remove();
   });
 
@@ -657,7 +699,7 @@
 </script>
 
 {#if ready}
-  <video-player class="block h-full w-full" role="group" aria-label="Video playback"
+  <video-player class="block h-full w-full" role="group" aria-label={audioOnly ? 'Audio playback' : 'Video playback'}
     style:touch-action={onVerticalNavigate ? 'pan-x' : undefined}
     onpointerdown={handleTouchStart} onpointerup={handleTouchEnd}
     onpointercancel={() => { touchStart = undefined; }}>
@@ -671,7 +713,7 @@
         this={hls ? 'hlsjs-video' : 'video'}
         bind:this={videoElement}
         {src}
-        poster={poster ?? undefined}
+        poster={!audioOnly ? poster ?? undefined : undefined}
         playsinline
         preload="metadata"
         {loop}
@@ -719,6 +761,9 @@
           onEnded?.();
         }}
       >
+        {#if chapterTrackUrl}
+          {#key chapterTrackUrl}<track kind="chapters" src={chapterTrackUrl} label="Chapters" default />{/key}
+        {/if}
         {#each tracks as track (track.src)}
           <track
             kind={track.kind ?? 'subtitles'}
@@ -729,6 +774,15 @@
           />
         {/each}
       </svelte:element>
+      {#if audioOnly}
+        <div class="pointer-events-none absolute inset-0 grid place-items-center bg-neutral text-neutral-content" aria-hidden="true">
+          <Music2 class="size-14 opacity-60" />
+          {#if poster}
+            <img src={poster} alt="" class="absolute inset-0 h-full w-full object-contain"
+              onerror={(event) => { if (event.currentTarget instanceof HTMLImageElement) event.currentTarget.hidden = true; }} />
+          {/if}
+        </div>
+      {/if}
       {#if undoTarget}
         <button type="button" class="btn btn-sm btn-neutral absolute right-3 top-3 z-10" onclick={undoSkip}>
           Undo {undoTarget.segment.title} skip

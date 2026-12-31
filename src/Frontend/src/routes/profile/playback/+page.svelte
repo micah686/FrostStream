@@ -1,6 +1,6 @@
 <script lang="ts">
   import {
-    playbackPreferences as prefs, savePlaybackPreferences, sponsorAction, sponsorCategories,
+    playbackPreferences as prefs, savePlaybackPreferences, sponsorAction, sponsorCategories, sponsorColor,
     subtitleFonts, type SponsorAction, type SponsorCategory
   } from '#lib/playbackPreferences.svelte.js';
 
@@ -83,22 +83,33 @@
     </fieldset>
   </section>
 
-  <section class="space-y-4 rounded-box bg-base-200 p-5">
-    <h2 class="font-semibold">SponsorBlock</h2>
+  <section id="sponsorblock" class="space-y-4 rounded-box bg-base-200 p-5">
+    <div class="flex flex-wrap items-center justify-between gap-2">
+      <h2 class="font-semibold">SponsorBlock</h2>
+      <button type="button" class="btn btn-sm btn-ghost" disabled={!Object.keys(prefs.sponsorColors).length}
+        onclick={() => { prefs.sponsorColors = {}; savePlaybackPreferences(); }}>Reset marker colors</button>
+    </div>
     <div class="grid gap-4 sm:grid-cols-2">
       {#each Object.entries(sponsorCategories) as [category, label] (category)}
-        <label class="grid gap-1 text-sm">
-          {label}
-          <select class="select w-full" value={sponsorAction(category as SponsorCategory)}
-            onchange={(event) => {
-              prefs.sponsorActions[category as SponsorCategory] = event.currentTarget.value as SponsorAction;
+        <div class="flex items-end gap-2">
+          <label class="grid min-w-0 flex-1 gap-1 text-sm">
+            {label}
+            <select class="select w-full" value={sponsorAction(category as SponsorCategory)}
+              onchange={(event) => {
+                prefs.sponsorActions[category as SponsorCategory] = event.currentTarget.value as SponsorAction;
+                savePlaybackPreferences();
+              }}>
+              {#if category !== 'chapter' && category !== 'poi_highlight'}<option value="skip">Skip</option>{/if}
+              <option value="marker">Show marker</option>
+              <option value="ignore">Ignore</option>
+            </select>
+          </label>
+          <input class="input w-12 shrink-0 p-1" type="color" aria-label={`${label} marker color`}
+            value={sponsorColor(category as SponsorCategory)} onchange={(event) => {
+              prefs.sponsorColors[category as SponsorCategory] = event.currentTarget.value;
               savePlaybackPreferences();
-            }}>
-            {#if category !== 'chapter' && category !== 'poi_highlight'}<option value="skip">Skip</option>{/if}
-            <option value="marker">Show marker</option>
-            <option value="ignore">Ignore</option>
-          </select>
-        </label>
+            }} />
+        </div>
       {/each}
     </div>
   </section>

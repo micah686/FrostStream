@@ -1,26 +1,36 @@
 <script lang="ts">
-  import { dequeue, setQueue, viewing } from '#lib/viewing.svelte.js';
+  import { dequeue, guidKey, setQueue, viewing } from '#lib/viewing.svelte.js';
+  import { playbackPreferences } from '#lib/playbackPreferences.svelte.js';
   import { ChevronUp, ChevronDown, X } from '@lucide/svelte';
 
-  function move(index: number, offset: number) {
+  let { currentMediaGuid, onChange }: { currentMediaGuid?: string; onChange?: () => void } = $props();
+  const upcoming = $derived.by(() => {
+    const items = viewing.queue.map((item, index) => ({ item, index })).filter(({ item }) =>
+      !currentMediaGuid || guidKey(currentMediaGuid) !== guidKey(item.mediaGuid));
+    return playbackPreferences.direction === 'reverse' ? items.reverse() : items;
+  });
+
+  function move(from: number, offset: number) {
+    const destination = upcoming[from + offset];
+    if (!destination) return;
+    const index = upcoming[from].index;
     const queue = [...viewing.queue];
-    const destination = index + offset;
-    if (destination < 0 || destination >= queue.length) return;
-    [queue[index], queue[destination]] = [queue[destination], queue[index]];
+    [queue[index], queue[destination.index]] = [queue[destination.index], queue[index]];
     setQueue(queue);
+    onChange?.();
   }
 </script>
 
 <section class="mb-5 space-y-2" aria-label="Playback queue">
   <div class="flex items-center justify-between">
     <h2 class="font-semibold">Playback queue</h2>
-    {#if viewing.queue.length}
-      <button type="button" class="btn btn-ghost btn-xs" onclick={() => setQueue([])}>Clear queue</button>
+    {#if upcoming.length}
+      <button type="button" class="btn btn-ghost btn-xs" onclick={() => { setQueue([]); onChange?.(); }}>Clear queue</button>
     {/if}
   </div>
-  {#if viewing.queue.length}
+  {#if upcoming.length}
     <ol class="divide-y divide-base-300 rounded-box border border-base-300">
-      {#each viewing.queue as item, index (item.mediaGuid)}
+      {#each upcoming as { item }, index (item.mediaGuid)}
         <li class="flex items-center gap-1 p-2">
           <a class="link-hover min-w-0 flex-1 truncate text-sm" href={`/watch/${item.mediaGuid}?queue=1`}>
             {item.title}
@@ -28,9 +38,9 @@
           <button type="button" class="btn btn-ghost btn-xs" aria-label={`Move ${item.title} up`} disabled={index === 0}
             onclick={() => move(index, -1)}><ChevronUp class="h-4 w-4" /></button>
           <button type="button" class="btn btn-ghost btn-xs" aria-label={`Move ${item.title} down`}
-            disabled={index === viewing.queue.length - 1} onclick={() => move(index, 1)}><ChevronDown class="h-4 w-4" /></button>
+            disabled={index === upcoming.length - 1} onclick={() => move(index, 1)}><ChevronDown class="h-4 w-4" /></button>
           <button type="button" class="btn btn-ghost btn-xs" aria-label={`Remove ${item.title}`}
-            onclick={() => dequeue(item.mediaGuid)}><X class="h-4 w-4" /></button>
+            onclick={() => { dequeue(item.mediaGuid); onChange?.(); }}><X class="h-4 w-4" /></button>
         </li>
       {/each}
     </ol>

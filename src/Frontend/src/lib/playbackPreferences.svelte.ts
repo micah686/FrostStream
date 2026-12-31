@@ -8,6 +8,13 @@ export const sponsorCategories = {
 } as const;
 
 export type SponsorCategory = keyof typeof sponsorCategories;
+export const sponsorColors: Record<SponsorCategory, string> = {
+  sponsor: '#22c55e', selfpromo: '#facc15', interaction: '#c084fc',
+  intro: '#38bdf8', outro: '#818cf8', preview: '#2dd4bf', filler: '#f472b6',
+  music_offtopic: '#fb923c', hook: '#f87171', poi_highlight: '#fb7185',
+  chapter: '#60a5fa', other: '#cbd5e1'
+};
+
 export type SponsorAction = 'skip' | 'marker' | 'ignore';
 export const subtitleFonts = ['sans-serif', 'serif', 'monospace'] as const;
 
@@ -22,7 +29,8 @@ const defaults = {
   subtitleBackground: '#000000',
   subtitleOpacity: 75,
   subtitlePosition: 'original' as 'original' | 'top' | 'bottom',
-  sponsorActions: {} as Partial<Record<SponsorCategory, SponsorAction>>
+  sponsorActions: {} as Partial<Record<SponsorCategory, SponsorAction>>,
+  sponsorColors: {} as Partial<Record<SponsorCategory, string>>
 };
 
 const storageKey = 'froststream:playback-preferences';
@@ -32,7 +40,10 @@ function readPreferences(): typeof defaults {
     const color = (value: unknown, fallback: string) =>
       typeof value === 'string' && /^#[0-9a-f]{6}$/i.test(value) ? value : fallback;
     const actions: typeof defaults.sponsorActions = {};
+    const colors: typeof defaults.sponsorColors = {};
     for (const category of Object.keys(sponsorCategories) as SponsorCategory[]) {
+      const customColor = color(saved.sponsorColors?.[category], '');
+      if (customColor) colors[category] = customColor;
       const action = saved.sponsorActions?.[category];
       if (action === 'skip' || action === 'marker' || action === 'ignore') actions[category] = action;
     }
@@ -47,10 +58,11 @@ function readPreferences(): typeof defaults {
       subtitleBackground: color(saved.subtitleBackground, defaults.subtitleBackground),
       subtitleOpacity: Number.isFinite(saved.subtitleOpacity) ? Math.min(100, Math.max(0, saved.subtitleOpacity)) : 75,
       subtitlePosition: saved.subtitlePosition === 'top' || saved.subtitlePosition === 'bottom' ? saved.subtitlePosition : 'original',
-      sponsorActions: actions
+      sponsorActions: actions,
+      sponsorColors: colors
     };
   } catch {
-    return { ...defaults, sponsorActions: {} };
+    return { ...defaults, sponsorActions: {}, sponsorColors: {} };
   }
 }
 
@@ -64,6 +76,10 @@ export function savePlaybackPreferences() {
 
 export function sponsorAction(category: SponsorCategory): SponsorAction {
   return playbackPreferences.sponsorActions[category] ?? 'marker';
+}
+
+export function sponsorColor(category: SponsorCategory): string {
+  return playbackPreferences.sponsorColors[category] ?? sponsorColors[category];
 }
 
 function locale(language: string | undefined | null): Intl.Locale | undefined {
@@ -98,6 +114,6 @@ export function timelineSegments(chapters: TimelineChapter[]): TimelineSegment[]
     const category = (Object.entries(sponsorCategories).find(([key, name]) =>
       key === label.toLowerCase() || name.toLowerCase() === label.toLowerCase())?.[0]
       ?? legacySponsorCategories[label.toLowerCase()] ?? 'other') as SponsorCategory;
-    return end > start ? [{ start, end, category, title: category === 'other' ? label : sponsorCategories[category] }] : [];
+    return end > start || category === 'poi_highlight' ? [{ start, end, category, title: category === 'other' ? label : sponsorCategories[category] }] : [];
   }).sort((a, b) => a.start - b.start || b.end - a.end);
 }
