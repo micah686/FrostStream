@@ -389,17 +389,9 @@
           onclick={() => switchProfile(data.loginMode)}><Users class="size-4" /></button>
       {/if}
       <a
-        class="btn btn-square btn-sm btn-primary"
-        href="/admin"
-        aria-label="Administration"
-        title="Administration"
-      >
-        <ShieldCheck class="h-5 w-5 shrink-0" />
-      </a>
-      <a
         href="/profile"
-        aria-label={`Open profile for ${data.user.name}`}
-        title={data.user.name}
+        aria-label="Open settings"
+        title="Settings"
         class="btn btn-square btn-sm btn-primary text-xs font-bold"
       >
         {data.user.initials}
