@@ -229,7 +229,7 @@
   {:else}
     <div class="space-y-2">
       {#each queueState.rows as row (row.item.renditionId)}
-        {@const percent = progressPercent(row)}
+        {const percent = $derived(progressPercent(row))}
         <article class="card rounded-lg border border-base-300 bg-base-100 p-3.5">
           <div class="grid grid-cols-[2.25rem_minmax(0,1fr)] gap-3 max-[470px]:grid-cols-1">
             <div class="flex h-8 items-center justify-center rounded bg-base-200 text-base-content/50 max-[470px]:hidden">{#if row.item.kind === 'Stream'}<Video class="h-4 w-4" />{:else}<Music2 class="h-4 w-4" />{/if}</div>

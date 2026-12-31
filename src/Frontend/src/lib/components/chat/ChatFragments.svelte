@@ -24,7 +24,7 @@
         rel="noopener noreferrer nofollow ugc">{fragment.text}</a
       >
     {:else if fragment.type === 'emote'}
-      {@const src = emoteImageUrl(fragment)}
+      {const src = $derived(emoteImageUrl(fragment))}
       {#if src}
         <img
           class="inline-block h-5 w-5 align-text-bottom"

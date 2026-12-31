@@ -434,7 +434,7 @@
 
   <div class="tabs tabs-border mb-5" role="tablist" aria-label="Download type">
     {#each tabs as tab (tab.key)}
-      {@const Icon = tab.icon}
+      {const Icon = $derived(tab.icon)}
       <button
         type="button"
         role="tab"

@@ -165,7 +165,7 @@
   {:else}
     <ol bind:this={listElement} class="max-h-[26rem] overflow-y-auto py-1.5">
       {#each entries as entry, index (index)}
-        {@const isCurrent = entry.mediaGuid !== null && entry.mediaGuid === mediaGuid}
+        {const isCurrent = $derived(entry.mediaGuid !== null && entry.mediaGuid === mediaGuid)}
         <li data-current={isCurrent}>
           {#if entry.mediaGuid}
             <a

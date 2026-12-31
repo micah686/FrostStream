@@ -490,7 +490,7 @@
   {:else}
     <ul class="mt-6 space-y-3">
       {#each sources as source (source.id)}
-        {@const busyAction = busy[source.id]}
+        {const busyAction = $derived(busy[source.id])}
         <li
           class={[
             'card border-[length:var(--border)] border-base-300 bg-base-100 shadow-sm',

@@ -36,6 +36,6 @@
         {busy ? 'Updating media tools…' : 'Update binaries'}
       </button>
     </div>
-    {#if message}<div class:alert-error={failed} class:alert-success={!failed} class="alert" role="status">{message}</div>{/if}
+    {#if message}<div class={["alert", { "alert-error": failed, "alert-success": !failed }]} role="status">{message}</div>{/if}
   </div>
 </section>

@@ -105,7 +105,7 @@
   {:else}
     <div class="mt-5 space-y-2">
       {#each configSets as config (config.key)}
-        {@const Icon = configIcon(config)}
+        {const Icon = $derived(configIcon(config))}
         <article
           class="card flex min-h-[3.95rem] flex-col gap-3 border-[length:var(--border)] border-base-300 bg-base-100 p-3 transition hover:border-base-content/30 hover:bg-base-300/30 sm:flex-row sm:items-center sm:px-4"
         >

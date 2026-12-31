@@ -528,7 +528,7 @@
   {:else}
     <div class="mt-5 space-y-2">
       {#each visibleBackups as backup (backup.label)}
-        {@const verification = verificationState(backup)}
+        {const verification = $derived(verificationState(backup))}
         <article class="rounded-field border-[length:var(--border)] border-base-content/20 bg-base-100 px-3 py-3 transition hover:border-base-content/30 sm:px-4">
           <div class="flex flex-col gap-3 sm:flex-row sm:items-center">
             <div class="flex min-w-0 items-center gap-3">

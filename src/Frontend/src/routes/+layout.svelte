@@ -205,14 +205,14 @@
 {#snippet navigationGroup(items: NavItem[])}
   <ul class="menu w-full gap-1 p-0 [--menu-active-bg:var(--color-primary)] [--menu-active-fg:var(--color-primary-content)]">
     {#each items as item}
-      {@const { label, icon: Icon, href, count } = item}
-      {@const active = isActive(item)}
-      {@const itemClass = [
+      {const { label, icon: Icon, href, count } = $derived(item)}
+      {const active = $derived(isActive(item))}
+      {const itemClass = $derived([
         'group flex min-h-10 w-full items-center gap-3 px-3 text-left text-sm font-medium transition',
         active
           ? 'menu-active'
           : 'text-base-content/70 hover:bg-base-200 hover:text-base-content'
-      ]}
+      ])}
       <li>
         {#snippet itemContent()}
           <Icon

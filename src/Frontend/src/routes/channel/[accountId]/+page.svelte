@@ -869,7 +869,7 @@
                 { label: 'Unavailable', value: statistics.unavailableCount },
                 { label: 'Removed', value: statistics.removedCount }
               ] as item (item.label)}
-                {@const total = Math.max(statusTotal(statistics), 1)}
+                {const total = $derived(Math.max(statusTotal(statistics), 1))}
                 <div>
                   <div class="flex justify-between gap-3 text-xs">
                     <span class="font-semibold text-base-content/80">{item.label}</span>
@@ -887,7 +887,7 @@
             <h3 id="channel-media-types-title" class="text-sm font-bold text-base-content/90">Media types</h3>
             <div class="mt-4 space-y-3">
               {#each statistics.mediaTypes as item (item.type)}
-                {@const maxCount = Math.max(...statistics.mediaTypes.map((type) => type.count), 1)}
+                {const maxCount = $derived(Math.max(...statistics.mediaTypes.map((type) => type.count), 1))}
                 <div>
                   <div class="flex justify-between gap-3 text-xs">
                     <span class="font-semibold text-base-content/80">{item.type || 'Unknown'}</span>

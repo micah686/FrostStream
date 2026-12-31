@@ -109,7 +109,7 @@
   {:else}
     <div class="mt-5 space-y-2">
       {#each storageTargets as storage (storage.key)}
-        {@const Icon = storageIcon(storage)}
+        {const Icon = $derived(storageIcon(storage))}
         <article
           class="flex min-h-[3.95rem] flex-col gap-3 rounded-field border-[length:var(--border)] border-base-content/20 bg-base-100 px-3 py-3 transition hover:border-base-content/30 hover:bg-base-300/30 sm:flex-row sm:items-center sm:px-4"
         >

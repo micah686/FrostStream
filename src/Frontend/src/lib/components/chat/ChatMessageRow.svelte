@@ -82,7 +82,7 @@
       <div class="min-w-0">
         {#if message.badges.length > 0}
           {#each message.badges as badge (badge)}
-            {@const membership = parseMembershipBadge(badge)}
+            {const membership = $derived(parseMembershipBadge(badge))}
             {#if membership}
               <span class="mr-1 inline-flex h-3.5 w-3.5 shrink-0 align-middle" title={badge}>
                 <UserStar class="h-3.5 w-3.5" style={`color: ${membership.color};`} />
