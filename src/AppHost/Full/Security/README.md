@@ -1,8 +1,8 @@
 # Full security
 
-The Full WebAPI owns OIDC sign-in, browser sessions and OpenFGA authorization. Lite uses its own local administrator. For the issuer, client, directory key and proxy settings see the [deployment guide](DEPLOYMENT.md).
+Full starts with the bundled Rauthy integration described below. Both editions support [UI-managed browser authentication](../../../docs/authentication.md). Full retains OpenFGA authorization in every mode. For the issuer, client, directory key and proxy settings see the [deployment guide](DEPLOYMENT.md).
 
-## Request identity
+## Bundled Rauthy request identity
 
 Both JWT bearer and BFF access tokens must match the configured issuer, RS256 signing keys, lifetime, API audience, authorized client and Bearer purpose. The OIDC identity and the access token must identify the same person. The protected NATS ticket stores the external subject alongside its FrostStream binding. Refresh checks that binding and retains the original session deadline.
 

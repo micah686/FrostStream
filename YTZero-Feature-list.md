@@ -6,48 +6,6 @@ Compared FrostStream `master` (`94db70e3`) with `feature/ytzero-features` (`56e6
 
 The [existing checklist](New_TODO_features_ytzero.md) supplies the feature IDs. BASE covers existing capabilities, AUTH covers sign-in options, and EXT covers additional integrations and infrastructure. UI rows track specific controls separately from the underlying features.
 
-## Features present in FrostStream master
-
-| ID | Feature | FrostStream master | Added in ytzero-features | YT Zero | Implem. |
-| --- | --- | :---: | :---: | :---: | :---: |
-| BASE-01 | Watch history | Yes | No | Yes | - |
-| BASE-02 | Resume playback | Yes | No | Yes | - |
-| BASE-03 | Continue Watching | Yes | No | Yes | - |
-| BASE-04 | Mark watched/unwatched | Yes | No | Yes | - |
-| BASE-05 | Liked videos | Yes | No | Yes | - |
-| BASE-06 | Personal playlists | Yes | No | Yes | - |
-| BASE-07 | Playlist ordering | Yes | No | Yes | - |
-| BASE-08 | Personal notes | Yes | No | No | - |
-| BASE-09 | Chapter navigation | Yes | No | Yes | - |
-| BASE-10 | Subtitle playback | Yes | No | Yes | - |
-| BASE-11 | Subtitle searching | Yes | No | No | - |
-| BASE-12 | Comment searching | Yes | No | No | - |
-| BASE-13 | Advanced search builder | Yes | No | No | - |
-| BASE-14 | Similar media search | Yes | No | No | - |
-| BASE-15 | Search suggestions | Yes | No | Yes | - |
-| BASE-16 | Theater-style viewing | Yes | No | Yes | - |
-| BASE-17 | Autoplay | Yes | No | Yes | - |
-| BASE-18 | Repeat and shuffle | Yes | No | Partial | - |
-| BASE-19 | Archived chat replay | Yes | No | Partial | - |
-| BASE-20 | Creator monitoring | Yes | No | Yes | - |
-| BASE-21 | Incremental and full creator scans | Yes | No | Partial | - |
-| BASE-22 | Download configurations | Yes | No | Yes | - |
-| BASE-23 | Download scheduling | Yes | No | Yes | - |
-| BASE-24 | Download and encoding queues | Yes | No | Partial | - |
-| BASE-25 | Local media import | Yes | No | Yes | - |
-| BASE-26 | Notification providers | Yes | No | No | - |
-| BASE-27 | Media-tool updates | Yes | No | Partial | - |
-| BASE-28 | Administrative statistics | Yes | No | Partial | - |
-| BASE-29 | Themes and custom CSS | Yes | No | Partial | - |
-| BASE-30 | Backup and recovery infrastructure | Yes | No | Yes | - |
-| BASE-31 | Multi-user access controls | Yes | No | Yes | - |
-| AUTH-04 | OpenID Connect sign-in | Yes | Yes | Yes | - |
-| EXT-13 | Playlist-wide downloads | Yes | No | Yes | - |
-| EXT-14 | Distributed worker queues with NATS | Yes | No | No | - |
-| EXT-15 | Full-text search with Lucene or Typesense | Yes | No | No | - |
-| EXT-16 | SQLite and PostgreSQL deployment options | Yes | No | Yes | - |
-| EXT-17 | Local media transcoding jobs | Yes | No | No | - |
-| EXT-18 | Administrative access control with OpenFGA | Yes | No | No | - |
 
 ## Other features
 
@@ -186,11 +144,57 @@ Features marked Partial in the master column remain here because only related fu
 | UI-49 | Integrated release notes viewer | ❌ | ✅ | Yes | - |
 | UI-50 | Live log viewer with pause and auto-scroll | ❌ | Partial | ✅ | - |
 | UI-52 | Permission-aware settings visibility | Partial | ✅ | Yes | - |
-| AUTH-01 | Open access without login | ❌ | ✅ | Yes | - |
-| AUTH-02 | Shared household login with profile selection | ❌ | ✅ | Yes | - |
-| AUTH-03 | Separate login for each household profile | ❌ | ✅ | Yes | - |
-| AUTH-05 | Trusted proxy header sign-in | ❌ | ✅ | Yes | - |
-| AUTH-06 | Passkey sign-in | ❌ | ✅ | Yes | - |
+| AUTH-01 | Open access without login | ❌ | ✅ | Yes | ✅ |
+| AUTH-02 | Shared household login with profile selection | ❌ | ✅ | Yes | ✅ |
+| AUTH-03 | Separate login for each household profile | ❌ | ✅ | Yes | ✅ |
+| AUTH-05 | Trusted proxy header sign-in | ❌ | ✅ | Yes | ✅ |
+| AUTH-06 | Passkey sign-in | ❌ | ✅ | Yes | ✅ |
+
+## ===============================================================
+
+
+## Features present in FrostStream master
+
+| ID | Feature | FrostStream master | Added in ytzero-features | YT Zero | Implem. |
+| --- | --- | :---: | :---: | :---: | :---: |
+| BASE-01 | Watch history | Yes | No | Yes | - |
+| BASE-02 | Resume playback | Yes | No | Yes | - |
+| BASE-03 | Continue Watching | Yes | No | Yes | - |
+| BASE-04 | Mark watched/unwatched | Yes | No | Yes | - |
+| BASE-05 | Liked videos | Yes | No | Yes | - |
+| BASE-06 | Personal playlists | Yes | No | Yes | - |
+| BASE-07 | Playlist ordering | Yes | No | Yes | - |
+| BASE-08 | Personal notes | Yes | No | No | - |
+| BASE-09 | Chapter navigation | Yes | No | Yes | - |
+| BASE-10 | Subtitle playback | Yes | No | Yes | - |
+| BASE-11 | Subtitle searching | Yes | No | No | - |
+| BASE-12 | Comment searching | Yes | No | No | - |
+| BASE-13 | Advanced search builder | Yes | No | No | - |
+| BASE-14 | Similar media search | Yes | No | No | - |
+| BASE-15 | Search suggestions | Yes | No | Yes | - |
+| BASE-16 | Theater-style viewing | Yes | No | Yes | - |
+| BASE-17 | Autoplay | Yes | No | Yes | - |
+| BASE-18 | Repeat and shuffle | Yes | No | Partial | - |
+| BASE-19 | Archived chat replay | Yes | No | Partial | - |
+| BASE-20 | Creator monitoring | Yes | No | Yes | - |
+| BASE-21 | Incremental and full creator scans | Yes | No | Partial | - |
+| BASE-22 | Download configurations | Yes | No | Yes | - |
+| BASE-23 | Download scheduling | Yes | No | Yes | - |
+| BASE-24 | Download and encoding queues | Yes | No | Partial | - |
+| BASE-25 | Local media import | Yes | No | Yes | - |
+| BASE-26 | Notification providers | Yes | No | No | - |
+| BASE-27 | Media-tool updates | Yes | No | Partial | - |
+| BASE-28 | Administrative statistics | Yes | No | Partial | - |
+| BASE-29 | Themes and custom CSS | Yes | No | Partial | - |
+| BASE-30 | Backup and recovery infrastructure | Yes | No | Yes | - |
+| BASE-31 | Multi-user access controls | Yes | No | Yes | - |
+| AUTH-04 | OpenID Connect sign-in | Yes | Yes | Yes | - |
+| EXT-13 | Playlist-wide downloads | Yes | No | Yes | - |
+| EXT-14 | Distributed worker queues with NATS | Yes | No | No | - |
+| EXT-15 | Full-text search with Lucene or Typesense | Yes | No | No | - |
+| EXT-16 | SQLite and PostgreSQL deployment options | Yes | No | Yes | - |
+| EXT-17 | Local media transcoding jobs | Yes | No | No | - |
+| EXT-18 | Administrative access control with OpenFGA | Yes | No | No | - |
 
 ## How to read the differences
 

@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.Extensions.Options;
 using Shared.Auth;
+using WebAPI.Auth;
 using Shared.Deployment;
 using System.Security.Claims;
 using System.Security.Cryptography;
@@ -38,6 +39,7 @@ public sealed class CastTokenOptions
 public sealed record CastTokenPayload
 {
     public required string Subject { get; init; }
+    public Guid Epoch { get; init; }
     public string? Username { get; init; }
     public string[] Groups { get; init; } = [];
     public required Guid MediaGuid { get; init; }
@@ -89,6 +91,7 @@ public sealed class CastTokenService
         var payload = new CastTokenPayload
         {
             Subject = subject,
+            Epoch = Guid.TryParse(user.FindFirst(ProfileAuthentication.EpochClaim)?.Value, out var epoch) ? epoch : Guid.Empty,
             Username = user.FindFirst(AuthConstants.PreferredUsernameClaim)?.Value,
             Groups = user.FindAll(AuthConstants.GroupsClaim)
                 .Select(claim => claim.Value)
@@ -178,10 +181,17 @@ public sealed class CastTokenAuthenticationHandler(
         }
 
         var payload = castTokenService.Validate(token);
-        if (payload is null)
+        if (payload is null || payload.Epoch != (BrowserSettings.From(Context)?.Epoch ?? Guid.Empty))
         {
             return Task.FromResult(AuthenticateResult.Fail("Invalid or expired cast token."));
         }
+
+        if (BrowserSettings.From(Context) != null &&
+            (!Guid.TryParse(Request.RouteValues["mediaGuid"]?.ToString(), out var media) || media != payload.MediaGuid ||
+             Context.GetEndpoint()?.Metadata.GetMetadata<EndpointAttribute>()?.EndpointId is not
+                 (EndpointIds.MediaStream or EndpointIds.MediaHlsManifest or EndpointIds.MediaHlsSegment or
+                  EndpointIds.MediaCaption or EndpointIds.MediaCaptions or EndpointIds.MediaThumbnail)))
+            return Task.FromResult(AuthenticateResult.Fail("Invalid cast scope."));
 
         var claims = new List<Claim>
         {

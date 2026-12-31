@@ -21,7 +21,7 @@ using Shouldly;
 
 namespace UnitTests.Deployment;
 
-public sealed class LiteHostStartupTests
+public sealed partial class LiteHostStartupTests
 {
     private static WebApplicationBuilder Builder(string directory)
     {

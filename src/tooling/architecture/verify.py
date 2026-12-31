@@ -78,8 +78,8 @@ def inventory():
     versions = {el.attrib['Include']:el.attrib['Version'] for el in central.iter('PackageVersion')}
     return {'projects':graph,'centralPackageVersions':versions,'apiRouteAttributes':routes}
 
-FULL_SDK = re.compile(r'^(?:Npgsql(?:\.|$)|NATS\.|Conduit\.NATS|VaultSharp|Typesense|Cleipnir\.Flows\.PostgresSql|FluentMigrator|Microsoft\.AspNetCore\.Authentication\.(?:JwtBearer|OpenIdConnect))', re.I)
-PROVIDER_SDK = re.compile(r'^(?:Npgsql(?:\.|$)|NATS\.|Conduit\.NATS|VaultSharp|Typesense|Microsoft\.Data\.Sqlite|Microsoft\.EntityFrameworkCore\.Sqlite|Cleipnir\.Flows\.PostgresSql|FluentMigrator|Lucene\.Net|Microsoft\.AspNetCore\.Authentication\.(?:JwtBearer|OpenIdConnect))', re.I)
+FULL_SDK = re.compile(r'^(?:Npgsql(?:\.|$)|NATS\.|Conduit\.NATS|VaultSharp|Typesense|Cleipnir\.Flows\.PostgresSql|FluentMigrator|Microsoft\.AspNetCore\.Authentication\.JwtBearer)', re.I)
+PROVIDER_SDK = re.compile(r'^(?:Npgsql(?:\.|$)|NATS\.|Conduit\.NATS|VaultSharp|Typesense|Microsoft\.Data\.Sqlite|Microsoft\.EntityFrameworkCore\.Sqlite|Cleipnir\.Flows\.PostgresSql|FluentMigrator|Lucene\.Net|Microsoft\.AspNetCore\.Authentication\.JwtBearer)', re.I)
 
 def check(graph, root=ROOT, require_restored=False):
     errors = []
@@ -103,6 +103,9 @@ def check(graph, root=ROOT, require_restored=False):
                 if dependency.startswith('AppHost/Full/'):
                     errors.append(f'{key}: forbidden Full dependency {dependency}')
                 for package in graph[dependency]['packages']:
+                    # Both WebAPI compositions implement the standard browser OIDC protocol.
+                    if package == 'Microsoft.AspNetCore.Authentication.OpenIdConnect' and dependency != 'Shared/Modules/Api/WebAPI.csproj':
+                        errors.append(f'{key}: browser OIDC belongs to the shared WebAPI')
                     if (PROVIDER_SDK if shared else FULL_SDK).match(package):
                         errors.append(f'{key}: forbidden SDK {package} through {dependency}')
                 if 'Conduit.NATS.csproj' in dependency:

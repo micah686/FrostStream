@@ -4,6 +4,7 @@
   import { goto } from '$app/navigation';
   import { page } from '$app/state';
   import { Drawer } from '#lib/components/ui/index.js';
+  import { switchProfile } from '#lib/authentication.js';
   import { installApiFetch } from '#lib/api/http.js';
   import { initTheme } from '#lib/stores/theme.js';
   import { searchMedia, type SearchHit } from '#lib/api/search.js';
@@ -266,6 +267,9 @@
   </div>
 {/snippet}
 
+{#if data.signingIn}
+  {@render children()}
+{:else}
 <header
   class="fixed inset-x-0 top-0 z-40 flex h-14 items-center border-b border-base-300/70 bg-base-100/95 px-3 backdrop-blur-xl sm:px-5"
 >
@@ -380,6 +384,10 @@
       Download
     </a>
     {#if data.user}
+      {#if data.canSwitch}
+        <button class="btn btn-square btn-sm btn-ghost" title="Switch profile" aria-label="Switch profile"
+          onclick={() => switchProfile(data.loginMode)}><Users class="size-4" /></button>
+      {/if}
       <a
         class="btn btn-square btn-sm btn-primary"
         href="/admin"
@@ -433,3 +441,4 @@
     {@render children()}
   </div>
 </main>
+{/if}

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { requiresLogin, hasFrontendPermission } from '#lib/frontendAccess.js';
+  import { requiresLogin } from '#lib/frontendAccess.js';
   import { page } from '$app/state';
   import { tick } from 'svelte';
   import { goto } from '$app/navigation';
@@ -636,7 +636,7 @@
         streamError = 'Your session has expired. Log in again before playback.';
         return;
       }
-      if (!hasFrontendPermission(response.status !== 403)) {
+      if (response.status === 403) {
         streamError = 'You do not have permission to play this media.';
         return;
       }

@@ -11,7 +11,8 @@ public static class LiteIdentityRegistration
     {
         if (DeploymentOptions.FromConfiguration(builder.Configuration).Mode != DeploymentMode.Lite) throw new InvalidOperationException("Local identity requires Lite.");
         if (!builder.Services.TryAddModule(typeof(LiteIdentityRegistration))) return builder;
-        builder.Services.AddAuthentication(AuthConstants.SingleUserScheme).AddScheme<AuthenticationSchemeOptions, SingleUserAuthenticationHandler>(AuthConstants.SingleUserScheme, _ => { });
+        builder.Services.AddAuthentication(AuthConstants.SingleUserScheme)
+            .AddPolicyScheme(AuthConstants.SingleUserScheme, null, options => options.ForwardDefaultSelector = ProfileAuthentication.Select);
         builder.Services.AddSingleton<IFrostStreamAuthorizer, AllowAllAuthorizer>();
         builder.Services.AddSingleton<IOpenFgaTupleWriter, NullOpenFgaTupleWriter>();
         builder.Services.AddSingleton<IBundleManagementService, NullBundleManagementService>();
@@ -19,10 +20,11 @@ public static class LiteIdentityRegistration
         builder.Services.AddSingleton<IDirectoryService, NullDirectoryService>();
         builder.Services.AddScoped<ISessionSynchronizationService, SessionSynchronizationService>();
         builder.Services.AddAuthorization(AuthPolicies.AddFrostStreamPolicies);
-        builder.Services.AddAntiforgery();
-        builder.Services.AddSingleton<IAuthorizationPolicyProvider, LiteAuthorizationPolicyProvider>();
-        builder.Services.AddSingleton<IAuthorizationService, LiteAuthorizationService>();
-        builder.Services.AddTransient<Microsoft.AspNetCore.Authorization.Policy.IPolicyEvaluator, LitePolicyEvaluator>();
+        builder.Services.AddAntiforgery(options => options.HeaderName = BffAuthenticationDefaults.AntiforgeryHeaderName);
+        builder.Services.AddAuthorization(options => options.AddPolicy("MediaProcessorStorage", policy => policy.RequireAssertion(_ => false)));
+        builder.Services.AddSingleton<IAuthorizationPolicyProvider, EndpointPolicyProvider>();
+        builder.Services.AddSingleton<IAuthorizationHandler, LitePermissionHandler>();
+        builder.Services.AddSingleton<IApiSecurityPipeline, LiteSecurityPipeline>();
         builder.Services.AddScoped<IMediaAccessChecker, LiteMediaAccessChecker>();
         builder.Services.AddControllers().AddApplicationPart(typeof(LiteIdentityRegistration).Assembly);
         return builder;

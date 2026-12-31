@@ -7,8 +7,7 @@ public static class LocalReturnPath
         if (string.IsNullOrWhiteSpace(value) ||
             !value.StartsWith("/", StringComparison.Ordinal) ||
             value.StartsWith("//", StringComparison.Ordinal) ||
-            value.Contains('\r') ||
-            value.Contains('\n'))
+            value.Contains('\\') || value.Any(char.IsControl))
         {
             return fallback;
         }

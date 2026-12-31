@@ -75,7 +75,7 @@ public sealed class RauthyPrincipalFactory(
             // An empty directory membership is omitted by Rauthy. Require a scoped
             // UserInfo array and never restore a group from a stale token snapshot.
             foreach (var group in profile.Groups.Intersect(current.Groups ?? [], StringComparer.Ordinal))
-                if (BundleManagementValidation.GranteeUser("group", group) is not null)
+                if (group != BrowserRoles.Viewers && BundleManagementValidation.GranteeUser("group", group) is not null)
                     identity.AddClaim(new(AuthConstants.GroupsClaim, group));
 
             var principal = new ClaimsPrincipal(identity);
