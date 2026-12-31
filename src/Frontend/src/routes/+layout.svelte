@@ -45,9 +45,6 @@
   const libraryNavigation: NavItem[] = [
     { label: 'Library', icon: LayoutList, href: '/library' },
     { label: 'Channels', icon: Users, href: '/library/creators' },
-    { label: 'Playlists', icon: ClipboardList, href: '/library?tab=Playlists' },
-    { label: 'History', icon: History, href: '/library?tab=History' },
-    { label: 'Liked', icon: Heart, href: '/library?tab=Liked' }
   ];
 
   const serverNavigation: NavItem[] = [
@@ -57,6 +54,10 @@
   ];
 
   const accountNavigation: NavItem[] = [
+    { label: 'Personal Library', icon: LayoutList, href: '/personal-library' },
+    { label: 'Playlists', icon: ClipboardList, href: '/personal-library?tab=Playlists' },
+    { label: 'History', icon: History, href: '/personal-library?tab=History' },
+    { label: 'Liked', icon: Heart, href: '/personal-library?tab=Liked' },
     { label: 'Profile', icon: User, href: '/profile' }
   ];
 

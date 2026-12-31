@@ -96,7 +96,7 @@
     }
   }
 
-  const libraryTabHref = (tab: 'History' | 'Liked') => `/library?tab=${encodeURIComponent(tab)}`;
+  const libraryTabHref = (tab: 'History' | 'Liked') => `/personal-library?tab=${encodeURIComponent(tab)}`;
 </script>
 
 <svelte:head>

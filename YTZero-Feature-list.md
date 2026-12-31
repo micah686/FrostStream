@@ -15,11 +15,6 @@ Features marked Partial in the master column remain here because only related fu
 | --- | --- | :---: | :---: | :---: | :---: |
 | LIB-01 | Watch Later | ❌ | ✅ | Yes | - |
 | LIB-02 | Scheduled watching | ❌ | ✅ | Yes | - |
-| LIB-03 | Personal video tags | ❌ | ✅ | Yes | ✅ |
-| LIB-04 | Personal channel tags | ❌ | ✅ | Yes | ✅ |
-| LIB-05 | Inherited tags | ❌ | ✅ | Yes | ✅ |
-| LIB-06 | Bulk tagging | ❌ | ✅ | Yes | ✅ |
-| LIB-07 | Automatic tagging rules | ❌ | ✅ | Yes | ✅ |
 | LIB-08 | Smart playlists | Partial | ✅ | Partial | - |
 | LIB-09 | Pin videos | ❌ | ✅ | Yes | - |
 | LIB-10 | Dismissed videos | ❌ | ✅ | Yes | - |
@@ -144,13 +139,25 @@ Features marked Partial in the master column remain here because only related fu
 | UI-49 | Integrated release notes viewer | ❌ | ✅ | Yes | - |
 | UI-50 | Live log viewer with pause and auto-scroll | ❌ | Partial | ✅ | - |
 | UI-52 | Permission-aware settings visibility | Partial | ✅ | Yes | - |
+
+
+## ===============================================================
+
+## Implemented YTZero Features
+
+| ID | Feature | FrostStream master | Added in ytzero-features | YT Zero | Implem. |
+| --- | --- | :---: | :---: | :---: | :---: |
 | AUTH-01 | Open access without login | ❌ | ✅ | Yes | ✅ |
 | AUTH-02 | Shared household login with profile selection | ❌ | ✅ | Yes | ✅ |
 | AUTH-03 | Separate login for each household profile | ❌ | ✅ | Yes | ✅ |
 | AUTH-05 | Trusted proxy header sign-in | ❌ | ✅ | Yes | ✅ |
 | AUTH-06 | Passkey sign-in | ❌ | ✅ | Yes | ✅ |
+| LIB-03 | Personal video tags | ❌ | ✅ | Yes | ✅ |
+| LIB-04 | Personal channel tags | ❌ | ✅ | Yes | ✅ |
+| LIB-05 | Inherited tags | ❌ | ✅ | Yes | ✅ |
+| LIB-06 | Bulk tagging | ❌ | ✅ | Yes | ✅ |
+| LIB-07 | Automatic tagging rules | ❌ | ✅ | Yes | ✅ |
 
-## ===============================================================
 
 
 ## Features present in FrostStream master
