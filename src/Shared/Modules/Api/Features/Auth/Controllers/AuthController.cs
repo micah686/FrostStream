@@ -13,18 +13,23 @@ namespace WebAPI.Features.Auth.Controllers;
 public sealed class AuthController(
     IConfiguration configuration,
     ISessionSynchronizationService sessionSynchronization,
-    IAntiforgery antiforgery) : ControllerBase
+    IAntiforgery antiforgery,
+    BrowserRoles? roles = null) : ControllerBase
 {
+    private bool SingleUser => BrowserSettings.From(HttpContext) is { } settings
+        ? settings.LocalDefault
+        : Shared.Deployment.DeploymentOptions.FromConfiguration(configuration).Mode == Shared.Deployment.DeploymentMode.Lite;
+
     [HttpGet("config")]
     [AllowAnonymous]
     [EndpointSummary("Get authentication configuration")]
     [EndpointDescription("Returns only the active FrostStream authentication mode. The endpoint intentionally exposes no identity-provider authority, audience, client secret, token endpoint, or refresh details.")]
     public ActionResult<AuthConfigResponse> GetConfig()
     {
-        var singleUserMode = (Shared.Deployment.DeploymentOptions.FromConfiguration(configuration).Mode == Shared.Deployment.DeploymentMode.Lite);
         return Ok(new AuthConfigResponse
         {
-            Mode = singleUserMode ? "single-user" : "multi-user"
+            LoginMode = BrowserSettings.From(HttpContext)?.Mode,
+            Mode = SingleUser ? "single-user" : "multi-user"
         });
     }
 
@@ -51,16 +56,24 @@ public sealed class AuthController(
             User.FindFirst("name")?.Value,
             User.Identity?.Name,
             subject) ?? subject;
-        var expiresAt = DateTimeOffset.TryParse(
-            HttpContext.Features.Get<Microsoft.AspNetCore.Authentication.IAuthenticateResultFeature>()?
-                .AuthenticateResult?.Properties?.GetTokenValue("expires_at"),
+        var properties = HttpContext.Features.Get<IAuthenticateResultFeature>()?.AuthenticateResult?.Properties;
+        var settings = BrowserSettings.From(HttpContext);
+        var expiresAt = DateTimeOffset.TryParse(properties?.GetTokenValue("expires_at"),
             out var parsedExpiration)
             ? parsedExpiration
-            : (DateTimeOffset?)null;
+            : properties?.ExpiresUtc;
+
+        var canManage = roles?.CanManage(User) == true;
+        if (canManage) BrowserRecovery.Complete(HttpContext);
 
         return Ok(new AuthMeResponse
         {
-            Mode = (Shared.Deployment.DeploymentOptions.FromConfiguration(configuration).Mode == Shared.Deployment.DeploymentMode.Lite) ? "single-user" : "multi-user",
+            Mode = SingleUser ? "single-user" : "multi-user",
+            LoginMode = settings?.Mode,
+            CanManageAuthentication = canManage,
+            CanSwitch = settings is { Profiles.Length: > 1 } && (settings.Picker || settings.Mode == LoginMode.Profile),
+            CanLogout = settings != null && settings.Mode != LoginMode.None &&
+                (settings.Mode != LoginMode.Proxy || settings.Proxy.LogoutUrl.Length > 0),
             Authenticated = true,
             Profile = new AuthProfileResponse
             {
@@ -136,6 +149,7 @@ public sealed class AuthController(
 
 public sealed record AuthConfigResponse
 {
+    public LoginMode? LoginMode { get; init; }
     public required string Mode { get; init; }
 
 }
@@ -153,6 +167,10 @@ public sealed record AuthSessionResponse
 
 public sealed record AuthMeResponse
 {
+    public LoginMode? LoginMode { get; init; }
+    public bool CanManageAuthentication { get; init; }
+    public bool CanSwitch { get; init; }
+    public bool CanLogout { get; init; }
     public required string Mode { get; init; }
     public required bool Authenticated { get; init; }
     public required AuthProfileResponse Profile { get; init; }

@@ -14,21 +14,6 @@ export interface SystemCapabilities {
   };
 }
 
-let lite = false;
-
-export function configureFrontendAccess(capabilities: SystemCapabilities): void {
-  lite = capabilities.deploymentMode === 'Lite';
-}
-
-/** Permission decisions never restrict Lite; Full retains the supplied decision. */
-export function hasFrontendPermission(granted: boolean): boolean {
-  return lite || granted;
-}
-
 export function requiresLogin(status: number): boolean {
-  return !lite && status === 401;
-}
-
-export function usesExternalAuthentication(): boolean {
-  return !lite;
+  return status === 401;
 }

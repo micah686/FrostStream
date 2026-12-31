@@ -6,7 +6,7 @@ namespace WebAPI.Auth;
 /// Named authorization policies applied across FrostStream controllers. Per-endpoint authorization
 /// is dynamic: actions carry <see cref="EndpointAttribute"/> and the policy is resolved by
 /// <see cref="EndpointPolicyProvider"/> into an OpenFGA <c>invoke</c> check on
-/// <c>endpoint:&lt;id&gt;</c>. The only static policy is <see cref="Authenticated"/>.
+/// <c>endpoint:&lt;id&gt;</c>. Login settings require the primary profile or a bootstrap administrator.
 /// </summary>
 public static class AuthPolicies
 {
@@ -17,8 +17,12 @@ public static class AuthPolicies
     /// </summary>
     public const string Authenticated = "Authenticated";
 
+    public const string ManageAuthentication = "ManageAuthentication";
+
     public static void AddFrostStreamPolicies(AuthorizationOptions options)
     {
+        options.AddPolicy(ManageAuthentication, policy => policy.RequireAuthenticatedUser().RequireAssertion(context =>
+            context.Resource is HttpContext http && http.RequestServices.GetRequiredService<BrowserRoles>().CanManage(context.User)));
         options.AddPolicy(Authenticated, new AuthorizationPolicyBuilder()
             .RequireAuthenticatedUser()
             .Build());

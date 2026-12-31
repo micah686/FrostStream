@@ -1,20 +1,21 @@
 using FrostStream.Full.Infrastructure;
 using FrostStream.Lite.Infrastructure;
 using FrostStream.Full.Security;
-using System.Net;
 using System.Security.Claims;
 using FrostStream.ApplicationContracts;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Authentication.OpenIdConnect;
+using Microsoft.Extensions.Options;
+using Shared.Deployment;
+using Shared.Secrets;
 using Microsoft.AspNetCore.Authorization.Infrastructure;
-using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging.Abstractions;
 using NSubstitute;
 using Shared.Auth;
-using Shared.Deployment;
 using Shouldly;
 using WebAPI;
 using WebAPI.Auth;
@@ -25,53 +26,62 @@ namespace UnitTests.WebAPI.Auth;
 public sealed class LiteBackendAccessTests
 {
     [Test]
-    public async Task Lite_All_Routes_Use_Admin_Despite_Credentials_Roles_And_Explicit_Schemes()
+    public async Task Lite_Uses_The_Stored_Mode_And_Denies_Anonymous_Policy_Checks()
     {
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions { EnvironmentName = Environments.Production });
         builder.Configuration["Deployment:Mode"] = "Lite";
         builder.Configuration["Auth:SingleUserMode"] = "false";
         builder.Configuration["Auth:Authority"] = "https://invalid.example";
-        builder.Configuration["Auth:AllowSingleUserModeInProduction"] = "false";
         builder.AddLiteIdentity();
         builder.AddWebAPIModule();
         builder.Services.RemoveAll<IHostedService>();
+        var secrets = Substitute.For<Shared.Secrets.ISecretStore>();
+        secrets.ReadAsync(Arg.Any<string>(), Arg.Any<CancellationToken>()).Returns((IReadOnlyDictionary<string, string>?)null);
+        builder.Services.AddSingleton(secrets);
         await using var app = builder.Build();
-        app.Urls.Add("http://127.0.0.1:0");
-        app.UseAuthentication();
-        app.UseAuthorization();
-        static string Identity(HttpContext context) => $"{AuthConstants.FindSubject(context.User)}:{context.User.Identity!.Name}";
-        app.MapGet("/fallback", Identity);
-        app.MapGet("/default", Identity).RequireAuthorization();
-        app.MapGet("/permission", Identity).RequireAuthorization(EndpointPolicy.PolicyName("future-endpoint"));
-        app.MapGet("/role", Identity).RequireAuthorization(new AuthorizeAttribute { Roles = "unlisted-role", AuthenticationSchemes = "unregistered-external-scheme" });
-        app.MapGet("/anonymous", Identity).AllowAnonymous();
-        app.MapPost("/write", Identity);
-        await app.StartAsync();
-        using var client = new HttpClient { BaseAddress = new Uri(app.Urls.Single()) };
-        client.DefaultRequestHeaders.Authorization = new("Bearer", "old-invalid-token");
-        client.DefaultRequestHeaders.Add("Cookie", $"{BffAuthenticationDefaults.CookieName}=old-cookie");
-        foreach (var route in new[] { "fallback", "default", "permission", "role", "anonymous" })
-        {
-            using var response = await client.GetAsync($"/{route}?cast_token=invalid&podcast_token=invalid");
-            response.StatusCode.ShouldBe(HttpStatusCode.OK);
-            (await response.Content.ReadAsStringAsync()).ShouldBe($"{AuthConstants.SingleUserSubject}:Admin");
-        }
-        using var write = await client.PostAsync("/write", new StringContent("{}"));
-        write.StatusCode.ShouldBe(HttpStatusCode.OK);
+        var settings = await app.Services.GetRequiredService<BrowserSettingsStore>().LoadAsync(default);
+        settings.Mode.ShouldBe(LoginMode.None);
+        settings.Profiles.Single().Subject.ShouldBe(AuthConstants.SingleUserSubject);
         using var scope = app.Services.CreateScope();
-        scope.ServiceProvider.GetRequiredService<IMediaAccessChecker>().ShouldBeOfType<LiteMediaAccessChecker>();
-        var authorization = app.Services.GetRequiredService<IAuthorizationService>();
-        (await authorization.AuthorizeAsync(new ClaimsPrincipal(), null, new[] { new DenyAnonymousAuthorizationRequirement() })).Succeeded.ShouldBeTrue();
-        (await authorization.AuthorizeAsync(new ClaimsPrincipal(), null, "future-policy")).Succeeded.ShouldBeTrue();
-        await app.StopAsync();
+        var authorization = scope.ServiceProvider.GetRequiredService<IAuthorizationService>();
+        var anonymous = new ClaimsPrincipal();
+        (await authorization.AuthorizeAsync(anonymous, null, AuthPolicies.Authenticated)).Succeeded.ShouldBeFalse();
+        (await authorization.AuthorizeAsync(anonymous, null, EndpointPolicy.PolicyName("future-endpoint"))).Succeeded.ShouldBeFalse();
+        var admin = settings.Principal(settings.Profiles.Single(), app.Services.GetRequiredService<BrowserRoles>());
+        (await authorization.AuthorizeAsync(admin, null, new[] { new RolesAuthorizationRequirement(["unlisted-role"]) })).Succeeded.ShouldBeFalse();
+        (await authorization.AuthorizeAsync(admin, null, EndpointPolicy.PolicyName(EndpointIds.StorageList))).Succeeded.ShouldBeTrue();
     }
 
     [Test]
-    public async Task Lite_Media_Access_Is_Independent_Of_Tokens_And_Configured_Admin_Groups()
+    public async Task Full_Starts_With_Bundled_Oidc_And_Restores_The_Ui_Selection_On_Restart()
+    {
+        IReadOnlyDictionary<string, string>? document = null;
+        var secrets = Substitute.For<ISecretStore>();
+        secrets.ReadAsync(Arg.Any<string>(), Arg.Any<CancellationToken>()).Returns(_ => document);
+        secrets.When(x => x.WriteAsync(Arg.Any<string>(), Arg.Any<IReadOnlyDictionary<string, string>>(), Arg.Any<CancellationToken>()))
+            .Do(call => document = call.ArgAt<IReadOnlyDictionary<string, string>>(1));
+        BrowserSettingsStore Create() => new(secrets, new DeploymentOptions(DeploymentMode.Full), new OptionsCache<OpenIdConnectOptions>());
+        var initial = Create();
+        var bundled = await initial.LoadAsync(default);
+        bundled.Bundled.ShouldBeTrue();
+        var saved = await initial.SaveAsync(bundled, bundled with { Mode = LoginMode.None }, true, default);
+        (await initial.SaveAsync(bundled, bundled, true, default)).ShouldBeNull();
+        var restarted = await Create().LoadAsync(default);
+        restarted.Mode.ShouldBe(LoginMode.None);
+        restarted.Epoch.ShouldBe(saved!.Epoch);
+        restarted.Profiles[0].Subject.ShouldBe(bundled.Profiles[0].Subject);
+        restarted.Bundled.ShouldBeFalse();
+    }
+
+    [Test]
+    public async Task Lite_Media_Access_Respects_The_Cast_Token_Scope()
     {
         var checker = new LiteMediaAccessChecker();
-        var user = new ClaimsPrincipal(new ClaimsIdentity([new Claim(CastTokenClaims.MediaGuid, Guid.NewGuid().ToString())]));
-        (await checker.CheckWatchAccessAsync(user, Guid.NewGuid(), default)).ShouldBeNull();
+        var media = Guid.NewGuid();
+        var user = new ClaimsPrincipal(new ClaimsIdentity([new Claim(CastTokenClaims.MediaGuid, media.ToString())]));
+        (await checker.CheckWatchAccessAsync(user, media, default)).ShouldBeNull();
+        (await checker.CheckWatchAccessAsync(user, Guid.NewGuid(), default))
+            .ShouldBeOfType<Microsoft.AspNetCore.Mvc.StatusCodeResult>().StatusCode.ShouldBe(403);
     }
 
     [Test]

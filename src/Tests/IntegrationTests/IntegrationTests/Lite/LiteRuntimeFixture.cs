@@ -103,6 +103,8 @@ internal sealed class LiteRuntimeFixture : IAsyncDisposable
     private async Task StartHostAsync(CancellationToken token)
     {
         var builder = Builder(DirectoryPath, ((IPEndPoint)removedInfrastructure.LocalEndpoint).Port);
+        builder.Services.AddAuthorization(options => options.AddPolicy(
+            "future-policy-without-permission-metadata", policy => policy.RequireAuthenticatedUser()));
         Downloader = CreateDownloader(Video, (url, cancellation) => BeforeDownload?.Invoke(url, cancellation) ?? Task.CompletedTask);
         builder.Services.Replace(ServiceDescriptor.Singleton(Downloader));
         App = builder.Build();

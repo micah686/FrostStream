@@ -1,8 +1,18 @@
 {
   "projects": {
+    "AppHost/Full/AppHostConfigure/AppHostConfigure.csproj": {
+      "executable": false,
+      "references": [],
+      "packages": [
+        "Aspire.Hosting.Docker",
+        "Aspire.Hosting.PostgreSQL",
+        "YamlDotNet"
+      ]
+    },
     "AppHost/Full/AppHostFull/AppHostFull.csproj": {
       "executable": true,
       "references": [
+        "AppHost/Full/AppHostConfigure/AppHostConfigure.csproj",
         "AppHost/Full/Hosts/BackupService/BackupService.csproj",
         "AppHost/Full/Hosts/DataBridge/DataBridgeHost.csproj",
         "AppHost/Full/Hosts/MediaProcessor/MediaProcessorHost.csproj",
@@ -21,16 +31,6 @@
         "CommunityToolkit.Aspire.Hosting.PostgreSQL.Extensions",
         "DotNetEnv"
       ]
-    },
-    "AppHost/Full/Hosts/BackupService/BackupService.csproj": {
-      "executable": true,
-      "references": [
-        "AppHost/Full/Infrastructure/Infrastructure.csproj",
-        "Shared/Core/Shared.csproj",
-        "Shared/Hosting/ServiceDefaults/ServiceDefaults.csproj",
-        "Shared/Integrations/Vendor/Conduit.NATS/Conduit.NATS/Conduit.NATS.csproj"
-      ],
-      "packages": []
     },
     "AppHost/Full/Hosts/BackupService/BackupService.csproj": {
       "executable": true,
@@ -121,7 +121,8 @@
       ],
       "packages": [
         "Microsoft.AspNetCore.Authentication.JwtBearer",
-        "Microsoft.AspNetCore.Authentication.OpenIdConnect"
+        "Microsoft.AspNetCore.Authentication.OpenIdConnect",
+        "Microsoft.Bcl.Cryptography"
       ]
     },
     "AppHost/Libs/AppHostCommon/AppHostCommon.csproj": {
@@ -131,7 +132,8 @@
         "Aspire.Hosting",
         "Aspire.Hosting.Docker",
         "Aspire.Hosting.Dotnet",
-        "Aspire.Hosting.JavaScript"
+        "Aspire.Hosting.JavaScript",
+        "YamlDotNet"
       ]
     },
     "AppHost/Libs/ServiceDefaults/ServiceDefaults.csproj": {
@@ -326,7 +328,9 @@
       ],
       "packages": [
         "FCastSenderSDKDotnet",
+        "Microsoft.AspNetCore.Authentication.OpenIdConnect",
         "Microsoft.AspNetCore.OpenApi",
+        "Microsoft.Bcl.Cryptography",
         "Microsoft.OpenApi",
         "NodaTime.Serialization.SystemTextJson",
         "Quartz",
@@ -460,86 +464,88 @@
     }
   },
   "centralPackageVersions": {
-    "Aspire.Hosting": "17.0.1",
-    "Aspire.Hosting.AppHost": "17.0.1",
-    "Aspire.Hosting.Docker": "17.0.1",
-    "Aspire.Hosting.Dotnet": "17.0.1",
-    "Aspire.Hosting.JavaScript": "17.0.1",
-    "Aspire.Hosting.Nats": "17.0.1",
-    "Aspire.Hosting.PostgreSQL": "17.0.1",
-    "Azure.Storage.Blobs": "12.30.1",
+    "Aspire.Hosting": "17.0.2",
+    "Aspire.Hosting.AppHost": "17.0.2",
+    "Aspire.Hosting.Docker": "17.0.2",
+    "Aspire.Hosting.Dotnet": "17.0.2",
+    "Aspire.Hosting.JavaScript": "17.0.2",
+    "Aspire.Hosting.Nats": "17.0.2",
+    "Aspire.Hosting.PostgreSQL": "17.0.2",
+    "Azure.Storage.Blobs": "12.30.2",
     "Cleipnir.Flows": "4.2.5",
     "Cleipnir.Flows.PostgresSql": "4.2.5",
-    "ClickHouse.Driver": "1.5.0",
+    "ClickHouse.Driver": "1.7.0",
     "CommunityToolkit.Aspire.Hosting.DbGate": "17.0.1-beta.1137",
     "CommunityToolkit.Aspire.Hosting.PostgreSQL.Extensions": "17.0.1-beta.1137",
     "coverlet.collector": "6.0.4",
     "CrystalQuartz.AspNetCore": "7.3.0",
     "DotNetEnv": "3.2.0",
-    "EFCore.NamingConventions": "10.0.1",
+    "EFCore.NamingConventions": "11.0.0",
     "FCastSenderSDKDotnet": "0.1.0",
     "FluentStorage": "8.0.24",
     "FluentStorage.AWS": "8.0.24",
-    "FluentStorage.Azure.Blobs": "8.0.24",
+    "FluentStorage.Azure.Blobs": "8.0.25",
     "FluentStorage.FTP": "8.0.15",
     "FluentStorage.GCP": "8.0.23",
     "FluentStorage.Minio": "8.0.10",
     "FluentStorage.SFTP": "8.0.24",
-    "Google.Cloud.Storage.V1": "5.0.0",
-    "LTRData.DiscUtils.Nfs": "1.0.90",
-    "Microsoft.AspNetCore.Authentication.JwtBearer": "11.0.0",
-    "Microsoft.AspNetCore.Authentication.OpenIdConnect": "10.0.14",
-    "Microsoft.AspNetCore.Mvc.Testing": "11.0.0",
-    "Microsoft.AspNetCore.OpenApi": "11.0.0",
-    "Microsoft.EntityFrameworkCore": "10.0.14",
-    "Microsoft.EntityFrameworkCore.InMemory": "10.0.14",
-    "Microsoft.EntityFrameworkCore.Relational": "10.0.14",
-    "Microsoft.EntityFrameworkCore.Sqlite": "10.0.14",
+    "Google.Cloud.Storage.V1": "5.1.0",
+    "LTRData.DiscUtils.Nfs": "1.0.93",
+    "Microsoft.AspNetCore.Authentication.JwtBearer": "11.0.1",
+    "Microsoft.AspNetCore.Authentication.OpenIdConnect": "11.0.1",
+    "Microsoft.AspNetCore.Mvc.Testing": "11.0.1",
+    "Microsoft.AspNetCore.OpenApi": "11.0.1",
+    "Microsoft.EntityFrameworkCore": "11.0.1",
+    "Microsoft.EntityFrameworkCore.InMemory": "11.0.1",
+    "Microsoft.EntityFrameworkCore.Relational": "11.0.1",
+    "Microsoft.EntityFrameworkCore.Sqlite": "11.0.1",
     "Microsoft.Extensions.Configuration.Abstractions": "11.0.0",
     "Microsoft.Extensions.DependencyInjection.Abstractions": "11.0.0",
-    "Microsoft.Extensions.Hosting": "11.0.0",
+    "Microsoft.Extensions.Hosting": "11.0.1",
     "Microsoft.Extensions.Hosting.Abstractions": "11.0.0",
-    "Microsoft.Extensions.Http": "11.0.0",
-    "Microsoft.Extensions.Http.Resilience": "11.0.0",
+    "Microsoft.Extensions.Http": "11.0.1",
+    "Microsoft.Extensions.Http.Resilience": "11.1.0",
     "Microsoft.Extensions.Logging.Abstractions": "11.0.0",
     "Microsoft.Extensions.Options": "11.0.0",
-    "Microsoft.Extensions.Options.ConfigurationExtensions": "11.0.0",
-    "Microsoft.Extensions.ServiceDiscovery": "11.0.0",
+    "Microsoft.Extensions.Options.ConfigurationExtensions": "11.0.1",
+    "Microsoft.Extensions.ServiceDiscovery": "11.1.0",
     "Microsoft.NET.Test.Sdk": "17.14.1",
-    "Microsoft.OpenApi": "3.11.0",
+    "Microsoft.OpenApi": "3.11.1",
     "Microsoft.Testing.Extensions.Retry": "2.5.3",
-    "NATS.Net": "3.3.2",
+    "NATS.Net": "3.4.1",
     "NodaTime": "3.3.7",
     "NodaTime.Serialization.SystemTextJson": "1.4.0",
-    "Npgsql.DependencyInjection": "10.0.3",
-    "Npgsql.EntityFrameworkCore.PostgreSQL": "10.0.3",
-    "Npgsql.EntityFrameworkCore.PostgreSQL.NodaTime": "10.0.3",
+    "Npgsql.DependencyInjection": "10.0.4",
+    "Npgsql.EntityFrameworkCore.PostgreSQL": "11.0.0",
+    "Npgsql.EntityFrameworkCore.PostgreSQL.NodaTime": "11.0.0",
     "NSubstitute": "6.2.0",
-    "OpenTelemetry.Exporter.OpenTelemetryProtocol": "1.21.0",
-    "OpenTelemetry.Extensions.Hosting": "1.21.0",
-    "OpenTelemetry.Instrumentation.AspNetCore": "1.21.0",
-    "OpenTelemetry.Instrumentation.Http": "1.21.0",
-    "OpenTelemetry.Instrumentation.Runtime": "1.21.0",
+    "OpenTelemetry.Exporter.OpenTelemetryProtocol": "1.22.0",
+    "OpenTelemetry.Extensions.Hosting": "1.22.0",
+    "OpenTelemetry.Instrumentation.AspNetCore": "1.22.0",
+    "OpenTelemetry.Instrumentation.Http": "1.22.0",
+    "OpenTelemetry.Instrumentation.Runtime": "1.22.0",
     "Polly.Core": "8.9.1",
-    "Quartz": "4.7.3",
-    "Quartz.Extensions.Hosting": "4.7.3",
+    "Quartz": "4.10.0",
+    "Quartz.Extensions.Hosting": "4.10.0",
     "RecurPixel.Notify.Sdk": "0.3.0",
-    "Scalar.AspNetCore": "2.20.0",
+    "Scalar.AspNetCore": "3.6.0",
     "Sharpcaster": "3.0.0",
     "Shouldly": "4.3.0",
     "SMBLibrary": "1.5.8.1",
-    "SSH.NET": "2026.0.0",
-    "System.IO.Hashing": "11.0.0",
-    "Testcontainers.Nats": "4.16.0",
-    "Testcontainers.PostgreSql": "4.16.0",
-    "TUnit": "1.83.8",
+    "SSH.NET": "2026.0.1",
+    "System.IO.Hashing": "11.0.1",
+    "Testcontainers.Nats": "4.17.0",
+    "Testcontainers.PostgreSql": "4.17.0",
+    "TUnit": "1.95.5",
     "Lucene.Net": "4.8.0-beta00018",
     "Lucene.Net.Analysis.Common": "4.8.0-beta00018",
     "Typesense": "9.2.0",
     "VaultSharp": "1.17.5.1",
     "Vogen": "8.0.7",
     "xunit": "2.9.3",
-    "xunit.runner.visualstudio": "3.1.4"
+    "xunit.runner.visualstudio": "3.1.4",
+    "Microsoft.Bcl.Cryptography": "11.0.1",
+    "YamlDotNet": "18.1.2"
   },
   "apiRouteAttributes": [
     {
@@ -578,8 +584,8 @@
     {
       "source": "AppHost/Lite/Infrastructure/Identity/LocalBrowserAuthController.cs",
       "attributes": [
-        "[HttpGet(\"login\")]",
-        "[HttpPost(\"logout\")]"
+        "[HttpGet(\"login\"), AllowAnonymous]",
+        "[HttpPost(\"logout\"), Authorize(Policy = AuthPolicies.Authenticated)]"
       ]
     },
     {
@@ -590,6 +596,22 @@
         "[HttpGet(\"me\")]",
         "[HttpGet(\"csrf\")]",
         "[HttpPost(\"session\")]"
+      ]
+    },
+    {
+      "source": "Shared/Modules/Api/Features/Auth/Controllers/AuthenticationSettingsController.cs",
+      "attributes": [
+        "[Route(\"api/auth/settings\")]",
+        "[HttpPost(\"passkey\")]",
+        "[HttpPost(\"test\")]"
+      ]
+    },
+    {
+      "source": "Shared/Modules/Api/Features/Auth/Controllers/SignInController.cs",
+      "attributes": [
+        "[Route(\"api/auth/signin\")]",
+        "[HttpPost(\"passkey\")]",
+        "[HttpPost(\"undo\")]"
       ]
     },
     {

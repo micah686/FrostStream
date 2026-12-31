@@ -9,5 +9,6 @@
     <ItemGroup>
         <PackageReference Include="Aspire.Hosting.Docker" />
         <PackageReference Include="Aspire.Hosting.PostgreSQL" />
+        <PackageReference Include="YamlDotNet" />
     </ItemGroup>
 </Project>

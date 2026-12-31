@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.Extensions.Options;
 using Shared.Auth;
+using WebAPI.Auth;
 using Shared.Deployment;
 using System.Security.Claims;
 using System.Security.Cryptography;
@@ -25,6 +26,7 @@ public sealed class PodcastTokenOptions
 public sealed record PodcastTokenPayload
 {
     public required string Subject { get; init; }
+    public Guid Epoch { get; init; }
     public string? Username { get; init; }
     public string[] Groups { get; init; } = [];
     public required long AccountId { get; init; }
@@ -56,6 +58,7 @@ public sealed class PodcastTokenService
         var payload = new PodcastTokenPayload
         {
             Subject = subject,
+            Epoch = Guid.TryParse(user.FindFirst(ProfileAuthentication.EpochClaim)?.Value, out var epoch) ? epoch : Guid.Empty,
             Username = user.FindFirst(AuthConstants.PreferredUsernameClaim)?.Value,
             Groups = user.FindAll(AuthConstants.GroupsClaim)
                 .Select(x => x.Value)
@@ -106,7 +109,7 @@ public sealed class PodcastTokenAuthenticationHandler(
             return Task.FromResult(AuthenticateResult.Fail("Podcast tokens are valid for read-only requests."));
 
         var payload = tokenService.Validate(token);
-        if (payload is null)
+        if (payload is null || payload.Epoch != (BrowserSettings.From(Context)?.Epoch ?? Guid.Empty))
             return Task.FromResult(AuthenticateResult.Fail("Invalid or expired podcast token."));
 
         if (!long.TryParse(Request.RouteValues["accountId"]?.ToString(), out var routeAccountId) ||

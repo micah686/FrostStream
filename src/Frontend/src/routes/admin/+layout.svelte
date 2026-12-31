@@ -23,6 +23,7 @@
   let { children, data } = $props();
 
   const allSections: AdminSection[] = [
+    { label: 'Authentication', icon: KeyRound, href: '/admin/authentication' },
     { label: 'Storage', icon: Database, href: '/admin/storage' },
     { label: 'Statistics', icon: ChartColumn, href: '/admin/stats' },
     { label: 'Metadata', icon: Tag, href: '/admin/metadata' },
@@ -36,6 +37,7 @@
 
   const sections = $derived(
     allSections.filter((section) =>
+      (data.canManageAuthentication || section.href !== '/admin/authentication') &&
       (data.accessManagementEnabled || section.href !== '/admin/access-control') &&
       (!data.lite || section.href !== '/admin/backups')
     )

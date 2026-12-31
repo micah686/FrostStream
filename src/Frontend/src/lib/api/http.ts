@@ -1,4 +1,4 @@
-import { requiresLogin, usesExternalAuthentication } from '#lib/frontendAccess.js';
+import { requiresLogin } from '#lib/frontendAccess.js';
 
 export class ApiRequestError extends Error {
   constructor(
@@ -32,9 +32,17 @@ async function apiFetch(
   transport: typeof fetch = nativeFetch ?? fetch
 ): Promise<Response> {
   const method = (init.method ?? (input instanceof Request ? input.method : 'GET')).toUpperCase();
-  const csrfProtected = usesExternalAuthentication() && isUnsafe(method) && isSameOriginApi(input);
+  const sameOrigin = isSameOriginApi(input);
+  const login = sameOrigin && new URL(input instanceof Request ? input.url : input.toString(), window.location.href)
+    .pathname.startsWith('/api/auth/signin');
+  const csrfProtected = !login && isUnsafe(method) && sameOrigin;
   let requestInit: RequestInit = { ...init, credentials: init.credentials ?? 'same-origin' };
 
+  if (login && isUnsafe(method)) {
+    const headers = new Headers(requestInit.headers);
+    headers.set('X-FrostStream-Login', '1');
+    requestInit.headers = headers;
+  }
   if (csrfProtected) {
     requestInit = withCsrfHeader(requestInit, await getCsrfToken(transport));
   }
@@ -45,7 +53,7 @@ async function apiFetch(
     response = await transport(input, withCsrfHeader(requestInit, await getCsrfToken(transport)));
   }
 
-  if (requiresLogin(response.status) && isSameOriginApi(input)) {
+  if (requiresLogin(response.status) && sameOrigin && !login) {
     navigateToLoginOnce();
   }
 
@@ -53,7 +61,6 @@ async function apiFetch(
 }
 
 export async function logout(): Promise<void> {
-  if (!usesExternalAuthentication()) return;
   const response = await fetch('/auth/logout', { method: 'POST', credentials: 'same-origin' });
   if (!response.ok) {
     throw new ApiRequestError('Sign out failed.', response.status);
@@ -154,6 +161,7 @@ async function getCsrfToken(transport: typeof fetch): Promise<string> {
     cache: 'no-store'
   })
     .then(async (response) => {
+      if (response.status === 401) navigateToLoginOnce();
       if (!response.ok) {
         throw new ApiRequestError('Unable to obtain a CSRF token.', response.status);
       }

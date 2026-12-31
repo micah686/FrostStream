@@ -12,6 +12,7 @@ using Shared.LiveChat;
 using Shared.Secrets;
 using Shared.Storage;
 using System.Text.Json.Serialization;
+using System.Threading.RateLimiting;
 using WebAPI.Auth;
 using WebAPI.Features.BackgroundJobs;
 using WebAPI.Features.Backups;
@@ -30,6 +31,17 @@ public static class WebAPIModule
     {
         if (!builder.Services.TryAddModule(typeof(WebAPIModule))) return builder;
         builder.AddDeployment();
+        builder.Services.AddBrowserAuthentication(builder.Configuration);
+        builder.Services.AddRateLimiter(options =>
+        {
+            options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+            options.AddPolicy("household-secrets", context => RateLimitPartition.GetFixedWindowLimiter(
+                context.Connection.RemoteIpAddress?.ToString() ?? "unknown", _ => new FixedWindowRateLimiterOptions
+                {
+                    PermitLimit = 10,
+                    Window = TimeSpan.FromMinutes(1)
+                }));
+        });
 
         // Fail fast if the [Endpoint] attributes have drifted from the registry (the Finding-1 class
         // of bug). This is the single drift guard between attributes, the catalog, and seeding.
@@ -148,7 +160,9 @@ public static class WebAPIModule
             app.UseHttpsRedirection();
         }
         app.UseCors();
+        app.UseMiddleware<BrowserSettingsMiddleware>();
         app.UseAuthentication();
+        app.UseRateLimiter();
         foreach (var pipeline in app.Services.GetServices<IApiSecurityPipeline>()) pipeline.Configure(app);
         app.UseAuthorization();
         app.MapControllers();

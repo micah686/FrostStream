@@ -12,6 +12,7 @@
       <PackageReference Include="Aspire.Hosting.Docker" />
       <PackageReference Include="Aspire.Hosting.Dotnet" />
       <PackageReference Include="Aspire.Hosting.JavaScript" />
+      <PackageReference Include="YamlDotNet" />
     </ItemGroup>
 
 </Project>
