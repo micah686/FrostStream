@@ -74,6 +74,30 @@ export function savePlaybackPreferences() {
   }
 }
 
+const modesKey = 'froststream:playback-modes';
+
+function readPlaybackModes() {
+  let saved: Record<string, unknown> = {};
+  if (browser) {
+    try { saved = JSON.parse(localStorage.getItem(modesKey) ?? '{}') ?? {}; }
+    catch { /* Invalid preferences fall back to the defaults. */ }
+  }
+  return {
+    autoplay: saved.autoplay === true,
+    confirmNext: saved.confirmNext === true,
+    repeat: saved.repeat === true,
+    shuffle: saved.shuffle === true
+  };
+}
+
+export const playbackModes = $state(readPlaybackModes());
+
+export function savePlaybackModes() {
+  if (browser) {
+    try { localStorage.setItem(modesKey, JSON.stringify(playbackModes)); } catch { /* Storage is optional. */ }
+  }
+}
+
 export function sponsorAction(category: SponsorCategory): SponsorAction {
   return playbackPreferences.sponsorActions[category] ?? 'marker';
 }

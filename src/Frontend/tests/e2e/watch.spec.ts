@@ -90,27 +90,34 @@ test('uses the saved playback direction in the Shorts player and preserves its l
 });
 
 
-test('persists language, direction, subtitle appearance, and SponsorBlock preferences', async ({ page }) => {
+test('persists dedicated playback and subtitle preferences', async ({ page }) => {
   await page.goto('/profile/playback');
-  await page.getByLabel('Preferred subtitles').fill('es');
   await page.getByLabel('Preferred audio').fill('ja');
   await page.getByLabel('Playback direction').selectOption('reverse');
-  await page.getByLabel('Customize subtitles').check();
-  await page.getByRole('combobox', { name: 'Position', exact: true }).selectOption('top');
+  await page.getByLabel('Autoplay next video').check();
   await page.getByRole('combobox', { name: 'Sponsor', exact: true }).selectOption('skip');
   await page.getByLabel('Sponsor marker color', { exact: true }).fill('#123456');
 
+  await page.getByRole('link', { name: 'Subtitle language and appearance' }).click();
+  await expect(page).toHaveURL(/\/profile\/subtitles$/);
+  await page.getByLabel('Preferred subtitles').fill('es');
+  await page.getByLabel('Customize subtitles').check();
+  await page.getByRole('combobox', { name: 'Position', exact: true }).selectOption('top');
   await page.reload();
   await expect(page.getByLabel('Preferred subtitles')).toHaveValue('es');
-  await expect(page.getByLabel('Preferred audio')).toHaveValue('ja');
-  await expect(page.getByLabel('Playback direction')).toHaveValue('reverse');
   await expect(page.getByLabel('Customize subtitles')).toBeChecked();
   await expect(page.getByRole('combobox', { name: 'Position', exact: true })).toHaveValue('top');
+
+  await page.getByRole('link', { name: 'Playback', exact: true }).click();
+  await expect(page.getByLabel('Preferred audio')).toHaveValue('ja');
+  await expect(page.getByLabel('Playback direction')).toHaveValue('reverse');
+  await expect(page.getByLabel('Autoplay next video')).toBeChecked();
   await expect(page.getByRole('combobox', { name: 'Sponsor', exact: true })).toHaveValue('skip');
   await expect(page.getByLabel('Sponsor marker color', { exact: true })).toHaveValue('#123456');
   await page.getByRole('button', { name: 'Reset marker colors' }).click();
   await expect(page.getByLabel('Sponsor marker color', { exact: true })).toHaveValue('#22c55e');
 });
+
 
 function silentWav() {
   const sampleRate = 8000;

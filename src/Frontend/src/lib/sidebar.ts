@@ -44,3 +44,25 @@ export function moveEntry(sidebar: Sidebar, url: string, group: Group, index: nu
 export function originalGroup(url: string) {
   return groups.find(group => (defaults[group] as string[]).includes(url)) ?? 'Personal library';
 }
+
+export const sidebarLabels: Record<string, string> = {
+  '/': 'Home',
+  '/library': 'Library',
+  '/library/creators': 'Channels',
+  '/library?tab=Playlists': 'Playlists',
+  '/library/organize': 'Personal library',
+  '/library/inbox': 'Inbox',
+  '/library/shorts': 'Shorts',
+  '/library/recommended': 'Recommended',
+  '/watch-later': 'Watch Later',
+  '/bookmarks': 'Bookmarks',
+  '/queue': 'Queue',
+  '/library?tab=History': 'History',
+  '/insights': 'Viewing insights',
+  '/library?tab=Liked': 'Liked',
+  '/download': 'Download',
+  '/jobs': 'Jobs',
+  '/creators': 'Creators',
+  '/household': 'Sharing & household',
+  '/settings': 'Settings',
+};

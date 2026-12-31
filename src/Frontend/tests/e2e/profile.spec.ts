@@ -15,6 +15,12 @@ test.beforeEach(async ({ page }) => {
     let body: unknown = {};
     if (path === '/api/system/capabilities') body = { deploymentMode: 'Full', accessManagement: { enabled: true }, integrations: {}, backups: {} };
     else if (path === '/api/auth/me') body = { mode: 'multi-user', authenticated: true, profile: { subject: 'user-123', name: 'Test User', username: 'tester', email: 'test@example.com', initials: 'TU', groups: ['viewers'] } };
+    else if (path === '/api/auth/csrf') body = { token: 'test' };
+    else if (path === '/api/auth/settings-access') body = { sections: [
+      'playlists', 'notes', 'rules', 'config-sets', 'option-presets', 'cookies', 'transfer', 'notifications',
+      'storage', 'archive', 'access-control', 'metadata', 'import', 'stats', 'viewing-insights', 'system', 'workers',
+      'media-tools', 'backups', 'schedules'
+    ] };
     else if (path === '/api/user/config-sets') body = method === 'GET' ? [config] : config;
     else if (path === '/api/user/config-sets/archive') body = config;
     else if (path === '/api/user/option-presets') body = method === 'GET' ? [preset] : preset;
@@ -188,11 +194,10 @@ test('settings group personal and server pages in one menu', async ({ page }) =>
     'Library', 'Archiving', 'Experience', 'Administration', 'System'
   ]);
   await expect(menu.getByRole('link')).toHaveText([
-    'Overview', 'Playlists', 'Notes', 'Config sets', 'Option presets', 'Cookie management',
-    'Appearance', 'Data transfer', 'Notifications', 'Playback', 'Storage', 'Archive rules', 'Access control', 'Metadata', 'Import',
+    'Overview', 'Playlists', 'Notes', 'Library rules', 'Config sets', 'Option presets', 'Cookie management',
+    'Appearance', 'Navigation', 'Data transfer', 'Notifications', 'Playback', 'Subtitles', 'Storage', 'Archive rules', 'Access control', 'Metadata', 'Import',
     'Statistics', 'User viewing insights', 'System overview', 'Workers', 'Media tools', 'Backups', 'Schedules'
   ]);
-  await expect(menu.getByText('Planned')).toHaveCount(1);
   await menu.getByRole('link', { name: 'Storage' }).click();
   await expect(menu.getByRole('link', { name: 'Storage' })).toHaveAttribute('aria-current', 'page');
   await menu.getByRole('link', { name: 'Notes' }).click();
@@ -210,4 +215,54 @@ test('compact Lite settings hide unavailable features and close after navigation
   await expect(menu.getByRole('link', { name: /Access control|Backups/ })).toHaveCount(0);
   await menu.getByRole('link', { name: 'Appearance' }).click();
   await expect(page.getByRole('button', { name: 'Settings / Appearance' })).toHaveAttribute('aria-expanded', 'false');
+});
+
+test('settings show only granted sections, including individually delegated administration', async ({ page }) => {
+  await page.route('**/api/auth/settings-access', route => route.fulfill({ json: { sections: ['playlists', 'workers'] } }));
+  await page.goto('/settings');
+  const menu = page.getByRole('navigation', { name: 'Settings sections' });
+  await expect(menu.getByRole('link', { name: 'Workers' })).toBeVisible();
+  await expect(menu.getByRole('link')).toHaveText(['Overview', 'Playlists', 'Appearance', 'Navigation', 'Playback', 'Subtitles', 'Workers']);
+  await expect(menu.getByRole('heading')).toHaveText(['Library', 'Experience', 'System']);
+});
+
+test('rule builder previews combined conditions across pages before saving', async ({ page }) => {
+  const video = (mediaGuid: string, title: string, accountName: string) => ({
+    mediaGuid, title, account: { accountName, accountId: 42 }
+  });
+  await page.route(url => url.pathname === '/api/metadata', route => {
+    const index = new URL(route.request().url()).searchParams.get('page');
+    return route.fulfill({ json: index === '2'
+      ? { items: [video('other', 'Garden tour', 'Ana')], hasMore: false }
+      : { items: [video('garden', 'Garden tools', 'Ana'), video('skip', 'Garden ideas', 'Sam')], hasMore: true } });
+  });
+  await page.route('**/api/user/notes/library-rule/*', route => route.request().method() === 'GET'
+    ? route.fulfill({ status: 404 }) : route.fulfill({ json: route.request().postDataJSON() }));
+  await page.route(url => url.pathname === '/api/user/notes' && url.searchParams.get('targetType') === 'library-rule', route =>
+    route.fulfill({ json: { items: [{ targetType: 'library-rule', targetId: 'legacy',
+      note: JSON.stringify({ action: 'tag', field: 'title', text: 'garden', tag: 'Legacy tag' }) }], hasMore: false } }));
+  await page.goto('/profile/rules');
+  await expect(page.getByRole('heading', { name: 'Apply “Legacy tag”' })).toBeVisible();
+  await page.getByRole('button', { name: 'Add condition' }).click();
+  const fields = page.getByRole('combobox', { name: 'Match field' });
+  const values = page.getByRole('textbox', { name: 'Contains' });
+  await values.nth(0).fill('garden');
+  await fields.nth(1).selectOption('creator');
+  await values.nth(1).fill('Ana');
+  await page.getByRole('textbox', { name: 'Tag to apply' }).fill('Gardening');
+  const save = page.getByRole('button', { name: 'Save rule' });
+  await expect(save).toBeDisabled();
+  await page.getByRole('button', { name: 'Preview matches' }).click();
+  await expect(page.getByRole('heading', { name: '2 matching videos' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Garden tour' })).toBeVisible();
+  await page.getByRole('combobox', { name: 'Match videos when' }).selectOption('any');
+  await expect(save).toBeDisabled();
+  await page.getByRole('button', { name: 'Preview matches' }).click();
+  await expect(page.getByRole('heading', { name: '3 matching videos' })).toBeVisible();
+  const saved = page.waitForRequest(request => request.method() === 'PUT' && request.url().includes('/notes/library-rule/'));
+  await save.click();
+  expect(JSON.parse((await saved).postDataJSON().note)).toMatchObject({
+    mode: 'any', conditions: [{ field: 'title', text: 'garden' }, { field: 'creator', text: 'Ana' }]
+  });
+  await expect(page.getByText('Rule saved.')).toBeVisible();
 });

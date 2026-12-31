@@ -83,3 +83,17 @@ test('personal transfer restores navigation and video card choices', async ({pag
   await page.goto('/settings');
   await expect(page.getByLabel('Card density')).toHaveValue('large');
 });
+
+test('navigation settings update the sidebar immediately and restore its default layout', async ({ page }) => {
+  await page.goto('/profile/navigation');
+  const settings = page.getByRole('region', { name: 'Navigation', exact: true });
+  const nav = page.getByLabel('Primary navigation');
+  await settings.getByLabel('Section for Shorts').selectOption('More');
+  await expect(nav.getByRole('link', { name: 'Shorts' })).toHaveCount(0);
+  await settings.getByLabel('Expand More in sidebar').check();
+  await expect(nav.getByRole('link', { name: 'Shorts' })).toBeVisible();
+  await page.reload();
+  await expect(settings.getByLabel('Section for Shorts')).toHaveValue('More');
+  await settings.getByRole('button', { name: 'Reset to defaults' }).click();
+  await expect(settings.getByLabel('Section for Shorts')).toHaveValue('Discovery');
+});

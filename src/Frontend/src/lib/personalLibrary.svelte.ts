@@ -37,6 +37,8 @@ export interface Matcher {
 export interface LibraryRule extends Matcher {
   action: 'tag' | 'hide';
   tag: string;
+  mode?: SmartPlaylistRule['mode'];
+  conditions?: Matcher[];
 }
 
 export const playlistIcons = { list: 'List', music: 'Music', star: 'Star', film: 'Film', heart: 'Heart' };
@@ -235,18 +237,34 @@ export function matches(media: MediaIdentity, condition: Matcher, tags: string[]
   return typeof field === 'string' && field.toLowerCase().includes(needle);
 }
 
+export function ruleConditions(rule: LibraryRule): Matcher[] {
+  return Array.isArray(rule.conditions) && rule.conditions.length ? rule.conditions : [{ field: rule.field, text: rule.text }];
+}
+
+function matchesConditions(media: MediaIdentity, rule: SmartPlaylistRule, tags: string[] = []): boolean {
+  const match = (condition: Matcher) => !!condition && matches(media, condition, tags);
+  return rule.mode === 'any' ? rule.conditions.some(match) : rule.conditions.every(match);
+}
+
+export function matchesLibraryRule(media: MediaIdentity, rule: LibraryRule, excludedRule?: string | null): boolean {
+  const conditions = ruleConditions(rule);
+  const tags = rule.action === 'hide' && conditions.some((condition) => condition?.field === 'tag')
+    ? effectiveTags(media, excludedRule).all : [];
+  return matchesConditions(media, { mode: rule.mode ?? 'all', conditions }, tags);
+}
+
 export function effectiveTags(media: MediaIdentity, excludingRule?: string | null) {
   const manual = safeTags(videoPreferences(media.mediaGuid)?.tags);
   const inherited = channelTags(media.account.accountId);
   const automatic = libraryRules().flatMap(([id, rule]) =>
-    id !== excludingRule && rule.action === 'tag' && typeof rule.tag === 'string' && matches(media, rule) ? [rule.tag] : []);
+    id !== excludingRule && rule.action === 'tag' && typeof rule.tag === 'string' && matchesLibraryRule(media, rule) ? [rule.tag] : []);
   return { manual, inherited, automatic, all: mergeTags([...manual, ...inherited, ...automatic]) };
 }
 
 export function hiddenVideo(media: MediaIdentity): boolean {
   if (videoPreferences(media.mediaGuid)?.dismissed) return true;
   return libraryRules().some(([, rule]) => rule.action === 'hide'
-    && matches(media, rule, rule.field === 'tag' ? effectiveTags(media).all : []));
+    && matchesLibraryRule(media, rule));
 }
 
 export function personalTags() {
@@ -293,7 +311,6 @@ export function smartPlaylistItems(rule: SmartPlaylistRule, signal?: AbortSignal
   return scanLibrary((media) => {
     if (hiddenVideo(media)) return false;
     const tags = rule.conditions.some((condition) => condition.field === 'tag') ? effectiveTags(media).all : [];
-    const match = (condition: Matcher) => matches(media, condition, tags);
-    return rule.mode === 'any' ? rule.conditions.some(match) : rule.conditions.every(match);
+    return matchesConditions(media, rule, tags);
   }, signal);
 }

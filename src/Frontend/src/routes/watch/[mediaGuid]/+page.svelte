@@ -2,7 +2,7 @@
   import { translate } from '#lib/household.js';
   const t = (key:string)=>translate(page.data.preferences?.language,key);
   import { personalLibrary, scanLibrary } from '#lib/personalLibrary.svelte.js';
-  import { playbackPreferences, preferredTrack, savePlaybackPreferences, sponsorAction, sponsorCategories, sponsorColor, timelineSegments } from '#lib/playbackPreferences.svelte.js';
+  import { playbackModes, playbackPreferences, preferredTrack, savePlaybackModes, savePlaybackPreferences, sponsorAction, sponsorCategories, sponsorColor, timelineSegments } from '#lib/playbackPreferences.svelte.js';
   import { rememberedShorts, rememberShorts, shortsWatchUrl } from '#lib/shortsSession.js';
   import OrganizeVideo from '#lib/components/library/OrganizeVideo.svelte';
   import { browsingHidden, discovery, isShort, loadBranding, type Branding } from '#lib/discovery.svelte.js';
@@ -11,7 +11,6 @@
   import { page } from '$app/state';
   import { tick, untrack } from 'svelte';
   import { goto } from '$app/navigation';
-  import { browser } from '$app/env';
   import {
     ChevronDown,
     ChevronUp,
@@ -403,50 +402,21 @@
   let player = $state<ReturnType<typeof VideoJs10Player> | null>(null);
   const commentsPageSize = 100;
 
-  // Playback modes persist across videos and sessions. Repeat wins over autoplay:
-  // a looping video never fires "ended", so autoplay simply never triggers.
-  const playbackModesKey = 'froststream:playback-modes';
-  let autoplayEnabled = $state(false);
-  let confirmNext = $state(false);
   let countdown = $state(5);
   let pendingNext = $state<{ url: string; guid: string; title: string; queued: boolean } | null>(null);
   let nextRequest = 0;
   const skippedNext = new Set<string>();
-  let repeatEnabled = $state(false);
-  let shuffleEnabled = $state(false);
   // Ordered guids of the active playlist (null = entry not downloaded yet), reported by PlaylistPanel.
   let playlistGuids = $state<(string | null)[]>([]);
 
-  if (browser) {
-    try {
-      const saved = JSON.parse(localStorage.getItem(playbackModesKey) ?? '{}') as Record<string, unknown>;
-      autoplayEnabled = saved.autoplay === true;
-      confirmNext = saved.confirmNext === true;
-      repeatEnabled = saved.repeat === true;
-      shuffleEnabled = saved.shuffle === true;
-    } catch {
-      // Corrupt prefs fall back to everything off.
-    }
-  }
-
-  $effect(() => {
-    const prefs = JSON.stringify({
-      autoplay: autoplayEnabled,
-      confirmNext,
-      repeat: repeatEnabled,
-      shuffle: shuffleEnabled
-    });
-    if (browser) {
-      try { localStorage.setItem(playbackModesKey, prefs); } catch { /* Storage is optional. */ }
-    }
-  });
-
   function toggleRepeat() {
-    repeatEnabled = !repeatEnabled;
+    playbackModes.repeat = !playbackModes.repeat;
+    savePlaybackModes();
   }
 
   function toggleShuffle() {
-    shuffleEnabled = !shuffleEnabled;
+    playbackModes.shuffle = !playbackModes.shuffle;
+    savePlaybackModes();
   }
 
   $effect(() => {
@@ -617,7 +587,7 @@
     (!technical?.streams?.length || technical.streams.some((stream) => stream.streamType === 'audio')));
   const playerUrl = $derived(audioMode ? audioUrl : hlsPlaybackUrl ?? streamUrl);
   const playerAutoplay = $derived(modeResume?.playing ??
-    (hlsResumePlaying || shortsMode || autoplayEnabled || page.url.searchParams.get('queue') === '1'));
+    (hlsResumePlaying || shortsMode || playbackModes.autoplay || page.url.searchParams.get('queue') === '1'));
 
   const hlsManifestUrl = $derived.by(() => {
     const params = new URLSearchParams();
@@ -685,11 +655,11 @@
 
   $effect(() => {
     if (!pendingNext) return;
-    if (repeatEnabled || (!pendingNext.queued && !autoplayEnabled)) {
+    if (playbackModes.repeat || (!pendingNext.queued && !playbackModes.autoplay)) {
       cancelNext();
       return;
     }
-    if (confirmNext) return;
+    if (playbackModes.confirmNext) return;
     const deadline = Date.now() + 5000;
     countdown = 5;
     const timer = setInterval(() => {
@@ -1089,13 +1059,13 @@
 
   async function offerNext(current: string) {
     const request = ++nextRequest;
-    if (repeatEnabled) return;
+    if (playbackModes.repeat) return;
 
     const eligible = (guid: string) => guidKey(guid) !== guidKey(current) && !skippedNext.has(guidKey(guid));
     const queue = playbackPreferences.direction === 'reverse' ? viewing.queue.toReversed() : viewing.queue;
     const queued = queue.find((entry) => eligible(entry.mediaGuid));
     let target = queued ? `/watch/${queued.mediaGuid}?queue=1` : null;
-    if (!target && autoplayEnabled) target = await pickNextTarget(current, eligible);
+    if (!target && playbackModes.autoplay) target = await pickNextTarget(current, eligible);
     if (!target || current !== mediaGuid || request !== nextRequest) return;
 
     const guid = target.split(/[/?]/)[2];
@@ -1131,14 +1101,14 @@
       const index = playlistGuids.findIndex((guid) => guid !== null && guidKey(guid) === guidKey(current));
       const ordered = index < 0 ? (reverse ? playlistGuids.toReversed() : playlistGuids)
         : reverse ? playlistGuids.slice(0, index).reverse() : playlistGuids.slice(index + 1);
-      const pool = (shuffleEnabled ? playlistGuids : ordered)
+      const pool = (playbackModes.shuffle ? playlistGuids : ordered)
         .filter((guid): guid is string => guid !== null && eligible(guid));
       if (!pool.length) return null;
-      const next = shuffleEnabled ? pool[Math.floor(Math.random() * pool.length)] : pool[0];
+      const next = playbackModes.shuffle ? pool[Math.floor(Math.random() * pool.length)] : pool[0];
       return `/watch/${next}${listQuery}`;
     }
 
-    if (shuffleEnabled) {
+    if (playbackModes.shuffle) {
       try {
         const response = await fetch(`/api/metadata/random?exclude=${encodeURIComponent(current)}`);
         if (response.ok) {
@@ -1475,7 +1445,7 @@
         <img class="hidden aspect-video w-36 rounded object-cover sm:block"
           src={`/api/media/watch/${pendingNext.guid}/thumbnail`} alt="" onerror={hideBrokenImage} />
         <div class="min-w-0 space-y-2">
-          <p class="text-xs text-white/70">{confirmNext ? 'Up next' : `Up next in ${countdown}s`}</p>
+          <p class="text-xs text-white/70">{playbackModes.confirmNext ? 'Up next' : `Up next in ${countdown}s`}</p>
           <p class="line-clamp-2 font-semibold">{pendingNext.title}</p>
           <div class="flex flex-wrap gap-1">
             <button type="button" class="btn btn-xs btn-primary sm:btn-sm" onclick={playPendingNext}>Play now</button>
@@ -1568,10 +1538,10 @@
               poster={posterUrl}
               tracks={audioMode ? [] : captionTracks}
               startTime={hlsPlaybackUrl ? hlsResumePosition ?? resumeTime : resumeTime}
-              loop={repeatEnabled}
+              loop={playbackModes.repeat}
               autoplay={playerAutoplay}
-              repeatEnabled={repeatEnabled}
-              shuffleEnabled={shuffleEnabled}
+              repeatEnabled={playbackModes.repeat}
+              shuffleEnabled={playbackModes.shuffle}
               focusAvailable={chatAvailable}
               focusActive={focusMode}
               onToggleRepeat={toggleRepeat}
@@ -2171,14 +2141,14 @@
           <input
             type="checkbox"
             class="toggle toggle-primary"
-            bind:checked={autoplayEnabled}
+            bind:checked={playbackModes.autoplay} onchange={() => queueMicrotask(savePlaybackModes)}
             aria-label="Autoplay"
             title="Autoplay - play the next video when this one ends"
           />
         </div>
 
         <label class="mb-5 flex items-center gap-2 text-sm">
-          <input type="checkbox" class="checkbox checkbox-sm" bind:checked={confirmNext} />
+          <input type="checkbox" class="checkbox checkbox-sm" bind:checked={playbackModes.confirmNext} onchange={() => queueMicrotask(savePlaybackModes)} />
           Ask before playing the next video
         </label>
 

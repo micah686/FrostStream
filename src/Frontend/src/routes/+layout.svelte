@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { groups, moveEntry, normalizeSidebar, originalGroup, readSidebar, sidebarKey, type Group } from '#lib/sidebar.js';
+  import { groups, originalGroup, sidebarLabels, type Group } from '#lib/sidebar.js';
+  import { sidebarState, loadSidebar, moveSidebarEntry, resetSidebar, toggleSidebarGroup } from '#lib/sidebarPreferences.svelte.js';
   import { onWatchStateChange } from '#lib/api/watchState.js';
   import Inbox from "#lib/components/Inbox.svelte";
   import '../app.css';
@@ -41,11 +42,6 @@
 
   type IconComponent = typeof House;
 
-  interface NavItem {
-    label: string;
-    icon: IconComponent;
-  }
-
   let { children, data } = $props();
 
   const t = (key:string) => translate(data.preferences?.language,key);
@@ -74,29 +70,29 @@
     };
   });
 
-  const destinations = new Map<string, NavItem>([
-    ['/', { label: 'Home', icon: House }],
-    ['/library', { label: 'Library', icon: LayoutList }],
-    ['/library/creators', { label: 'Channels', icon: Users }],
-    ['/library?tab=Playlists', { label: 'Playlists', icon: ClipboardList }],
-    ['/library/organize', { label: 'Personal library', icon: LayoutList }],
-    ['/library/inbox', { label: 'Inbox', icon: LayoutList }],
-    ['/library/shorts', { label: 'Shorts', icon: LayoutList }],
-    ['/library/recommended', { label: 'Recommended', icon: LayoutList }],
-    ['/watch-later', { label: 'Watch Later', icon: Clock }],
-    ['/bookmarks', { label: 'Bookmarks', icon: Bookmark }],
-    ['/queue', { label: 'Queue', icon: ListMusic }],
-    ['/library?tab=History', { label: 'History', icon: History }],
-    ['/insights', { label: 'Viewing insights', icon: ChartColumn }],
-    ['/library?tab=Liked', { label: 'Liked', icon: Heart }],
-    ['/download', { label: 'Download', icon: Download }],
-    ['/jobs', { label: 'Jobs', icon: Server }],
-    ['/creators', { label: 'Creators', icon: Users }],
-    ['/household', { label: 'Sharing & household', icon: Users }],
-    ['/settings', { label: 'Settings', icon: Cog }],
+  const destinations = new Map<string, IconComponent>([
+    ['/', House],
+    ['/library', LayoutList],
+    ['/library/creators', Users],
+    ['/library?tab=Playlists', ClipboardList],
+    ['/library/organize', LayoutList],
+    ['/library/inbox', LayoutList],
+    ['/library/shorts', LayoutList],
+    ['/library/recommended', LayoutList],
+    ['/watch-later', Clock],
+    ['/bookmarks', Bookmark],
+    ['/queue', ListMusic],
+    ['/library?tab=History', History],
+    ['/insights', ChartColumn],
+    ['/library?tab=Liked', Heart],
+    ['/download', Download],
+    ['/jobs', Server],
+    ['/creators', Users],
+    ['/household', Users],
+    ['/settings', Cog],
   ]);
 
-  let sidebar = $state(normalizeSidebar());
+  const sidebar = $derived(sidebarState.layout);
   let editing = $state(false);
   let dragging = $state('');
   let over = $state('');
@@ -106,25 +102,13 @@
 
   $effect(() => {
     favorites = [];
-    sidebar = readSidebar(data.user?.subject ?? '');
+    loadSidebar(data.user?.subject ?? '');
     editing = false;
   });
 
-  function persist() {
-    try { localStorage.setItem(sidebarKey(data.user?.subject ?? ''), JSON.stringify(sidebar)); }
-    catch { /* Keep the current session usable without storage. */ }
-  }
-
-  function toggle(group: string) {
-    sidebar.collapsed = sidebar.collapsed.includes(group)
-      ? sidebar.collapsed.filter(name => name !== group) : [...sidebar.collapsed, group];
-    persist();
-  }
-
   function move(url: string, group: Group, index: number) {
-    moveEntry(sidebar, url, group, index);
+    moveSidebarEntry(url, group, index);
     dragging = over = '';
-    persist();
   }
 
   onMount(() => {
@@ -308,7 +292,7 @@
 
 {#snippet heading(name: string)}
   <button class="flex w-full items-center gap-2 rounded-field px-3 py-2 text-xs font-semibold text-base-content/65 hover:bg-base-200"
-    aria-expanded={!sidebar.collapsed.includes(name)} onclick={() => toggle(name)}>
+    aria-expanded={!sidebar.collapsed.includes(name)} onclick={() => toggleSidebarGroup(name)}>
     {t(name)}
     {#if name === 'More' && sidebar.order.More.some(isActive)}
       <span class="size-1.5 rounded-full bg-primary"></span>
@@ -324,10 +308,13 @@
         {#if editing}<Check class="size-4" />Done{:else}<SlidersHorizontal class="size-4" />Customize{/if}
       </button>
       {#if editing}
-        <button class="btn btn-xs btn-ghost" onclick={() => { sidebar = normalizeSidebar(); persist(); }}>Reset</button>
+        <button class="btn btn-xs btn-ghost" onclick={resetSidebar}>Reset</button>
       {/if}
     </div>
-    {#if editing}<p class="px-2 text-xs text-base-content/65">Drag to reorder or use the arrows. Move links to More to tuck them away.</p>{/if}
+    {#if editing}
+      <p class="px-2 text-xs text-base-content/65">Drag to reorder or use the arrows. Move links to More to tuck them away.</p>
+      <a class="link px-2 text-xs" href="/profile/navigation" onclick={() => { editing = false; closeDrawer(); }}>Navigation settings</a>
+    {/if}
     {#each groups as group}
       {@const entries = sidebar.order[group]}
       {#if entries.length || editing}
@@ -345,9 +332,8 @@
           {#if editing || !sidebar.collapsed.includes(group)}
             <ul>
               {#each entries as href, i (href)}
-                {@const item = destinations.get(href)!}
-                {@const Icon = item.icon}
-                {@const label = t(item.label)}
+                {@const Icon = destinations.get(href)!}
+                {@const label = t(sidebarLabels[href])}
                 <li>
                   {#if editing}
                     <div class={['flex items-center rounded-field py-1 text-xs', over === href && 'bg-primary/20']}>

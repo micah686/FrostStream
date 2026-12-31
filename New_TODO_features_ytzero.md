@@ -481,17 +481,17 @@ YT Zero uses a categorized settings interface with persistent navigation on larg
 | ID | UI improvement | Priority | Implemented |
 |---|---|---|---|
 | UI-41 | Categorized settings navigation | 🟢 | ❌ |
-| UI-42 | Dedicated playback preferences page | 🟢 | ❌ |
-| UI-43 | Dedicated subtitle preferences page | 🟢 | ❌ |
-| UI-44 | Dedicated navigation customization page | 🟢 | ❌ |
+| UI-42 | Dedicated playback preferences page | 🟢 | ✅ |
+| UI-43 | Dedicated subtitle preferences page | 🟢 | ✅ |
+| UI-44 | Dedicated navigation customization page | 🟢 | ✅ |
 | UI-45 | Dedicated privacy preferences page | 🟢 | ❌ |
-| UI-46 | Visual rules editor | 🟢 | ❌ |
-| UI-47 | Rule matching preview with counts | 🟢 | ❌ |
+| UI-46 | Visual rules editor | 🟢 | ✅ |
+| UI-47 | Rule matching preview with counts | 🟢 | ✅ |
 | UI-48 | Header notification dropdown | 🟢 | ❌ |
 | UI-49 | Integrated release notes viewer | 🟡 | ❌ |
 | UI-50 | Live log viewer with pause and auto-scroll | 🟢 | ❌ |
 | UI-51 | First-run setup checklist | 🟢 | ❌ |
-| UI-52 | Permission-aware settings visibility | 🟡 | ❌ |
+| UI-52 | Permission-aware settings visibility | 🟡 | ✅ |
 
 ### Suggested profile settings organization
 
