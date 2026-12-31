@@ -1,4 +1,5 @@
 <script lang="ts">
+  import TargetTags from '#lib/components/tags/TargetTags.svelte';
   import { requiresLogin } from '#lib/frontendAccess.js';
   import { page } from '$app/state';
   import { tick } from 'svelte';
@@ -1193,6 +1194,7 @@
     {#if !focusMode}
     {#if detail}
       <h1 class="mt-4 text-xl font-bold tracking-tight text-base-content sm:text-2xl">{detail.title}</h1>
+      {#key detail.mediaGuid}<TargetTags target="videos" id={detail.mediaGuid} />{/key}
 
       <div class="mt-3 flex flex-wrap items-center justify-between gap-3">
           <div class="flex items-center gap-3">

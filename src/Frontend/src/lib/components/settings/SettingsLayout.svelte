@@ -7,6 +7,10 @@
   let { data, children }: { data: any; children: Snippet } = $props();
   let query = $state('');
   const groups = $derived([
+    { label: 'Profile', items: [
+      { label: 'Overview', href: '/profile', keywords: 'account' },
+      { label: 'Personal tags', href: '/profile/tags', keywords: 'color videos channels automatic tagging rules' }
+    ] },
     { label: 'Library', items: [
       { label: 'Playlists', href: '/profile/playlists', keywords: 'videos' },
       { label: 'Notes', href: '/profile/notes', keywords: 'annotations' },
@@ -17,7 +21,6 @@
       { label: 'Metadata', href: '/admin/metadata', keywords: 'library' }
     ] },
     { label: 'Experience', items: [
-      { label: 'Overview', href: '/profile', keywords: 'account profile' },
       { label: 'Appearance', href: '/profile/appearance', keywords: 'theme' },
       { label: 'Notifications', href: '/profile/notifications', keywords: 'providers alerts' }
     ] },

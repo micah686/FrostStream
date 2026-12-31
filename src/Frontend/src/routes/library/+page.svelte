@@ -1,4 +1,5 @@
 <script lang="ts">
+  import BulkTags from '#lib/components/tags/BulkTags.svelte';
   import SearchStatusBanner from '#lib/components/SearchStatusBanner.svelte';
   import { requiresLogin } from '#lib/frontendAccess.js';
   import { page } from '$app/state';
@@ -92,6 +93,8 @@
     playlist: ProviderPlaylistLibraryItem;
   }
 
+  let tagging = $state(false);
+  let selectedVideos = $state<string[]>([]);
   let sort = $state('added_at:desc');
   let playlistsRequested = $state(false);
   let userPlaylistCards = $state<UserPlaylistCard[]>([]);
@@ -438,6 +441,16 @@
       {/if}
     </div>
 
+    {#if tagging || (!loading && !loadError && items.length > 0)}
+      <button type="button" class="btn btn-sm btn-neutral mt-4" aria-expanded={tagging}
+        onclick={() => { tagging = !tagging; if (!tagging) selectedVideos = []; }}>
+        {tagging ? 'Done tagging' : 'Bulk tag videos'}
+      </button>
+      {#if tagging}
+        <BulkTags target="videos" ids={selectedVideos} onClear={() => { selectedVideos = []; }} />
+      {/if}
+    {/if}
+
     {#if loadError}
       <div
         class="alert alert-error mt-6 text-sm"
@@ -470,6 +483,17 @@
       <div class="mt-5 grid gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5">
         {#each items as card (card.mediaGuid)}
           <article class="group min-w-0">
+            {#if tagging}
+              <label class="mb-2 flex items-center gap-2 text-xs">
+                <input type="checkbox" class="checkbox checkbox-sm" checked={selectedVideos.includes(card.mediaGuid)}
+                  onchange={(event) => {
+                    selectedVideos = event.currentTarget.checked
+                      ? [...selectedVideos, card.mediaGuid]
+                      : selectedVideos.filter((id) => id !== card.mediaGuid);
+                  }} aria-label={`Select ${card.title}`} />
+                Select
+              </label>
+            {/if}
             <a
               href={cardHref(card)}
               class={`relative block aspect-video w-full overflow-hidden rounded-box bg-gradient-to-br ${accentFor(card.mediaGuid)} text-left shadow-lg shadow-black/20 transition duration-300 group-hover:-translate-y-1 group-hover:shadow-xl group-hover:shadow-black/30`}

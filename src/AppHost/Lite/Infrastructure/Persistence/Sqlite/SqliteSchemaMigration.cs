@@ -47,7 +47,8 @@ internal static class SqliteSchemaMigrations
              );
              CREATE INDEX ix_jobs_collection_worker_leases_worker_id_released_at_expires_at
                  ON jobs_collection_worker_leases(worker_id, released_at, expires_at);
-             """)];
+             """),
+         new(7, "Persist personal tags and rules", PersonalTagSchema.CreateSql(PersistenceProvider.Sqlite))];
 
     /// <summary>Explicit rebuild descriptions must supply the full new table DDL and recreate all indexes/triggers.</summary>
     public static string Rebuild(string table, IReadOnlyList<string> preservedColumns, string createReplacementSql,

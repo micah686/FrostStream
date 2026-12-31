@@ -86,8 +86,8 @@ public sealed class SqlitePersistenceFoundationTests
         fixture.Host.InitializeDataBridge();
         fixture.Host.InitializeDataBridge();
         using var connection = fixture.Factory.OpenConnection();
-        Scalar(connection, $"SELECT count(*) FROM {SqliteBaseline.HistoryTable}").ShouldBe(6L);
-        Scalar(connection, $"SELECT MAX(version) FROM {SqliteBaseline.HistoryTable}").ShouldBe(6L);
+        Scalar(connection, $"SELECT count(*) FROM {SqliteBaseline.HistoryTable}").ShouldBe(7L);
+        Scalar(connection, $"SELECT MAX(version) FROM {SqliteBaseline.HistoryTable}").ShouldBe(7L);
         Scalar(connection, "SELECT count(*) FROM scheduling_scheduled_tasks").ShouldBe(10L);
         Scalar(connection, "SELECT count(*) FROM storage_storage_keys").ShouldBe(1L);
         Scalar(connection, "SELECT count(*) FROM storage_storage_keys_local").ShouldBe(1L);
@@ -114,7 +114,7 @@ public sealed class SqlitePersistenceFoundationTests
         var tables = manifest.RootElement.GetProperty("tables").EnumerateArray().ToArray();
         tables.Length.ShouldBe(82);
         Scalar(connection, "SELECT count(*) FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE 'cleipnir_%' AND name NOT IN ('search_pending_index','search_index_state','search_rebuild_replay')")
-            .ShouldBe(88L); // Baseline plus additive application migrations and history.
+            .ShouldBe(92L); // Baseline plus additive application migrations and history.
         foreach (var table in tables)
         {
             var schema = table.GetProperty("schema").GetString()!;
