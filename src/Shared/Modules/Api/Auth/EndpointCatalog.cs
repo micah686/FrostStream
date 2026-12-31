@@ -103,6 +103,15 @@ public static class EndpointIds
     public const string StatisticsChannelsGetByAccount = "statistics.channels.get-by-account";
     public const string StatisticsDownloadHistory = "statistics.download-history";
     public const string StatisticsCoverageSummary = "statistics.coverage-summary";
+    public const string PersonalTagsList = "personal-tags.list";
+    public const string PersonalTagsSave = "personal-tags.save";
+    public const string PersonalTagsDelete = "personal-tags.delete";
+    public const string PersonalTagsRuleSave = "personal-tags.rules.save";
+    public const string PersonalTagsRuleDelete = "personal-tags.rules.delete";
+    public const string PersonalTagsVideo = "personal-tags.video";
+    public const string PersonalTagsChannel = "personal-tags.channel";
+    public const string PersonalTagsAssign = "personal-tags.assign";
+
     public const string UserNotesUpsert = "user-notes.upsert";
     public const string UserNotesGet = "user-notes.get";
     public const string UserNotesDelete = "user-notes.delete";
@@ -346,6 +355,15 @@ public static class EndpointCatalog
         new(EndpointIds.StatisticsChannelsGetByAccount, Bundles.Metadata),
         new(EndpointIds.StatisticsDownloadHistory, Bundles.Metadata),
         new(EndpointIds.StatisticsCoverageSummary, Bundles.Metadata),
+        new(EndpointIds.PersonalTagsList, Bundles.Metadata),
+        new(EndpointIds.PersonalTagsSave, Bundles.Metadata),
+        new(EndpointIds.PersonalTagsDelete, Bundles.Metadata),
+        new(EndpointIds.PersonalTagsRuleSave, Bundles.Metadata),
+        new(EndpointIds.PersonalTagsRuleDelete, Bundles.Metadata),
+        new(EndpointIds.PersonalTagsVideo, Bundles.Media),
+        new(EndpointIds.PersonalTagsChannel, Bundles.Metadata),
+        new(EndpointIds.PersonalTagsAssign, Bundles.Media),
+
         new(EndpointIds.UserNotesUpsert, Bundles.Metadata),
         new(EndpointIds.UserNotesGet, Bundles.Metadata),
         new(EndpointIds.UserNotesDelete, Bundles.Metadata),

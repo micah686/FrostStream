@@ -39,7 +39,7 @@ test('profile overview displays account details and navigation', async ({ page }
   await expect(page.getByText('test@example.com')).toBeVisible();
   await expect(page.getByText('user-123')).toBeVisible();
   await expect(page.getByText('viewers')).toBeVisible();
-  const sections = page.getByLabel('Profile sections');
+  const sections = page.getByRole('navigation', { name: 'Settings navigation' });
   await expect(sections.getByRole('link', { name: 'Overview' })).toHaveAttribute('aria-current', 'page');
   await sections.getByRole('link', { name: 'Appearance' }).click();
   await expect(sections.getByRole('link', { name: 'Appearance' })).toHaveAttribute('aria-current', 'page');
@@ -119,7 +119,7 @@ test('notifications can toggle a provider and open its editor', async ({ page })
   await expect(page.getByLabel('Provider key')).toHaveValue('alerts');
   await expect(page.getByLabel('Provider key')).toBeDisabled();
   await expect(page.getByLabel('Display name')).toHaveValue('Alerts');
-  await expect(page.getByLabel('Profile sections').getByRole('link', { name: 'Notifications' })).toHaveAttribute('aria-current', 'page');
+  await expect(page.getByRole('navigation', { name: 'Settings navigation' }).getByRole('link', { name: 'Notifications' })).toHaveAttribute('aria-current', 'page');
   await page.goto('/profile/notification-providers/new');
   await expect(page.getByLabel('Provider key')).toBeEditable();
   await expect(page.getByRole('heading', { name: /New notification provider/ })).toBeVisible();
@@ -178,4 +178,39 @@ test('shows a profile section API error', async ({ page }) => {
   await page.route(url => url.pathname === '/api/user/option-presets', route => route.fulfill({ status: 503, body: 'Presets unavailable' }));
   await page.goto('/profile/option-presets');
   await expect(page.getByRole('alert')).toContainText('Presets unavailable');
+});
+
+test('creates a colored personal tag and a metadata rule from Profile', async ({ page }) => {
+  let tags: { id: string; name: string; color: string }[] = [];
+  let rules: { id: string; tagId: string; field: string; pattern: string }[] = [];
+  await page.route('**/api/auth/csrf', route => route.fulfill({ json: { token: 'test' } }));
+  await page.route('**/api/profile/tags', route => {
+    if (route.request().method() === 'GET') return route.fulfill({ json: { tags, rules } });
+    const tag = { ...route.request().postDataJSON(), id: 'archive' };
+    tags = [tag];
+    return route.fulfill({ json: { tag } });
+  });
+  await page.route('**/api/profile/tags/rules', route => {
+    rules = [{ ...route.request().postDataJSON(), id: 'rule' }];
+    return route.fulfill({ json: {} });
+  });
+
+  await page.goto('/profile');
+  const navigation = page.getByRole('navigation', { name: 'Settings navigation' });
+  await expect(navigation.getByRole('heading').first()).toHaveText('Profile');
+  await navigation.getByRole('link', { name: 'Personal tags' }).click();
+  await page.getByLabel('Tag name').fill('Archive');
+  await page.getByLabel('Tag color').fill('#663399');
+  await page.getByRole('button', { name: 'Create tag', exact: true }).click();
+  await expect(page.getByRole('region', { name: 'Personal tags' }).getByText('Archive', { exact: true })).toBeVisible();
+  await expect(page.getByLabel('Tag name')).toHaveValue('');
+  expect(tags).toEqual([{ id: 'archive', name: 'Archive', color: '#663399' }]);
+
+  const rulesSection = page.getByRole('region', { name: 'Automatic tagging rules' });
+  await rulesSection.getByLabel('Tag', { exact: true }).selectOption('archive');
+  await rulesSection.getByLabel('Metadata field').selectOption('creator');
+  await rulesSection.getByLabel('Contains', { exact: true }).fill('Alice');
+  await rulesSection.getByRole('button', { name: 'Create rule' }).click();
+  await expect(page.getByText('Creator name contains “Alice”')).toBeVisible();
+  expect(rules).toEqual([{ id: 'rule', tagId: 'archive', field: 'creator', pattern: 'Alice' }]);
 });

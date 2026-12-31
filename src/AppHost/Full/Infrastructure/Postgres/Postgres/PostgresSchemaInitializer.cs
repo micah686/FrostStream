@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
 using Npgsql;
+using DataBridge.Persistence.Schema;
 using Quartz;
 
 namespace DataBridge.Persistence.Postgres;
@@ -82,6 +83,8 @@ internal sealed class PostgresSchemaInitializer(NpgsqlDataSource source) : IAppl
             CREATE INDEX IF NOT EXISTS ix_jobs_collection_worker_leases_worker_id_released_at_expires_at
                 ON jobs.collection_worker_leases(worker_id, released_at, expires_at);
             """;
+        command.ExecuteNonQuery();
+        command.CommandText = PersonalTagSchema.CreateSql(PersistenceProvider.Postgres);
         command.ExecuteNonQuery();
         cancellationToken.ThrowIfCancellationRequested(); transaction.Commit();
     }

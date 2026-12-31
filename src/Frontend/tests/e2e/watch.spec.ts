@@ -13,6 +13,7 @@ test.beforeEach(async ({ page }) => {
     if (url.pathname === '/api/system/capabilities') body = { deploymentMode: 'Full', accessManagement: { enabled: true }, integrations: {}, backups: {} };
     if (url.pathname === '/api/auth/me') body = { mode: 'multi-user', authenticated: true, profile: { name: 'Tester', initials: 'T', groups: [] } };
     if (url.pathname === '/api/metadata/one') body = detail;
+    if (url.pathname === '/api/profile/tags/videos/one') body = { applied: [] };
     if (url.pathname === '/api/metadata/one/comments') body = { items: [], page: 1, totalCount: 0, hasMore: false };
     if (url.pathname === '/api/metadata') body = { items: [{ mediaGuid: 'two', title: 'Next video', account: { accountName: 'Creator' } }] };
     if (url.pathname.includes('/captions')) body = [];
@@ -66,3 +67,30 @@ test('reports a missing video', async ({ page }) => {
   await expect(page.getByRole('alert')).toContainText('This video does not exist on the server.');
 });
 
+
+test('creates a colored tag from the video page alongside an inherited tag', async ({ page }) => {
+  const inherited = { id: 'channel-tag', name: 'Channel archive', color: '#663399', manual: false, inherited: true, automatic: false };
+  let applied = [inherited];
+  await page.route('**/api/auth/csrf', route => route.fulfill({ json: { token: 'test' } }));
+  await page.route('**/api/profile/tags/videos/one', route => route.fulfill({ json: { applied } }));
+  await page.route('**/api/profile/tags', route => {
+    if (route.request().method() === 'GET') return route.fulfill({ json: { tags: [inherited], rules: [] } });
+    const { name, color, videos } = route.request().postDataJSON();
+    expect(videos).toEqual(['one']);
+    expect(color).toBe('#227755');
+    const tag = { id: 'video-tag', name, color, manual: true, inherited: false, automatic: false };
+    applied = [inherited, tag];
+    return route.fulfill({ json: { tag } });
+  });
+
+  await page.goto('/watch/one');
+  const section = page.getByRole('region', { name: 'Personal tags' });
+  await expect(section.getByText('Channel archive')).toBeVisible();
+  await section.getByRole('button', { name: 'Manage tags' }).click();
+  await section.getByLabel('Tag name').fill('Video archive');
+  await section.getByLabel('Tag color').fill('#227755');
+  await section.getByRole('button', { name: 'Create and add' }).click();
+  await expect(section.getByText('Video archive', { exact: true })).toBeVisible();
+  await expect(section.getByRole('button', { name: 'Remove manual tag Video archive' })).toBeVisible();
+  await expect(section.getByText('Channel', { exact: true })).toBeVisible();
+});

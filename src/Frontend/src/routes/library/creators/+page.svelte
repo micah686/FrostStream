@@ -1,4 +1,5 @@
 <script lang="ts">
+  import BulkTags from '#lib/components/tags/BulkTags.svelte';
   import { onMount } from 'svelte';
   import {
     ChevronRight,
@@ -13,6 +14,8 @@
 
   const pageSize = 36;
 
+  let tagging = $state(false);
+  let selectedChannels = $state<number[]>([]);
   let accounts = $state<AccountSummary[]>([]);
   let cursorStack = $state<string[]>([]);
   let nextCursor = $state<string | null>(null);
@@ -153,6 +156,16 @@
     {/if}
   </div>
 
+  {#if tagging || (!loading && !loadError && accounts.length > 0)}
+    <button type="button" class="btn btn-sm btn-neutral mt-4" aria-expanded={tagging}
+      onclick={() => { tagging = !tagging; if (!tagging) selectedChannels = []; }}>
+      {tagging ? 'Done tagging' : 'Bulk tag channels'}
+    </button>
+    {#if tagging}
+      <BulkTags target="channels" ids={selectedChannels} onClear={() => { selectedChannels = []; }} />
+    {/if}
+  {/if}
+
   {#if loadError}
     <div
       class="alert alert-error mt-6 text-sm"
@@ -175,6 +188,17 @@
     <div class="mt-5 grid gap-5 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
       {#each accounts as account (account.accountId)}
         <article class="group rounded-box border-[length:var(--border)] border-base-300/80 bg-base-200/40 p-4 transition hover:border-base-content/20 hover:bg-base-200/65">
+          {#if tagging}
+            <label class="mb-2 flex items-center gap-2 text-xs">
+              <input type="checkbox" class="checkbox checkbox-sm" checked={selectedChannels.includes(account.accountId)}
+                onchange={(event) => {
+                  selectedChannels = event.currentTarget.checked
+                    ? [...selectedChannels, account.accountId]
+                    : selectedChannels.filter((id) => id !== account.accountId);
+                }} aria-label={`Select ${account.accountName}`} />
+              Select
+            </label>
+          {/if}
           <div class="flex gap-4">
             <a
               href={`/channel/${account.accountId}`}

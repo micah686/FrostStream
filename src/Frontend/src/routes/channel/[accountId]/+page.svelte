@@ -1,4 +1,5 @@
 <script lang="ts">
+  import TargetTags from '#lib/components/tags/TargetTags.svelte';
   import { requiresLogin } from '#lib/frontendAccess.js';
   import { page } from '$app/state';
   import { onDestroy } from 'svelte';
@@ -620,6 +621,8 @@
         </div>
         <p class="mt-1 text-sm text-base-content/50">@{account.accountHandle}</p>
         <p class="mt-1.5 text-sm text-base-content/60">{statLine(account)}</p>
+
+        {#key account.accountId}<TargetTags target="channels" id={account.accountId} />{/key}
 
         {#if account.description}
           <p

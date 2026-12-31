@@ -68,3 +68,23 @@ test('shows a failed request and can recover by refreshing', async ({ page }) =>
   await page.getByRole('button', { name: 'Refresh' }).click();
   await expect(page.getByText('@alice')).toBeVisible();
 });
+
+test('bulk tags keep channel selections across pages', async ({ page }) => {
+  await page.route('**/api/profile/tags', route => route.fulfill({
+    json: { tags: [{ id: 'archive', name: 'Archive', color: '#663399' }], rules: [] }
+  }));
+  await page.route('**/api/auth/csrf', route => route.fulfill({ json: { token: 'test' } }));
+  await page.route('**/api/profile/tags/assignments', route => route.fulfill({ json: {} }));
+
+  await page.goto('/library/creators');
+  await page.getByRole('button', { name: 'Bulk tag channels' }).click();
+  await page.getByRole('checkbox', { name: 'Select Alice' }).check();
+  await page.getByRole('button', { name: 'Next', exact: true }).click();
+  await page.getByRole('checkbox', { name: 'Select Bob' }).check();
+  await expect(page.getByText('2 selected')).toBeVisible();
+  await page.getByLabel('Tag for selected items').selectOption('archive');
+  const request = page.waitForRequest('**/api/profile/tags/assignments');
+  await page.getByRole('button', { name: 'Add tag', exact: true }).click();
+  expect((await request).postDataJSON()).toEqual({ tagId: 'archive', channels: [1, 2], add: true });
+  await expect(page.getByRole('status')).toContainText('Tag added to 2 selected channels.');
+});

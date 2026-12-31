@@ -105,6 +105,56 @@ public sealed class CoreRepositoryPersistenceTests
     });
 
     [Test]
+    public Task Personal_Tags_Preserve_Sources_And_Profile_Isolation_And_Roll_Back_Bulk_Updates() => Both(async f =>
+    {
+        var video = await f.SeedMetadata();
+        var secondVideo = Guid.NewGuid();
+        f.Db.Media.Add(new MediaEntity { MediaGuid = secondVideo });
+        await f.Db.SaveChangesAsync();
+        var channel = (await new MetadataReadService(f.Database).GetDetailAsync(video))!.Account.AccountId;
+        var bus = new UnitTests.Storage.FakeMessageBus();
+        using var service = new PersonalTagConsumerService(bus, f.Database, NullLogger<PersonalTagConsumerService>.Instance);
+        await service.StartAsync(default);
+        try
+        {
+            await service.RegistrationCompleted.WaitAsync(TimeSpan.FromSeconds(5));
+
+            async Task<PersonalTagResponse> Send(PersonalTagRequest request) =>
+                (await bus.InvokeAsync<PersonalTagRequest, PersonalTagResponse>(PersonalTagRequest.Subject, request)).ShouldNotBeNull();
+
+            var create = new PersonalTagRequest("alice", PersonalTagOperation.SaveTag, Name: "Archive", Color: "#663399", Channels: [channel]);
+            var tag = (await Send(create)).Tag.ShouldNotBeNull();
+            (await Send(create with { Name = "archive" })).Status.ShouldBe(409);
+            (await Send(create with { Owner = "bob", Channels = null })).Tag!.Id.ShouldNotBe(tag.Id);
+
+            var read = new PersonalTagRequest("alice", PersonalTagOperation.ReadTarget, Videos: [video]);
+            (await Send(read)).Applied!.Single().ShouldBe(new(tag.Id, "Archive", "#663399", false, true, false));
+            (await Send(read with { Owner = "bob" })).Applied!.ShouldBeEmpty();
+
+            var assign = new PersonalTagRequest("alice", PersonalTagOperation.Assign, TagId: tag.Id, Videos: [video, secondVideo], Add: true);
+            var missingVideo = Guid.Parse("ffffffff-ffff-ffff-ffff-ffffffffffff");
+            (await Send(assign with { Videos = [video, missingVideo] })).Status.ShouldBe(404);
+            (await Send(read)).Applied!.Single().Manual.ShouldBeFalse();
+            (await Send(assign with { Owner = "bob" })).Status.ShouldBe(404);
+            (await Send(assign)).Status.ShouldBe(200);
+            (await Send(assign)).Status.ShouldBe(200);
+
+            (await Send(new("alice", PersonalTagOperation.SaveRule, TagId: tag.Id, Field: "creator", Pattern: "cHaNnEl"))).Status.ShouldBe(200);
+            (await Send(read)).Applied!.Single().ShouldBe(new(tag.Id, "Archive", "#663399", true, true, true));
+            (await Send(read with { Videos = [secondVideo] })).Applied!.Single().Manual.ShouldBeTrue();
+            (await Send(assign with { Add = false, Videos = [secondVideo] })).Status.ShouldBe(200);
+            (await Send(read with { Videos = [secondVideo] })).Applied!.ShouldBeEmpty();
+
+            (await Send(assign with { Add = false, Videos = null, Channels = [channel] })).Status.ShouldBe(200);
+            (await Send(read)).Applied!.Single().ShouldBe(new(tag.Id, "Archive", "#663399", true, false, true));
+            (await Send(new("alice", PersonalTagOperation.DeleteTag, Id: tag.Id))).Status.ShouldBe(200);
+            (await Send(read)).Applied!.ShouldBeEmpty();
+            (await Send(new("alice", PersonalTagOperation.List))).Rules!.ShouldBeEmpty();
+        }
+        finally { await service.StopAsync(default); }
+    });
+
+    [Test]
     public Task Policy_Upserts_Replace_Children_Increment_Version_And_Bind_Empty_Arrays() => Both(async f =>
     {
         var media = await f.SeedMetadata();
