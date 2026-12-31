@@ -50,7 +50,7 @@
     </summary>
     <ul class="collapse-content space-y-2 pl-3 text-xs">
       {#each phase.stages as stage}
-        {@const status = states.get(stage)}
+        {const status = $derived(states.get(stage))}
         <li class={['flex items-center gap-2', status === 'Running' ? 'text-primary' : status === 'Failed' ? 'text-error' : 'text-base-content/60']}>
           {#if status === 'Succeeded'}<Check class="h-3.5 w-3.5" />
           {:else if status === 'Failed'}<CircleAlert class="h-3.5 w-3.5" />

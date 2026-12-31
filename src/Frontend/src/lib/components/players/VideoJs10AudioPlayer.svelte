@@ -154,7 +154,7 @@
       class="block w-full"
       style="--media-border-radius: 0.5rem; --media-color-primary: oklch(92.9% 0.013 255.508);"
     >
-      <!-- svelte-ignore a11y_media_has_caption -->
+      <!-- svelte-ignore a11y_media_has_caption, a11y_autoplay: Playback is controlled by the user. -->
       <audio {src} preload="metadata" {autoplay} onended={() => onEnded?.()}></audio>
     </audio-skin>
   </audio-player>

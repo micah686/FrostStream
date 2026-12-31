@@ -161,10 +161,11 @@
 
   function bindCaptionMenu() {
     const video = videoElement;
-    if (!video) return;
+    const tracks = video?.textTracks;
+    if (!tracks) return;
     const onChange = () => void syncAssRenderer();
-    video.textTracks.addEventListener('change', onChange);
-    captionTracksChanged = () => video.textTracks.removeEventListener('change', onChange);
+    tracks.addEventListener('change', onChange);
+    captionTracksChanged = () => tracks.removeEventListener('change', onChange);
     void syncAssRenderer();
   }
 

@@ -257,7 +257,7 @@
     {#if notice}<p class="alert alert-success text-sm" role="status">{notice}</p>{/if}
     <div class="flex flex-wrap justify-end gap-2">
       <button class="btn btn-ghost" disabled={busy} onclick={() => location.reload()}>Cancel</button>
-      <button class="btn" class:btn-primary={settings.mode === mode} disabled={busy} onclick={() => run('save')}>Save</button>
+      <button class={["btn", { "btn-primary": settings.mode === mode }]} disabled={busy} onclick={() => run('save')}>Save</button>
       {#if settings.mode !== mode}<button class="btn btn-primary" disabled={busy} onclick={() => run('activate')}>Activate</button>{/if}
     </div>
   {:else if !error}<span class="loading loading-spinner"></span>{/if}

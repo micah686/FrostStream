@@ -41,8 +41,8 @@
     <aside class="border-b border-base-300" aria-label="Jobs sections">
       <nav class="tabs tabs-border flex-nowrap overflow-x-auto" aria-label="Job categories">
         {#each sections as section}
-          {@const { label, icon: Icon, href } = section}
-          {@const active = isActive(section)}
+          {const { label, icon: Icon, href } = $derived(section)}
+          {const active = $derived(isActive(section))}
           <a
             {href}
             class={[

@@ -350,6 +350,7 @@
           </div>
 
           <div>
+            <!-- svelte-ignore a11y_no_static_element_interactions: Capture slider gestures without changing its semantics. -->
             <div
               onpointerdowncapture={() => (seeking = true)}
               onchangecapture={commitSeek}
@@ -391,6 +392,7 @@
 
           <div class="flex items-center gap-2">
             <span class="text-[11px] text-base-content/60">Vol</span>
+            <!-- svelte-ignore a11y_no_static_element_interactions: Capture slider gestures without changing its semantics. -->
             <div
               class="flex-1"
               onpointerdowncapture={() => (volumeDragging = true)}

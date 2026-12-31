@@ -232,8 +232,8 @@
   {:else}
     <div class="mt-5 space-y-2">
       {#each notes as note (noteKey(note))}
-        {@const key = noteKey(note)}
-        {@const editing = editingKey === key}
+        {const key = $derived(noteKey(note))}
+        {const editing = $derived(editingKey === key)}
         <article class="rounded-field border-[length:var(--border)] border-base-content/20 bg-base-100 px-3 py-3 transition hover:border-base-content/30 hover:bg-base-300/30 sm:px-4">
           <div class="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
             <div class="min-w-0">

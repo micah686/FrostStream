@@ -120,7 +120,7 @@
 
   <ol class="space-y-2">
     {#each playlist.items as item, index (item.mediaGuid)}
-      {@const media = mediaCards[item.mediaGuid]}
+      {const media = $derived(mediaCards[item.mediaGuid])}
       <li
         class="flex items-center gap-3 rounded-field border-[length:var(--border)] border-base-content/20 bg-base-100 px-3 py-2.5 transition hover:border-base-content/30 hover:bg-base-300/30 sm:px-4"
       >

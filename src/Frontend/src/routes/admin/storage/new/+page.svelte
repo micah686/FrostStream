@@ -304,8 +304,8 @@
       <legend class="mb-3 text-sm font-medium text-base-content/80">Storage type</legend>
       <div class="grid gap-2 sm:grid-cols-3 lg:grid-cols-5" role="radiogroup" aria-label="Storage type">
         {#each targetOptions as option (option.type)}
-          {@const { icon: Icon } = option}
-          {@const active = targetType === option.type}
+          {const { icon: Icon } = $derived(option)}
+          {const active = $derived(targetType === option.type)}
           <button
             type="button"
             role="radio"

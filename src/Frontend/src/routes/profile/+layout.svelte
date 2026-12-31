@@ -81,8 +81,8 @@
     <aside class="xl:pt-1" aria-label="Profile sections">
       <nav class="menu flex gap-2 overflow-x-auto pb-1 xl:block xl:space-y-2 xl:overflow-visible xl:pb-0">
         {#each sections as section}
-          {@const { label, icon: Icon, href } = section}
-          {@const active = isActive(section)}
+          {const { label, icon: Icon, href } = $derived(section)}
+          {const active = $derived(isActive(section))}
           <a
             {href}
             class={[

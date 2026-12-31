@@ -734,7 +734,7 @@
                         </thead>
                         <tbody class="divide-y divide-base-300/80">
                           {#each selectedPolicy.mediaGuids as guid}
-                            {@const summary = mediaSummaries[guid]}
+                            {const summary = $derived(mediaSummaries[guid])}
                             <tr>
                               <td class="max-w-0 px-3 py-2">
                                 <div class="truncate text-base-content/90" title={summary?.title || 'Media item'}>{summary?.title || 'Media item'}</div>
@@ -867,7 +867,7 @@
             {/if}
             <div class="mt-3 w-full min-w-0 max-w-full space-y-2 overflow-y-auto rounded-field border-[length:var(--border)] border-base-300 bg-base-100 p-2">
               {#each editor.mediaGuids as mediaGuid (mediaGuid)}
-                {@const summary = mediaSummaries[mediaGuid]}
+                {const summary = $derived(mediaSummaries[mediaGuid])}
                 <div class="flex w-full min-w-0 max-w-full items-start gap-3 overflow-hidden rounded-field border-[length:var(--border)] border-base-300 bg-base-200/35 px-3 py-2">
                   <div class="min-w-0 flex-1 overflow-hidden">
                     <div class="block w-full min-w-0 truncate text-xs font-semibold text-base-content/90">{summary?.title || 'Media item'}</div>
@@ -1260,7 +1260,7 @@
                   </thead>
                   <tbody class="divide-y divide-base-300/80">
                     {#each effectiveResult.deniedMediaGuids as mediaGuid}
-                      {@const summary = mediaSummaries[mediaGuid]}
+                      {const summary = $derived(mediaSummaries[mediaGuid])}
                       <tr>
                         <td class="max-w-0 px-3 py-2">
                           <div class="truncate text-base-content" title={summary?.title || 'Media item'}>{summary?.title || 'Media item'}</div>

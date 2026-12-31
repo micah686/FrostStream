@@ -21,7 +21,7 @@
 <div class="mb-6 overflow-x-auto">
   <ul class="steps steps-horizontal min-w-[760px] w-full">
     {#each steps as step}
-      <li class:step-primary={step.id <= current} class="step">
+      <li class={["step", { "step-primary": step.id <= current }]}>
         {#if sessionId || step.id === 1}
           <button type="button" class="text-xs font-semibold" onclick={() => navigate({ current: step.id })}>{step.label}</button>
         {:else}
