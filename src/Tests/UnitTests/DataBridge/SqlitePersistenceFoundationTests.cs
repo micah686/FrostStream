@@ -113,8 +113,33 @@ public sealed class SqlitePersistenceFoundationTests
         using var manifest = JsonDocument.Parse(SqliteBaseline.ManifestJson);
         var tables = manifest.RootElement.GetProperty("tables").EnumerateArray().ToArray();
         tables.Length.ShouldBe(82);
-        Scalar(connection, "SELECT count(*) FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE 'cleipnir_%' AND name NOT IN ('search_pending_index','search_index_state','search_rebuild_replay')")
-            .ShouldBe(92L); // Baseline plus additive application migrations and history.
+        var expectedTables = tables.Select(table => SqliteStorageEncoding.TableName(
+            table.GetProperty("schema").GetString()!, table.GetProperty("name").GetString()!))
+            .Concat([
+                SqliteBaseline.HistoryTable,
+                "jobs_download_startup_state",
+                "staged_objects",
+                "local_secrets",
+                "jobs_worker_capacities",
+                "jobs_collection_worker_leases",
+                "metadata_personal_tags",
+                "metadata_personal_tag_videos",
+                "metadata_personal_tag_channels",
+                "metadata_personal_tag_rules",
+                "metadata_personal_library"
+            ]);
+        var actualTables = new List<string>();
+        using (var catalog = connection.CreateCommand())
+        {
+            catalog.CommandText = """
+                SELECT name FROM sqlite_master
+                WHERE type='table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE 'cleipnir_%'
+                  AND name NOT IN ('search_pending_index','search_index_state','search_rebuild_replay')
+                """;
+            using var reader = catalog.ExecuteReader();
+            while (reader.Read()) actualTables.Add(reader.GetString(0));
+        }
+        actualTables.Order(StringComparer.Ordinal).ShouldBe(expectedTables.Order(StringComparer.Ordinal));
         foreach (var table in tables)
         {
             var schema = table.GetProperty("schema").GetString()!;
