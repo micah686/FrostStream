@@ -1,5 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
+  import { channelDisplayName, personalFilter, personalLibrary } from '#lib/personalLibrary.svelte.js';
+  import type { MediaCard } from '#lib/api/watchState.js';
   import {
     Camera,
     ChevronRight,
@@ -22,12 +24,6 @@
     hasThumbnail: boolean;
   }
 
-  interface MediaSummary {
-    title: string;
-    thumbnailStoragePath?: string | null;
-    durationSeconds?: number | null;
-    account: { accountName: string };
-  }
 
   let continueCards = $state<ContinueCard[]>([]);
   let continueLoading = $state(true);
@@ -49,17 +45,18 @@
 
   async function loadContinueWatching() {
     try {
-      const states = await listInProgress(12);
+      const [states] = await Promise.all([listInProgress(12), personalLibrary.load().catch(() => {})]);
+      const visible = personalFilter();
       const cards = await Promise.all(
         states.map(async (state): Promise<ContinueCard | null> => {
-          let summary: MediaSummary | null = null;
+          let summary: MediaCard | null = null;
           try {
             const response = await fetch(`/api/metadata/${state.mediaGuid}`);
-            summary = response.ok ? ((await response.json()) as MediaSummary) : null;
+            summary = response.ok ? ((await response.json()) as MediaCard) : null;
           } catch {
             summary = null;
           }
-          if (!summary) {
+          if (!summary || !visible({ ...summary, mediaGuid: state.mediaGuid })) {
             return null;
           }
 
@@ -72,7 +69,7 @@
             progressPercent: duration && duration > 0 ? Math.min(100, (position / duration) * 100) : 0,
             lastPlayedAt: state.lastPlayedAt,
             title: summary.title,
-            creator: summary.account.accountName,
+            creator: channelDisplayName(summary.account),
             hasThumbnail: Boolean(summary.thumbnailStoragePath)
           };
         })

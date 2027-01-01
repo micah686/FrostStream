@@ -1,4 +1,5 @@
 <script lang="ts">
+  import PlaylistSettings from '#lib/components/personalLibrary/PlaylistSettings.svelte';
   import { onMount } from 'svelte';
   import { ArrowLeft, Check, CircleAlert } from '@lucide/svelte';
   import PlaylistItemsManager from '#lib/components/profile/PlaylistItemsManager.svelte';
@@ -107,6 +108,7 @@
       </a>
     </div>
   {:else if playlist}
+    {#key playlist.playlistId}<PlaylistSettings playlistId={playlist.playlistId} />{/key}
     <section class="card border-[length:var(--border)] border-base-300 bg-base-100 p-5 sm:p-6" aria-label="Playlist editor">
         <h2 class="text-base font-bold text-base-content">Details</h2>
 

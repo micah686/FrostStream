@@ -1,7 +1,8 @@
 <script lang="ts">
   import { CircleAlert, ListMusic, Play } from '@lucide/svelte';
   import { accentFor, formatDuration } from '#lib/media.js';
-  import { getUserPlaylist } from '#lib/api/userPlaylists.js';
+  import { personalLibrary } from '#lib/personalLibrary.svelte.js';
+  import { getUserPlaylist, resolveUserPlaylist } from '#lib/api/userPlaylists.js';
   import { getPlatformPlaylist } from '#lib/api/playlists.js';
 
   interface PanelEntry {
@@ -75,21 +76,26 @@
   }
 
   async function loadUserPlaylist() {
-    const playlist = await getUserPlaylist(playlistId);
+    const original = await getUserPlaylist(playlistId);
+    await personalLibrary.load().catch(() => {});
+    const playlist = await resolveUserPlaylist(original);
     title = playlist.name;
     subtitle = 'Your playlist';
 
     const items = playlist.items ?? [];
-    const summaries = await Promise.all(
-      items.map(async (item): Promise<MediaSummary | null> => {
-        try {
-          const response = await fetch(`/api/metadata/${item.mediaGuid}`);
-          return response.ok ? ((await response.json()) as MediaSummary) : null;
-        } catch {
-          return null;
-        }
-      })
-    );
+    const summaries: (MediaSummary | null)[] = [];
+    for (let start = 0; start < items.length; start += 10) {
+      summaries.push(...await Promise.all(
+        items.slice(start, start + 10).map(async (item): Promise<MediaSummary | null> => {
+          try {
+            const response = await fetch(`/api/metadata/${item.mediaGuid}`);
+            return response.ok ? ((await response.json()) as MediaSummary) : null;
+          } catch {
+            return null;
+          }
+        })
+      ));
+    }
 
     entries = items.map((item, index) => ({
       mediaGuid: item.mediaGuid,

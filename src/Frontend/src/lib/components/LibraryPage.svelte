@@ -1,5 +1,14 @@
 <script lang="ts">
-  let { personal = false }: { personal?: boolean } = $props();
+  import { untrack } from 'svelte';
+  import BookmarkLibrary from './personalLibrary/BookmarkLibrary.svelte';
+  import ChannelList from './personalLibrary/FollowingChannels.svelte';
+  import LibraryCleanup from './personalLibrary/LibraryCleanup.svelte';
+  import LibraryRules from './personalLibrary/LibraryRules.svelte';
+  import PlaylistAppearance from './personalLibrary/PlaylistAppearance.svelte';
+  import VideoActions from './personalLibrary/VideoActions.svelte';
+  import {
+    channelDisplayName, libraryEntry, matchingCatalog, mediaDetails, personalFilter, personalLibrary
+  } from '#lib/personalLibrary.svelte.js';
   import BulkTags from '#lib/components/tags/BulkTags.svelte';
   import SearchStatusBanner from '#lib/components/SearchStatusBanner.svelte';
   import { requiresLogin } from '#lib/frontendAccess.js';
@@ -17,7 +26,7 @@
     Play,
     Plus
   } from '@lucide/svelte';
-  import { getUserPlaylist, listUserPlaylists, type UserPlaylist } from '#lib/api/userPlaylists.js';
+  import { getUserPlaylist, listUserPlaylists, resolveUserPlaylist, type UserPlaylist } from '#lib/api/userPlaylists.js';
   import {
     listProviderPlaylistLibrary,
     type ProviderPlaylistLibraryItem
@@ -32,6 +41,8 @@
   } from '#lib/media.js';
   import { listWatchHistory, type WatchState } from '#lib/api/watchState.js';
   import { listLikedMedia } from '#lib/api/mediaLikes.js';
+
+  let { personal = false }: { personal?: boolean } = $props();
 
   interface MediaCard {
     mediaGuid: string;
@@ -72,7 +83,7 @@
   }
 
   const pageSize = 24;
-  const tabs = ['Videos', 'Playlists', 'History', 'Liked'] as const;
+  const tabs = ['Videos', 'Playlists', 'History', 'Liked', 'Pinned', 'Dismissed', 'Bookmarks', 'Following', 'Visibility', 'Cleanup'] as const;
   type Tab = (typeof tabs)[number];
 
   const sortOptions = [
@@ -94,6 +105,10 @@
     playlist: ProviderPlaylistLibraryItem;
   }
 
+  let preferencesReady = $state(false);
+  let preferencesError = $state('');
+  let requestId = 0;
+  let playlistRequestId = 0;
   let tagging = $state(false);
   let selectedVideos = $state<string[]>([]);
   let sort = $state('added_at:desc');
@@ -116,33 +131,46 @@
   let likedAtByGuid = $state<Record<string, string>>({});
 
   const totalPages = $derived(Math.max(1, Math.ceil(totalCount / pageSize)));
-  const tabFromQuery = $derived.by(() => {
-    const value = page.url.searchParams.get('tab');
-    return value === 'Videos' || value === 'Playlists' || value === 'History' || value === 'Liked'
-      ? value
-      : null;
-  });
-  // The URL is the single source of truth for which tab is active — selectTab() only ever
-  // navigates, it never mutates a separate local copy. That was the bug: a local `activeTab`
-  // $state was set on click, but a reactive effect kept snapping it back to whatever the URL
-  // still said, since nothing told the URL about the click (most visibly, clicking back to the
-  // default "Videos" tab never cleared the leftover ?tab=History from a previous click).
-  const activeTab = $derived(personal ? (tabFromQuery ?? 'Videos') : 'Videos');
+  const activeTab = $derived(personal
+    ? (tabs.find((tab) => tab === page.url.searchParams.get('tab')) ?? 'Videos')
+    : 'Videos');
+  const videoTab = $derived(activeTab === 'Videos' || activeTab === 'History' || activeTab === 'Liked' ||
+    activeTab === 'Pinned' || activeTab === 'Dismissed' || activeTab === 'Following');
+  const browsingEntries = $derived(personalLibrary.entries
+    .filter((entry) => ['pin', 'dismiss', 'visibility', 'follow'].includes(entry.kind))
+    .map((entry) => JSON.stringify(entry)).join('|'));
+  const playlistSettings = $derived(personalLibrary.entries.filter((entry) => entry.kind === 'playlist')
+    .map((entry) => JSON.stringify(entry)).join('|'));
 
   onMount(() => {
     void loadOverview();
+    if (personal) void loadPreferences();
   });
 
-  $effect(() => {
-    const tab = activeTab;
-    if (tab === 'Playlists' && !playlistsRequested) {
-      playlistsRequested = true;
-      void loadUserPlaylistCards();
-      void loadPlatformPlaylistCards();
-      return;
+  async function loadPreferences() {
+    preferencesError = '';
+    try {
+      await personalLibrary.load();
+      preferencesReady = true;
+    } catch (err) {
+      preferencesError = err instanceof Error ? err.message : 'Could not load personal preferences.';
     }
-    if (tab === 'Videos' || tab === 'History' || tab === 'Liked') {
-      void loadPage(1);
+  }
+
+  $effect(() => {
+    if (personal && !preferencesReady) return;
+    if (activeTab === 'Playlists') {
+      void playlistSettings;
+      void browsingEntries;
+      untrack(() => { void loadUserPlaylistCards(); });
+      if (!untrack(() => playlistsRequested)) {
+        playlistsRequested = true;
+        void loadPlatformPlaylistCards();
+      }
+    }
+    if (videoTab) {
+      if (personal) void browsingEntries;
+      untrack(() => { void loadPage(1); });
     }
   });
 
@@ -158,47 +186,83 @@
   }
 
   async function loadPage(target: number) {
+    const request = ++requestId;
+    const tab = activeTab;
+    const isCurrent = () => request === requestId && tab === activeTab;
     loading = true;
     loadError = null;
     needsLogin = false;
 
+    function showLocalPage(cards: MediaCard[]) {
+      const lastPage = Math.max(1, Math.ceil(cards.length / pageSize));
+      currentPage = Math.min(target, lastPage);
+      items = cards.slice((currentPage - 1) * pageSize, currentPage * pageSize);
+      totalCount = cards.length;
+      hasMore = currentPage < lastPage;
+    }
+
     try {
-      if (activeTab === 'History') {
-        const data = await listWatchHistory(target, pageSize);
-        items = data.items.map((item) => item.media);
-        historyStates = Object.fromEntries(data.items.map((item) => [item.media.mediaGuid, item.watchState]));
-        likedAtByGuid = {};
-        currentPage = data.page;
-        totalCount = data.totalCount;
-        hasMore = data.hasMore;
+      const visible = personalFilter();
+      const filtering = personal && personalLibrary.entries.some((entry) => entry.kind === 'dismiss' || entry.kind === 'visibility');
+      if (tab === 'History' || tab === 'Liked') {
+        const firstPage = filtering ? 1 : target;
+        const batchSize = filtering ? 100 : pageSize;
+        const cards: MediaCard[] = [];
+        const history: Record<string, WatchState> = {};
+        const likes: Record<string, string> = {};
+        for (let index = firstPage; ; index++) {
+          const data = tab === 'History'
+            ? await listWatchHistory(index, batchSize)
+            : await listLikedMedia(index, batchSize);
+          if (!isCurrent()) return;
+          for (const item of data.items) {
+            if (filtering && !visible(item.media)) continue;
+            cards.push(item.media);
+            if ('watchState' in item) history[item.media.mediaGuid] = item.watchState;
+            if ('like' in item && item.like.likedAt) likes[item.media.mediaGuid] = item.like.likedAt;
+          }
+          if (!filtering) {
+            items = cards;
+            currentPage = data.page;
+            totalCount = data.totalCount;
+            hasMore = data.hasMore;
+            break;
+          }
+          if (!data.hasMore || !data.items.length) {
+            showLocalPage(cards);
+            break;
+          }
+        }
+        historyStates = history;
+        likedAtByGuid = likes;
         return;
       }
 
-      if (activeTab === 'Liked') {
-        const data = await listLikedMedia(target, pageSize);
-        items = data.items.map((item) => item.media);
-        likedAtByGuid = Object.fromEntries(
-          data.items
-            .filter((item) => item.like.likedAt)
-            .map((item) => [item.media.mediaGuid, item.like.likedAt as string])
+      if (tab === 'Pinned' || tab === 'Dismissed') {
+        const kind = tab === 'Pinned' ? 'pin' : 'dismiss';
+        const ids = personalLibrary.entries.filter((entry) => entry.kind === kind).map((entry) => entry.id);
+        const details = await mediaDetails(ids);
+        if (!isCurrent()) return;
+        showLocalPage(ids.flatMap((id) => {
+          const card = details.get(id);
+          return card && (tab === 'Dismissed' || visible(card)) ? [card] : [];
+        }));
+        return;
+      }
+
+      if (tab === 'Following' || filtering) {
+        const followed = new Set(personalLibrary.entries.filter((entry) => entry.kind === 'follow').map((entry) => entry.id));
+        const cards = tab === 'Following' && followed.size === 0 ? [] : await matchingCatalog(
+          (card) => visible(card) && (tab !== 'Following' || followed.has(String(card.account.accountId))), sort
         );
-        historyStates = {};
-        currentPage = data.page;
-        totalCount = data.totalCount;
-        hasMore = data.hasMore;
+        if (isCurrent()) showLocalPage(cards);
         return;
       }
 
-      historyStates = {};
-      likedAtByGuid = {};
       const [sortBy, sortOrder] = sort.split(':');
-      const query = new URLSearchParams({
-        page: String(target),
-        pageSize: String(pageSize),
-        sortBy,
-        sortOrder
-      });
+      const query = new URLSearchParams({ page: String(target), pageSize: String(pageSize), sortBy, sortOrder });
       const response = await fetch(`/api/metadata?${query}`);
+      if (!isCurrent()) return;
       if (requiresLogin(response.status)) {
         needsLogin = true;
         loadError = 'Your session has expired.';
@@ -209,14 +273,15 @@
         return;
       }
       const data = (await response.json()) as PagedResponse;
+      if (!isCurrent()) return;
       items = data.items;
       currentPage = data.page;
       totalCount = data.totalCount;
       hasMore = data.hasMore;
     } catch (err) {
-      loadError = err instanceof Error ? err.message : 'Could not load your library.';
+      if (isCurrent()) loadError = err instanceof Error ? err.message : 'Could not load your library.';
     } finally {
-      loading = false;
+      if (isCurrent()) loading = false;
     }
   }
 
@@ -235,23 +300,33 @@
   }
 
   async function loadUserPlaylistCards() {
+    const request = ++playlistRequestId;
     userPlaylistsLoading = true;
     userPlaylistsError = null;
     try {
       const list = await listUserPlaylists();
-      // The list endpoint omits items; each detail supplies the first video for the
-      // card thumbnail and the ?ulist= entry point.
-      const details = await Promise.all(
-        list.map((playlist) => getUserPlaylist(playlist.playlistId).catch(() => playlist))
-      );
+      // Resolve smart playlists against the same catalog scan.
+      let catalog: ReturnType<typeof matchingCatalog> | undefined;
+      const getCatalog = () => catalog ??= matchingCatalog(() => true);
+      const details = await Promise.all(list.map(async (playlist) => {
+        try {
+          const detail = await getUserPlaylist(playlist.playlistId);
+          return await resolveUserPlaylist(detail, getCatalog);
+        } catch (err) {
+          if (libraryEntry('playlist', playlist.playlistId)?.field) throw err;
+          return playlist;
+        }
+      }));
+      if (request !== playlistRequestId) return;
       userPlaylistCards = details.map((playlist) => ({
         playlist,
         firstGuid: playlist.items?.[0]?.mediaGuid ?? null
       }));
     } catch (err) {
-      userPlaylistsError = err instanceof Error ? err.message : 'Could not load your playlists.';
+      if (request === playlistRequestId)
+        userPlaylistsError = err instanceof Error ? err.message : 'Could not load your playlists.';
     } finally {
-      userPlaylistsLoading = false;
+      if (request === playlistRequestId) userPlaylistsLoading = false;
     }
   }
 
@@ -272,6 +347,7 @@
     const count = card.playlist.itemCount;
     return [
       `${count} ${count === 1 ? 'video' : 'videos'}`,
+      libraryEntry('playlist', card.playlist.playlistId)?.field ? 'Smart playlist' : null,
       formatRelativeDate(card.playlist.updatedAt) ? `updated ${formatRelativeDate(card.playlist.updatedAt)}` : null
     ]
       .filter(Boolean)
@@ -339,6 +415,9 @@
   }
 
   function emptyTitle(): string {
+    if (activeTab === 'Pinned') return 'No visible pinned videos';
+    if (activeTab === 'Dismissed') return 'No dismissed videos';
+    if (activeTab === 'Following') return 'No visible videos from followed channels';
     if (activeTab === 'History') {
       return 'No watch history yet';
     }
@@ -355,7 +434,7 @@
     if (activeTab === 'Liked') {
       return 'Like videos from the watch page and they will show up here.';
     }
-    return 'Queue something from the Download page and it will show up here once processed.';
+    return activeTab === 'Videos' && !personal ? 'Queue something from the Download page and it will show up here once processed.' : '';
   }
 
   function thumbnailUrl(card: MediaCard): string | null {
@@ -415,7 +494,7 @@
   </div>
 
   {#if personal}
-  <nav class="mt-7 flex gap-6 border-b border-base-300/70" aria-label="Library sections">
+  <nav class="mt-7 flex flex-wrap gap-x-6 gap-y-2 border-b border-base-300/70" aria-label="Library sections">
     {#each tabs as tab}
       <button
         type="button"
@@ -434,7 +513,23 @@
   </nav>
   {/if}
 
-  {#if activeTab === 'Videos' || activeTab === 'History' || activeTab === 'Liked'}
+  {#if personal && !preferencesReady}
+    {#if preferencesError}
+      <p role="alert" class="mt-5 text-sm text-error">{preferencesError}</p>
+      <button class="btn btn-sm btn-neutral mt-2" onclick={loadPreferences}>Retry</button>
+    {:else}
+      <span class="loading loading-spinner mt-5" aria-label="Loading personal library"></span>
+    {/if}
+  {:else if activeTab === 'Bookmarks'}
+    <BookmarkLibrary />
+  {:else if activeTab === 'Visibility'}
+    <LibraryRules />
+  {:else if activeTab === 'Cleanup'}
+    <LibraryCleanup />
+  {:else if videoTab}
+    {#if activeTab === 'Following'}
+      <div class="mt-5"><ChannelList /></div>
+    {/if}
     <div class="mt-5 flex flex-wrap items-center justify-between gap-3">
       <p class="text-sm text-base-content/50">
         {gridSummary()}
@@ -559,7 +654,7 @@
                 </h3>
                 <p class="mt-1 truncate text-xs text-base-content/50">
                   <a href={`/channel/${card.account.accountId}`} class="hover:text-base-content/80">
-                    {card.account.accountName}
+                    {personal ? channelDisplayName(card.account) : card.account.accountName}
                   </a>
                 </p>
                 <p class="mt-0.5 truncate text-xs text-base-content/40">
@@ -567,6 +662,9 @@
                 </p>
               </div>
             </div>
+            {#if personal}
+              <div class="mt-2 px-1"><VideoActions mediaGuid={card.mediaGuid} /></div>
+            {/if}
           </article>
         {/each}
       </div>
@@ -628,9 +726,7 @@
                 class={`relative block aspect-video w-full overflow-hidden rounded-box bg-gradient-to-br ${accentFor(card.playlist.playlistId)} text-left shadow-lg shadow-black/20 transition duration-300 group-hover:-translate-y-1 group-hover:shadow-xl group-hover:shadow-black/30`}
                 aria-label={card.firstGuid ? `Play playlist ${card.playlist.name}` : `Edit playlist ${card.playlist.name}`}
               >
-                <ListMusic
-                  class="absolute left-1/2 top-1/2 h-10 w-10 -translate-x-1/2 -translate-y-1/2 text-base-content/30"
-                />
+                <PlaylistAppearance playlistId={card.playlist.playlistId} class="absolute left-1/2 top-1/2 h-10 w-10 -translate-x-1/2 -translate-y-1/2 text-base-content/30" />
                 {#if card.firstGuid}
                   <img
                     src={`/api/media/watch/${card.firstGuid}/thumbnail`}
@@ -645,7 +741,7 @@
                   class="absolute bottom-0 left-0 right-0 flex items-center justify-between bg-neutral px-3 py-1.5 text-[11px] font-semibold text-neutral-content backdrop-blur-sm"
                 >
                   <span class="flex items-center gap-1.5">
-                    <ListMusic class="h-3.5 w-3.5" />
+                    <PlaylistAppearance playlistId={card.playlist.playlistId} class="h-3.5 w-3.5" />
                     Playlist
                   </span>
                   {card.playlist.itemCount} {card.playlist.itemCount === 1 ? 'video' : 'videos'}
@@ -764,10 +860,5 @@
         </div>
       {/if}
     </section>
-  {:else}
-    <div class="mt-10 rounded-box border-[length:var(--border)] border-base-300/80 bg-base-200/40 p-10 text-center">
-      <p class="text-sm font-semibold text-base-content/80">{activeTab} is not wired up yet</p>
-      <p class="mt-1 text-sm text-base-content/50">This section will arrive with a later iteration.</p>
-    </div>
   {/if}
 </section>

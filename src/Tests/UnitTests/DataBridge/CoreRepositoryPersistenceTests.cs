@@ -155,6 +155,34 @@ public sealed class CoreRepositoryPersistenceTests
     });
 
     [Test]
+    public Task Personal_Library_Dismissal_And_Restore_Are_Isolated_By_Profile() => Both(async f =>
+    {
+        var video = await f.SeedMetadata();
+        var bus = new UnitTests.Storage.FakeMessageBus();
+        using var service = new PersonalLibraryConsumerService(bus, f.Database, NullLogger<PersonalLibraryConsumerService>.Instance);
+        await service.StartAsync(default);
+        try
+        {
+            await service.RegistrationCompleted.WaitAsync(TimeSpan.FromSeconds(5));
+
+            async Task<PersonalLibraryResponse> Send(string owner, params PersonalLibraryChange[] changes) =>
+                (await bus.InvokeAsync<PersonalLibraryRequest, PersonalLibraryResponse>(
+                    PersonalLibraryRequest.Subject, new(owner, changes.Length == 0 ? null : changes))).ShouldNotBeNull();
+
+            var dismissal = new PersonalLibraryEntry("dismiss", video.ToString());
+            var pin = new PersonalLibraryEntry("pin", video.ToString());
+            (await Send("alice", new(dismissal), new(pin))).Status.ShouldBe(200);
+            (await Send("bob")).Entries!.ShouldBeEmpty();
+            (await Send("bob", new PersonalLibraryChange(dismissal))).Status.ShouldBe(200);
+            (await Send("alice", new PersonalLibraryChange(dismissal, Remove: true))).Status.ShouldBe(200);
+            (await Send("alice")).Entries!.ShouldBe([pin]);
+            (await Send("bob")).Entries!.ShouldBe([dismissal]);
+            (await f.Db.Media.AnyAsync(media => media.MediaGuid == video)).ShouldBeTrue();
+        }
+        finally { await service.StopAsync(default); }
+    });
+
+    [Test]
     public Task Policy_Upserts_Replace_Children_Increment_Version_And_Bind_Empty_Arrays() => Both(async f =>
     {
         var media = await f.SeedMetadata();

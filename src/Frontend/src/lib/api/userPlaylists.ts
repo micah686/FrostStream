@@ -1,3 +1,5 @@
+import type { MediaCard } from './watchState.js';
+
 export interface UserPlaylistItem {
   mediaGuid: string;
   position: number;
@@ -133,4 +135,29 @@ async function describeError(response: Response, fallback: string): Promise<stri
   } catch {
     return text;
   }
+}
+
+/** Resolve playback membership without adding automatic matches as manual playlist rows. */
+export async function resolveUserPlaylist(
+  playlist: UserPlaylist,
+  catalog?: () => Promise<MediaCard[]>
+): Promise<UserPlaylist> {
+  const { libraryEntry, matchesRule, matchingCatalog, personalFilter } = await import('#lib/personalLibrary.svelte.js');
+  const rule = libraryEntry('playlist', playlist.playlistId);
+  if (!rule?.field || !rule.pattern) return playlist;
+
+  const manual = playlist.items ?? [];
+  const seen = new Set(manual.map((item) => item.mediaGuid));
+  const visible = personalFilter();
+  const matchesRuleAndVisibility = (card: MediaCard) =>
+    !seen.has(card.mediaGuid) && visible(card) && matchesRule(card, rule);
+  const matches = catalog
+    ? (await catalog()).filter(matchesRuleAndVisibility)
+    : await matchingCatalog(matchesRuleAndVisibility);
+  const items = [...manual, ...matches.map((card, index) => ({
+    mediaGuid: card.mediaGuid,
+    position: manual.length + index + 1,
+    addedAt: playlist.updatedAt
+  }))];
+  return { ...playlist, items, itemCount: items.length };
 }

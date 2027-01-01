@@ -10,12 +10,28 @@ const paged = (items: unknown[], page = 1, totalCount = items.length, hasMore = 
   ({ items, page, totalCount, hasMore });
 
 async function setup(page: Page) {
+  const entries: { kind: string; id: string; field?: string; pattern?: string; color?: string; icon?: string }[] = [];
   await page.route(url => url.pathname.startsWith('/api/'), async route => {
     const url = new URL(route.request().url());
     let body: unknown = {};
     switch (url.pathname) {
       case '/api/system/capabilities': body = { deploymentMode: 'Full', accessManagement: { enabled: true }, integrations: {}, backups: {} }; break;
       case '/api/auth/me': body = { mode: 'multi-user', authenticated: true, profile: { name: 'Tester', initials: 'T', groups: [] } }; break;
+      case '/api/profile/library':
+        if (route.request().method() === 'POST') {
+          const changes = route.request().postDataJSON();
+          for (const { entry, remove } of changes) {
+            const index = entries.findIndex((existing) => existing.kind === entry.kind && existing.id === entry.id);
+            if (index !== -1) entries.splice(index, 1);
+            if (!remove) entries.push(entry);
+          }
+          return route.fulfill({ status: 204 });
+        }
+        body = entries;
+        break;
+      case '/api/auth/csrf': body = { token: 'test-csrf' }; break;
+      case '/api/metadata/video-1': body = video; break;
+      case '/api/metadata/video-2': body = second; break;
       case '/api/search/status': body = { state: 'ready' }; break;
       case '/api/global/statistics/overview': body = { inventory: { totalMedia: 25, totalChannels: 1, totalPlaylists: 2, totalDownloads: 3, totalBytes: 1024, totalDurationSeconds: 120 }, watchProgress: { watchedCount: 1, watchedPercent: 4 } }; break;
       case '/api/metadata': body = url.searchParams.get('page') === '2' ? paged([second], 2, 25) : paged([video], 1, 25, true); break;
@@ -38,6 +54,9 @@ test('shows videos, sorts and paginates the library', async ({ page }) => {
   await expect(page.getByText('25 titles on the server')).toBeVisible();
   await expect(page.getByRole('link', { name: 'Play First video' })).toHaveAttribute('href', '/watch/video-1');
   await expect(page.getByRole('link', { name: "Open Example Creator's channel" })).toHaveAttribute('href', '/channel/42');
+  await expect(page.getByRole('navigation', { name: 'Library sections' })).toHaveCount(0);
+  await expect(page.getByLabel('Sort library').locator('option[value="view_count:desc"]')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Bulk tag videos' })).toHaveCount(0);
   const sortRequest = page.waitForRequest(request => request.url().includes('/api/metadata?') && new URL(request.url()).searchParams.get('sortBy') === 'title');
   await page.getByLabel('Sort library').selectOption('title:asc');
   expect(new URL((await sortRequest).url()).searchParams.get('sortOrder')).toBe('asc');
@@ -50,7 +69,7 @@ test('shows videos, sorts and paginates the library', async ({ page }) => {
 });
 
 test('switches URL-backed tabs and links to history, liked videos and playlists', async ({ page }) => {
-  await page.goto('/library?tab=History');
+  await page.goto('/personal-library?tab=History');
   const nav = page.getByRole('navigation', { name: 'Library sections' });
   await expect(page.getByRole('link', { name: 'Play First video' })).toHaveAttribute('href', '/watch/video-1?t=63');
   await nav.getByRole('button', { name: 'Liked' }).click();
@@ -61,7 +80,7 @@ test('switches URL-backed tabs and links to history, liked videos and playlists'
   await expect(page.getByRole('link', { name: 'Edit playlist Empty list' }).first()).toHaveAttribute('href', '/profile/playlists/empty');
   await expect(page.getByRole('link', { name: 'Play playlist Downloaded list' })).toHaveAttribute('href', '/watch/video-2?list=provider%20list');
   await nav.getByRole('button', { name: 'Videos' }).click();
-  await expect(page).toHaveURL(/\/library$/);
+  await expect(page).toHaveURL(/\/personal-library$/);
   await expect(nav.getByRole('button', { name: 'Videos' })).toHaveAttribute('aria-current', 'page');
   await expect(page.getByRole('link', { name: 'Play First video' })).toBeVisible();
 });
@@ -75,4 +94,39 @@ test('shows empty and failed library states', async ({ page }) => {
   await page.reload();
   await expect(page.getByRole('alert')).toContainText('Your session has expired.');
   await expect(page.getByRole('link', { name: 'Log in again' })).toHaveAttribute('href', '/auth/login');
+});
+
+test('previews dismissal, keeps the shared archive visible, and restores from Dismissed', async ({ page }) => {
+  await page.goto('/personal-library?tab=Cleanup');
+  await page.getByLabel('Action').selectOption('dismiss');
+  await page.getByLabel('Contains').fill('First');
+  await page.getByRole('button', { name: 'Preview matches' }).click();
+  await expect(page.getByRole('link', { name: 'First video' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Second video' })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Dismiss 1 video' }).click();
+  await expect(page.getByRole('status').filter({ hasText: 'Dismissed 1 video.' })).toBeVisible();
+  const nav = page.getByRole('navigation', { name: 'Library sections' });
+  await nav.getByRole('button', { name: 'Videos', exact: true }).click();
+  await expect(page.getByRole('link', { name: 'Play Second video' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Play First video' })).toHaveCount(0);
+
+  await page.goto('/library');
+  await expect(page.getByRole('link', { name: 'Play First video' })).toBeVisible();
+  await page.goto('/personal-library?tab=Dismissed');
+  await expect(page.getByRole('link', { name: 'Play First video' })).toBeVisible();
+  await page.getByRole('button', { name: 'Restore', exact: true }).click();
+  await expect(page.getByText('No dismissed videos')).toBeVisible();
+});
+
+test('resolves smart playlist matches and excludes videos hidden by a personal rule', async ({ page }) => {
+  await page.route('**/api/profile/library', route => route.fulfill({ json: [
+    { kind: 'playlist', id: 'empty', field: 'title', pattern: 'video', icon: 'star', color: '#ff9900' },
+    { kind: 'visibility', id: 'visibility-rule', field: 'title', pattern: 'fIrSt' }
+  ] }));
+  await page.goto('/personal-library?tab=Playlists');
+  await expect(page.getByRole('link', { name: 'Play playlist Empty list' })).toHaveAttribute('href', '/watch/video-2?ulist=empty');
+  await expect(page.getByText(/1 video · Smart playlist/)).toBeVisible();
+  await page.getByRole('navigation', { name: 'Library sections' }).getByRole('button', { name: 'Videos', exact: true }).click();
+  await expect(page.getByRole('link', { name: 'Play Second video' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Play First video' })).toHaveCount(0);
 });

@@ -1,4 +1,6 @@
 <script lang="ts">
+  import ChannelPreferences from '#lib/components/personalLibrary/ChannelPreferences.svelte';
+  import { channelDisplayName, personalFilter } from '#lib/personalLibrary.svelte.js';
   import TargetTags from '#lib/components/tags/TargetTags.svelte';
   import { requiresLogin } from '#lib/frontendAccess.js';
   import { page } from '$app/state';
@@ -94,6 +96,12 @@
   let sort = $state('release_date:desc');
   let mediaPage = $state(1);
   let items = $state<MediaCard[]>([]);
+  const visibleItems = $derived.by(() => {
+    if (!account) return [];
+    const channel = account;
+    const visible = personalFilter();
+    return items.filter((item) => visible({ ...item, account: channel }));
+  });
   let totalCount = $state(0);
   let hasMore = $state(false);
   let mediaLoading = $state(true);
@@ -558,7 +566,7 @@
 </script>
 
 <svelte:head>
-  <title>{account ? `${account.accountName} · FrostStream` : 'Channel · FrostStream'}</title>
+  <title>{account ? `${channelDisplayName(account)} · FrostStream` : 'Channel · FrostStream'}</title>
 </svelte:head>
 
 {#if loadError}
@@ -608,7 +616,7 @@
       <div class="min-w-0 flex-1">
         <div class="flex flex-wrap items-center gap-2">
           <h1 id="channel-title" class="text-2xl font-bold tracking-tight text-base-content sm:text-3xl">
-            {account.accountName}
+            {channelDisplayName(account)}
           </h1>
           {#if account.isVerified}
             <span class="text-lg text-primary" title="Verified">✓</span>
@@ -622,7 +630,13 @@
         <p class="mt-1 text-sm text-base-content/50">@{account.accountHandle}</p>
         <p class="mt-1.5 text-sm text-base-content/60">{statLine(account)}</p>
 
-        {#key account.accountId}<TargetTags target="channels" id={account.accountId} />{/key}
+        {#if channelDisplayName(account) !== account.accountName}
+          <p class="text-sm text-base-content/60">Original name: {account.accountName}</p>
+        {/if}
+        {#key account.accountId}
+          <TargetTags target="channels" id={account.accountId} />
+          <ChannelPreferences accountId={account.accountId} />
+        {/key}
 
         {#if account.description}
           <p
@@ -945,8 +959,11 @@
         </p>
       </div>
     {:else}
+      {#if visibleItems.length === 0}
+        <p class="mt-5 text-sm text-base-content/60">No visible videos on this page.</p>
+      {/if}
       <div class="mt-5 grid gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5">
-        {#each items as card (card.mediaGuid)}
+        {#each visibleItems as card (card.mediaGuid)}
           <article class="group min-w-0">
             <a
               href={`/watch/${card.mediaGuid}`}

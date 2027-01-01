@@ -86,8 +86,8 @@ public sealed class SqlitePersistenceFoundationTests
         fixture.Host.InitializeDataBridge();
         fixture.Host.InitializeDataBridge();
         using var connection = fixture.Factory.OpenConnection();
-        Scalar(connection, $"SELECT count(*) FROM {SqliteBaseline.HistoryTable}").ShouldBe(7L);
-        Scalar(connection, $"SELECT MAX(version) FROM {SqliteBaseline.HistoryTable}").ShouldBe(7L);
+        Scalar(connection, $"SELECT count(*) FROM {SqliteBaseline.HistoryTable}").ShouldBe((long)SqliteSchemaMigrations.All[^1].Version);
+        Scalar(connection, $"SELECT MAX(version) FROM {SqliteBaseline.HistoryTable}").ShouldBe((long)SqliteSchemaMigrations.All[^1].Version);
         Scalar(connection, "SELECT count(*) FROM scheduling_scheduled_tasks").ShouldBe(10L);
         Scalar(connection, "SELECT count(*) FROM storage_storage_keys").ShouldBe(1L);
         Scalar(connection, "SELECT count(*) FROM storage_storage_keys_local").ShouldBe(1L);

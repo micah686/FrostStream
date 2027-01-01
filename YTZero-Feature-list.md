@@ -15,16 +15,6 @@ Features marked Partial in the master column remain here because only related fu
 | --- | --- | :---: | :---: | :---: | :---: |
 | LIB-01 | Watch Later | ❌ | ✅ | Yes | - |
 | LIB-02 | Scheduled watching | ❌ | ✅ | Yes | - |
-| LIB-08 | Smart playlists | Partial | ✅ | Partial | - |
-| LIB-09 | Pin videos | ❌ | ✅ | Yes | - |
-| LIB-10 | Dismissed videos | ❌ | ✅ | Yes | - |
-| LIB-11 | Restore dismissed videos | ❌ | ✅ | Yes | - |
-| LIB-12 | Bulk library cleanup | Partial | ✅ | Yes | - |
-| LIB-14 | Custom playlist icons | Partial | ✅ | Yes | - |
-| LIB-15 | Timestamped bookmarks | Partial | ✅ | Yes | - |
-| LIB-16 | Central bookmark library | ❌ | ✅ | Yes | - |
-| LIB-17 | Personal visibility rules | ❌ | ✅ | Yes | - |
-| LIB-18 | Personal channel subscriptions | Partial | ✅ | Yes | - |
 | DSC-01 | Personalized inbox | ❌ | ✅ | Yes | - |
 | DSC-02 | Configurable inbox age | ❌ | ✅ | Yes | - |
 | DSC-03 | Hide watched videos | Partial | ✅ | Yes | - |
@@ -157,6 +147,16 @@ Features marked Partial in the master column remain here because only related fu
 | LIB-05 | Inherited tags | ❌ | ✅ | Yes | ✅ |
 | LIB-06 | Bulk tagging | ❌ | ✅ | Yes | ✅ |
 | LIB-07 | Automatic tagging rules | ❌ | ✅ | Yes | ✅ |
+| LIB-08 | Smart playlists | Partial | ✅ | Partial | ✅ |
+| LIB-09 | Pin videos | ❌ | ✅ | Yes | ✅ |
+| LIB-10 | Dismissed videos | ❌ | ✅ | Yes | ✅ |
+| LIB-11 | Restore dismissed videos | ❌ | ✅ | Yes | ✅ |
+| LIB-12 | Bulk library cleanup | Partial | ✅ | Yes | ✅ |
+| LIB-14 | Custom playlist icons | Partial | ✅ | Yes | ✅ |
+| LIB-15 | Timestamped bookmarks | Partial | ✅ | Yes | ✅ |
+| LIB-16 | Central bookmark library | ❌ | ✅ | Yes | ✅ |
+| LIB-17 | Personal visibility rules | ❌ | ✅ | Yes | ✅ |
+| LIB-18 | Personal channel subscriptions | Partial | ✅ | Yes | ✅ |
 
 
 

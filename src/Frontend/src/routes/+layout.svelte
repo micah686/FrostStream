@@ -1,6 +1,7 @@
 <script lang="ts">
   import '../app.css';
   import { onMount } from 'svelte';
+  import { channelDisplayName, personalFilter, personalLibrary } from '#lib/personalLibrary.svelte.js';
   import { goto } from '$app/navigation';
   import { page } from '$app/state';
   import { Drawer } from '#lib/components/ui/index.js';
@@ -66,6 +67,7 @@
   onMount(() => {
     installApiFetch();
     initTheme();
+    if (!data.signingIn) void personalLibrary.load().catch(() => {});
   });
 
   const closeDrawer = () => {
@@ -93,7 +95,8 @@
   const SUGGESTION_COUNT = 6;
 
   let searchQuery = $state('');
-  let suggestions = $state<SearchHit[]>([]);
+  let rawSuggestions = $state<SearchHit[]>([]);
+  const suggestions = $derived(rawSuggestions.filter((hit) => personalFilter()(hit.media)));
   let suggestionsOpen = $state(false);
   let suggestionsLoading = $state(false);
   let suggestionTimer: ReturnType<typeof setTimeout> | null = null;
@@ -135,11 +138,11 @@
     try {
       const result = await searchMedia(q, { pageSize: SUGGESTION_COUNT });
       if (id === suggestionRequestId) {
-        suggestions = result.items;
+        rawSuggestions = result.items;
       }
     } catch {
       if (id === suggestionRequestId) {
-        suggestions = [];
+        rawSuggestions = [];
         suggestionsOpen = false;
       }
     } finally {
@@ -157,7 +160,7 @@
     suggestionRequestId += 1;
     suggestionsOpen = false;
     suggestionsLoading = false;
-    suggestions = [];
+    rawSuggestions = [];
   }
 
   function onSearchKeydown(event: KeyboardEvent) {
@@ -338,7 +341,7 @@
                     class={`relative grid h-9 w-16 shrink-0 place-items-center overflow-hidden rounded-field bg-gradient-to-br ${accentFor(hit.media.mediaGuid)}`}
                   >
                     <span class="text-[10px] font-black text-base-content/30">
-                      {initialsFor(hit.media.account.accountName)}
+                      {initialsFor(channelDisplayName(hit.media.account))}
                     </span>
                     {#if suggestionThumbnail(hit)}
                       <img
@@ -354,7 +357,7 @@
                   <span class="min-w-0">
                     <span class="block truncate text-sm font-medium text-base-content/90">{hit.media.title}</span>
                     <span class="mt-0.5 block truncate text-xs text-base-content/50">
-                      {[hit.media.account.accountName, formatDuration(hit.media.durationSeconds)]
+                      {[channelDisplayName(hit.media.account), formatDuration(hit.media.durationSeconds)]
                         .filter(Boolean)
                         .join(' · ')}
                     </span>
