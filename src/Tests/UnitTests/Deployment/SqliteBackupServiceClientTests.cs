@@ -205,7 +205,6 @@ public sealed class SqliteBackupServiceClientTests
         var database = Path.Combine(root, "frostreamlitedb");
         var factory = new SqliteConnectionFactory(new(PersistenceProvider.Sqlite, database, 5));
         var options = new LocalSecretStoreOptions(Path.Combine(root, "custom-secret-keys"));
-        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
         try
         {
             new SqliteSchemaInitializer(factory, NodaTime.SystemClock.Instance).Initialize();
@@ -256,8 +255,11 @@ public sealed class SqliteBackupServiceClientTests
             Directory.Move(options.KeyRingPath, preservedKeys);
             var rollbackHash = SHA256.HashData(File.ReadAllBytes(preserved));
             File.Copy(snapshot, database);
-            SqliteRecoveryArtifacts.CopyKeys(snapshot + ".keys", options.KeyRingPath, timeout.Token);
-            await SqliteRecoveryArtifacts.ValidateSnapshotAsync(database, options.KeyRingPath, timeout.Token);
+            using (var restoreTimeout = new CancellationTokenSource(TimeSpan.FromSeconds(15)))
+            {
+                SqliteRecoveryArtifacts.CopyKeys(snapshot + ".keys", options.KeyRingPath, restoreTimeout.Token);
+                await SqliteRecoveryArtifacts.ValidateSnapshotAsync(database, options.KeyRingPath, restoreTimeout.Token);
+            }
             var restarted = new SqliteSecretStore(factory, options);
             (await restarted.ReadAsync("older-secret")).ShouldNotBeNull()["value"].ShouldBe("before-rotation");
             (await restarted.ReadAsync("newer-secret")).ShouldNotBeNull()["value"].ShouldBe("after-rotation");
@@ -267,25 +269,43 @@ public sealed class SqliteBackupServiceClientTests
             using var manifest = new MemoryStream();
             await new SqliteStagedObjectStore(factory, "imports").GetAsync("manifest", manifest);
             manifest.ToArray().ShouldBe(new byte[] { 1, 2, 3 });
+            var recoveredQueue = new SqliteDurableTransport(factory, NullLogger<SqliteDurableTransport>.Instance);
+            // Finish initialization before arming the delivery timeout. Cancelling a wait on
+            // initialization does not stop it, and it must finish before the database can be removed.
+            await recoveredQueue.InitializeAsync();
             var delivered = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
-            using var consumeStop = CancellationTokenSource.CreateLinkedTokenSource(timeout.Token);
-            var consuming = new SqliteDurableTransport(factory, NullLogger<SqliteDurableTransport>.Instance)
-                .ConsumeAsync<int>(StreamName.From("recovery"), SubjectName.From("recovery.work"), async context =>
+            using var consumeStop = new CancellationTokenSource();
+            var consuming = recoveredQueue.ConsumeAsync<int>(
+                StreamName.From("recovery"), SubjectName.From("recovery.work"), async context =>
                 {
                     await context.AckAsync();
                     delivered.TrySetResult(context.Message);
                 }, cancellationToken: consumeStop.Token);
-            (await delivered.Task.WaitAsync(timeout.Token)).ShouldBe(77);
-            consumeStop.Cancel();
-            try { await consuming; } catch (OperationCanceledException) { }
+            try
+            {
+                var completed = await Task.WhenAny(delivered.Task, consuming).WaitAsync(TimeSpan.FromSeconds(15));
+                if (completed == consuming)
+                {
+                    await consuming;
+                    throw new InvalidOperationException("The restored queue stopped before delivering its message.");
+                }
+                (await delivered.Task).ShouldBe(77);
+            }
+            finally
+            {
+                consumeStop.Cancel();
+                try { await consuming; }
+                catch (OperationCanceledException) when (consumeStop.IsCancellationRequested) { }
+            }
 
+            using var validationTimeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
             // Recovery on another installation uses the copied ring, never the source provider's cache.
             var relocated = Path.Combine(root, "another-installation");
             Directory.CreateDirectory(relocated);
             var relocatedDatabase = Path.Combine(relocated, "frostreamlitedb");
             var relocatedKeys = Path.Combine(relocated, "keys");
             File.Copy(snapshot, relocatedDatabase);
-            SqliteRecoveryArtifacts.CopyKeys(snapshot + ".keys", relocatedKeys, timeout.Token);
+            SqliteRecoveryArtifacts.CopyKeys(snapshot + ".keys", relocatedKeys, validationTimeout.Token);
             var relocatedStore = new SqliteSecretStore(new(new(PersistenceProvider.Sqlite, relocatedDatabase, 5)), new(relocatedKeys));
             (await relocatedStore.ReadAsync("older-secret")).ShouldNotBeNull()["value"].ShouldBe("before-rotation");
             (await relocatedStore.ReadAsync("newer-secret")).ShouldNotBeNull()["value"].ShouldBe("after-rotation");
@@ -293,7 +313,7 @@ public sealed class SqliteBackupServiceClientTests
             // A failed secret-recovery check preserves the original database and complete ring for rollback.
             Directory.Move(options.KeyRingPath, Path.Combine(root, "failed-recovery-keys"));
             SqliteRecoveryArtifacts.CreatePrivateDirectory(options.KeyRingPath);
-            var failure = await Should.ThrowAsync<InvalidDataException>(() => SqliteRecoveryArtifacts.ValidateSnapshotAsync(database, options.KeyRingPath, timeout.Token));
+            var failure = await Should.ThrowAsync<InvalidDataException>(() => SqliteRecoveryArtifacts.ValidateSnapshotAsync(database, options.KeyRingPath, validationTimeout.Token));
             failure.Message.ShouldContain("Preserve the current database and key ring");
             SHA256.HashData(File.ReadAllBytes(preserved)).ShouldBe(rollbackHash);
             File.Move(database, Path.Combine(root, "failed-recovery-database"));
@@ -303,7 +323,7 @@ public sealed class SqliteBackupServiceClientTests
             File.Copy(preserved, database);
             foreach (var suffix in new[] { "-wal", "-shm" })
                 if (File.Exists(preserved + suffix)) File.Copy(preserved + suffix, database + suffix);
-            SqliteRecoveryArtifacts.CopyKeys(preservedKeys, options.KeyRingPath, timeout.Token);
+            SqliteRecoveryArtifacts.CopyKeys(preservedKeys, options.KeyRingPath, validationTimeout.Token);
             (await new SqliteSecretStore(factory, options).ReadAsync("newer-secret")).ShouldNotBeNull()["value"].ShouldBe("rollback-value");
             File.Exists(preserved).ShouldBeTrue();
             Directory.Exists(preservedKeys).ShouldBeTrue();

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import PlaylistAppearance from '#lib/components/personalLibrary/PlaylistAppearance.svelte';
   import { onMount } from 'svelte';
   import {
     ArrowLeft,
@@ -160,7 +161,7 @@
               aria-label={`Open playlist ${playlist.name}`}
             >
               <span class="grid h-9 w-9 shrink-0 place-items-center rounded-field bg-base-300/70 text-primary">
-                <ListMusic class="h-4.5 w-4.5" />
+                <PlaylistAppearance playlistId={playlist.playlistId} class="h-4.5 w-4.5" />
               </span>
               <span class="min-w-0">
                 <span class="block truncate text-sm font-semibold text-base-content">{playlist.name}</span>

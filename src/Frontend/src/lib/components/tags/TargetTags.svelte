@@ -1,10 +1,15 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
+  import { onMount, type Snippet } from 'svelte';
+  import { Tags } from '@lucide/svelte';
   import { appliedTags, assignTag, listTags, saveTag, type AppliedTag, type PersonalTag, type TagTarget } from '#lib/api/personalTags.js';
   import TagBadge from './TagBadge.svelte';
   import TagForm from './TagForm.svelte';
 
-  let { target, id }: { target: TagTarget; id: string | number } = $props();
+  let { target, id, actionRow }: {
+    target: TagTarget;
+    id: string | number;
+    actionRow?: Snippet<[Snippet]>;
+  } = $props();
   let applied = $state<AppliedTag[]>([]);
   let tags = $state<PersonalTag[]>([]);
   let selected = $state('');
@@ -56,7 +61,21 @@
   }
 </script>
 
-<section class="my-4 space-y-2" aria-label="Personal tags">
+{#snippet manageTags()}
+  <button
+    type="button"
+    class={actionRow ? 'btn btn-sm btn-neutral text-xs disabled:opacity-60' : 'btn btn-sm btn-neutral'}
+    aria-expanded={editing}
+    disabled={busy}
+    onclick={toggleEditor}
+  >
+    {#if actionRow}<Tags class="h-4 w-4" />{/if}
+    {editing ? 'Done' : 'Manage tags'}
+  </button>
+{/snippet}
+
+<section class={actionRow ? 'mt-2 space-y-2' : 'my-4 space-y-2'} aria-label="Personal tags">
+  {@render actionRow?.(manageTags)}
   <div class="flex flex-wrap items-center gap-2">
     {#each applied as tag (tag.id)}
       <div class="flex flex-wrap items-center gap-1 rounded-field bg-base-200 px-2 py-1">
@@ -69,8 +88,7 @@
         {/if}
       </div>
     {/each}
-    <button type="button" class="btn btn-sm btn-neutral" aria-expanded={editing} disabled={busy}
-      onclick={toggleEditor}>{editing ? 'Done' : 'Manage tags'}</button>
+    {#if !actionRow}{@render manageTags()}{/if}
   </div>
   {#if error}<p class="text-sm text-error" role="alert">{error}</p>{/if}
   {#if editing}

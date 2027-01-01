@@ -12,6 +12,8 @@ test.beforeEach(async ({ page }) => {
     let body: unknown = {};
     if (url.pathname === '/api/system/capabilities') body = { deploymentMode: 'Full', accessManagement: { enabled: true }, integrations: {}, backups: {} };
     if (url.pathname === '/api/auth/me') body = { mode: 'multi-user', authenticated: true, profile: { name: 'Tester', initials: 'T', groups: [] } };
+    if (url.pathname === '/api/profile/library') body = [];
+    if (url.pathname === '/api/auth/csrf') body = { token: 'test-csrf' };
     if (url.pathname === '/api/metadata/one') body = detail;
     if (url.pathname === '/api/profile/tags/videos/one') body = { applied: [] };
     if (url.pathname === '/api/metadata/one/comments') body = { items: [], page: 1, totalCount: 0, hasMore: false };
@@ -93,4 +95,37 @@ test('creates a colored tag from the video page alongside an inherited tag', asy
   await expect(section.getByText('Video archive', { exact: true })).toBeVisible();
   await expect(section.getByRole('button', { name: 'Remove manual tag Video archive' })).toBeVisible();
   await expect(section.getByText('Channel', { exact: true })).toBeVisible();
+});
+
+test('opens the bookmark dialog from the personal actions row and saves a named timestamp', async ({ page }) => {
+  let entries: unknown[] = [];
+  await page.route('**/api/profile/library', async route => {
+    if (route.request().method() === 'GET') return route.fulfill({ json: entries });
+    const [{ entry }] = route.request().postDataJSON();
+    expect(entry).toMatchObject({ kind: 'bookmark', mediaGuid: 'one', name: 'Opening', seconds: 0 });
+    entries = [entry];
+    return route.fulfill({ status: 204 });
+  });
+
+  await page.goto('/watch/one');
+  const actions = page.getByRole('group', { name: 'Personal video actions' });
+  for (const name of ['Bookmark', 'Pin', 'Dismiss', 'Manage tags']) {
+    const button = actions.getByRole('button', { name, exact: true });
+    await expect(button).toBeVisible();
+    await expect(button).toHaveClass(/\bbtn-sm\b/);
+  }
+  const watched = await page.getByRole('button', { name: 'Mark watched', exact: true }).boundingBox();
+  const personal = await actions.boundingBox();
+  expect(personal!.y).toBeGreaterThanOrEqual(watched!.y + watched!.height);
+
+  await actions.getByRole('button', { name: 'Bookmark', exact: true }).click();
+  const dialog = page.getByRole('dialog');
+  const name = dialog.getByLabel('Bookmark name');
+  await expect(name).toBeFocused();
+  await name.fill('Opening');
+  await dialog.getByRole('button', { name: 'Save bookmark at 0:00' }).click();
+  await expect(dialog).toBeHidden();
+
+  await actions.getByRole('button', { name: 'Bookmark', exact: true }).click();
+  await expect(dialog.getByRole('button', { name: 'Opening · 0:00' })).toBeVisible();
 });

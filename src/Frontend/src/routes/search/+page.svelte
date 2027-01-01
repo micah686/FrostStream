@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { channelDisplayName, personalFilter } from '#lib/personalLibrary.svelte.js';
   import SearchStatusBanner from '#lib/components/SearchStatusBanner.svelte';
   import { goto } from '$app/navigation';
   import { page as pageState } from '$app/state';
@@ -39,6 +40,10 @@
   const sort = $derived(pageState.url.searchParams.get('sort') || 'relevance');
 
   let hits = $state<SearchHit[]>([]);
+  const visibleHits = $derived.by(() => {
+    const visible = personalFilter();
+    return hits.filter((hit) => visible(hit.media));
+  });
   let totalCount = $state(0);
   let hasMore = $state(false);
   let loading = $state(false);
@@ -281,8 +286,11 @@
       </p>
     </div>
   {:else if hits.length > 0}
+    {#if visibleHits.length === 0}
+      <p class="mt-6 text-sm text-base-content/60">No visible videos on this page.</p>
+    {/if}
     <div class="mt-6 grid gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5">
-      {#each hits as hit (hit.media.mediaGuid)}
+      {#each visibleHits as hit (hit.media.mediaGuid)}
         <article class="group min-w-0">
           <a
             href={`/watch/${hit.media.mediaGuid}`}
@@ -290,7 +298,7 @@
             aria-label={`Play ${hit.media.title}`}
           >
             <span class="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 text-3xl font-black text-base-content/30">
-              {initialsFor(hit.media.account.accountName)}
+              {initialsFor(channelDisplayName(hit.media.account))}
             </span>
             {#if thumbnailUrl(hit)}
               <img
@@ -324,13 +332,13 @@
             <span
               class={`mt-0.5 grid h-8 w-8 shrink-0 place-items-center rounded-full bg-gradient-to-br ${accentFor(hit.media.mediaGuid)} text-[10px] font-bold text-base-content`}
             >
-              {initialsFor(hit.media.account.accountName)}
+              {initialsFor(channelDisplayName(hit.media.account))}
             </span>
             <div class="min-w-0">
               <h3 class="line-clamp-2 text-sm font-semibold leading-snug text-base-content/90">
                 {hit.media.title}
               </h3>
-              <p class="mt-1 truncate text-xs text-base-content/50">{hit.media.account.accountName}</p>
+              <p class="mt-1 truncate text-xs text-base-content/50">{channelDisplayName(hit.media.account)}</p>
               {#if metaLine(hit)}
                 <p class="mt-0.5 truncate text-xs text-base-content/40">{metaLine(hit)}</p>
               {/if}

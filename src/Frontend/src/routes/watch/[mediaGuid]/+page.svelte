@@ -1,4 +1,7 @@
 <script lang="ts">
+  import { channelDisplayName, personalFilter } from '#lib/personalLibrary.svelte.js';
+  import VideoActions from '#lib/components/personalLibrary/VideoActions.svelte';
+  import VideoBookmarks from '#lib/components/personalLibrary/VideoBookmarks.svelte';
   import TargetTags from '#lib/components/tags/TargetTags.svelte';
   import { requiresLogin } from '#lib/frontendAccess.js';
   import { page } from '$app/state';
@@ -168,7 +171,7 @@
     durationSeconds?: number | null;
     releaseDate?: string | null;
     viewCount?: number | null;
-    account: { accountName: string };
+    account: { accountId: number; accountName: string; accountHandle: string; platform: string };
   }
 
   interface MediaVersionOption {
@@ -185,6 +188,7 @@
   let commentsHaveMore = $state(false);
   let commentPage = $state(1);
   let upNext = $state<UpNextCard[]>([]);
+  const visibleUpNext = $derived(upNext.filter(personalFilter()));
   let descriptionExpanded = $state(false);
   let metaTab = $state<'details' | 'technical'>('details');
   let technical = $state<Technical | null>(null);
@@ -594,6 +598,7 @@
     suppressAutoComplete = false;
     lastProgressSentAt = 0;
     lastSentPosition = -1;
+    livePosition = 0;
     selectedVersion = '';
     versions = [];
     selectedStorage = '';
@@ -815,7 +820,7 @@
         return null;
       }
     }
-    return upNext.length > 0 ? `/watch/${upNext[0].mediaGuid}` : null;
+    return visibleUpNext.length > 0 ? `/watch/${visibleUpNext[0].mediaGuid}` : null;
   }
 
   async function toggleWatched() {
@@ -1194,13 +1199,12 @@
     {#if !focusMode}
     {#if detail}
       <h1 class="mt-4 text-xl font-bold tracking-tight text-base-content sm:text-2xl">{detail.title}</h1>
-      {#key detail.mediaGuid}<TargetTags target="videos" id={detail.mediaGuid} />{/key}
 
       <div class="mt-3 flex flex-wrap items-center justify-between gap-3">
           <div class="flex items-center gap-3">
             <a
               href={`/channel/${detail.account.accountId}`}
-              aria-label={`Open ${detail.account.accountName}'s channel`}
+              aria-label={`Open ${channelDisplayName(detail.account)}'s channel`}
               class={`relative grid h-10 w-10 shrink-0 place-items-center overflow-hidden rounded-full bg-gradient-to-br ${accentFor(detail.account.accountName)} text-xs font-bold text-base-content`}
             >
               {initialsFor(detail.account.accountName)} 
@@ -1216,7 +1220,7 @@
             <div class="min-w-0">
             <p class="flex items-center gap-1 text-sm font-semibold text-base-content/90">
               <a href={`/channel/${detail.account.accountId}`} class="hover:text-base-content">
-                {detail.account.accountName}
+                {channelDisplayName(detail.account)}
               </a>
                 {#if detail.account.isVerified}
                   <span class="text-primary" title="Verified">✓</span>
@@ -1435,6 +1439,18 @@
             </div>
           </div>
         </div>
+
+      {#key detail.mediaGuid}
+        <TargetTags target="videos" id={detail.mediaGuid}>
+          {#snippet actionRow(manageTags)}
+            <div class="flex flex-wrap items-center gap-2 sm:justify-end" role="group" aria-label="Personal video actions">
+              <VideoBookmarks mediaGuid={mediaGuid} positionSeconds={livePosition} onSeek={(seconds) => player?.seekTo(seconds)} />
+              <VideoActions {mediaGuid} watchControls />
+              {@render manageTags()}
+            </div>
+          {/snippet}
+        </TargetTags>
+      {/key}
 
       <div class="mt-4 rounded-box border-[length:var(--border)] border-base-300/80 bg-base-200/40 p-5">
         <div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm font-semibold text-base-content/80">
@@ -1760,7 +1776,7 @@
 
     <h2 class="text-sm font-bold uppercase tracking-[0.08em] text-base-content/50">Up next</h2>
         <ul class="mt-4 space-y-4">
-          {#each upNext as card (card.mediaGuid)}
+          {#each visibleUpNext as card (card.mediaGuid)}
             <li>
           <a href={`/watch/${card.mediaGuid}`} class="group flex gap-3 rounded-box focus-visible:outline-offset-4">
                 <span
@@ -1789,7 +1805,7 @@
               <span class="line-clamp-2 text-sm font-semibold leading-snug text-base-content/90 group-hover:text-base-content">
                 {card.title}
               </span>
-              <span class="mt-1 block truncate text-xs text-base-content/50">{card.account.accountName}</span>
+              <span class="mt-1 block truncate text-xs text-base-content/50">{channelDisplayName(card.account)}</span>
                   {#if upNextMeta(card)}
                 <span class="mt-0.5 block truncate text-xs text-base-content/40">{upNextMeta(card)}</span>
                   {/if}

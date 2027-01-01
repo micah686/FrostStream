@@ -103,6 +103,8 @@ public static class EndpointIds
     public const string StatisticsChannelsGetByAccount = "statistics.channels.get-by-account";
     public const string StatisticsDownloadHistory = "statistics.download-history";
     public const string StatisticsCoverageSummary = "statistics.coverage-summary";
+    public const string PersonalLibraryRead = "personal-library.read";
+    public const string PersonalLibraryWrite = "personal-library.write";
     public const string PersonalTagsList = "personal-tags.list";
     public const string PersonalTagsSave = "personal-tags.save";
     public const string PersonalTagsDelete = "personal-tags.delete";
@@ -355,6 +357,8 @@ public static class EndpointCatalog
         new(EndpointIds.StatisticsChannelsGetByAccount, Bundles.Metadata),
         new(EndpointIds.StatisticsDownloadHistory, Bundles.Metadata),
         new(EndpointIds.StatisticsCoverageSummary, Bundles.Metadata),
+        new(EndpointIds.PersonalLibraryRead, Bundles.Metadata),
+        new(EndpointIds.PersonalLibraryWrite, Bundles.Metadata),
         new(EndpointIds.PersonalTagsList, Bundles.Metadata),
         new(EndpointIds.PersonalTagsSave, Bundles.Metadata),
         new(EndpointIds.PersonalTagsDelete, Bundles.Metadata),
