@@ -22,6 +22,7 @@
     ] },
     { label: 'Experience', items: [
       { label: 'Appearance', href: '/profile/appearance', keywords: 'theme' },
+      { label: 'Playback', href: '/profile/playback', keywords: 'subtitles audio languages seek autoplay sponsorblock' },
       { label: 'Notifications', href: '/profile/notifications', keywords: 'providers alerts' }
     ] },
     { label: 'Administration', items: [

@@ -5,7 +5,7 @@
   import TargetTags from '#lib/components/tags/TargetTags.svelte';
   import { requiresLogin } from '#lib/frontendAccess.js';
   import { page } from '$app/state';
-  import { tick } from 'svelte';
+  import { tick, untrack } from 'svelte';
   import { goto } from '$app/navigation';
   import { browser } from '$app/env';
   import {
@@ -14,13 +14,22 @@
     CircleAlert,
     CircleCheck,
     Ellipsis,
+    Eye,
+    EyeOff,
+    Headphones,
     Heart,
+    Link2,
     Pencil,
     Search,
     ThumbsDown,
-    ThumbsUp
+    ThumbsUp,
+    Video
   } from '@lucide/svelte';
   import VideoJs10Player, { type TextTrackSource } from '#lib/components/players/VideoJs10Player.svelte';
+  import VideoJs10AudioPlayer from '#lib/components/players/VideoJs10AudioPlayer.svelte';
+  import Transcript from '#lib/components/watch/Transcript.svelte';
+  import { playbackDefaults, readPlaybackPreferences } from '#lib/playbackPreferences.js';
+  import type { TimelineSegment } from '#lib/components/players/playbackControls.js';
   import CastDropdown from '#lib/components/players/CastDropdown.svelte';
   import SaveToPlaylistButton from '#lib/components/SaveToPlaylistButton.svelte';
   import PlaylistPanel from '#lib/components/PlaylistPanel.svelte';
@@ -193,7 +202,35 @@
   let metaTab = $state<'details' | 'technical'>('details');
   let technical = $state<Technical | null>(null);
   let technicalError = $state<string | null>(null);
-  let technicalRequested = $state(false);
+  const preferences = $derived(browser ? readPlaybackPreferences(page.data.user.subject) : playbackDefaults);
+  let privateViewing = $state(browser && sessionStorage.getItem('froststream:private-viewing') === 'true');
+  let transcriptOpen = $state(false);
+  let shareStatus = $state('');
+  let audioOnly = $state(false);
+  let originalIsAudio = $state(false);
+  let useAudioRendition = $state(false);
+  let audioSource = $state<string | null>(null);
+  let audioError = $state('');
+  let audioPreparing = $state(false);
+  let handoff = $state<{ position: number; playing: boolean } | null>(null);
+  let upcoming = $state<{ url: string; title: string; poster: string | null } | null>(null);
+  let resolvingNext = $state(false);
+  let nextDeadline = $state(0);
+  let secondsUntilNext = $state(5);
+  let nextRequest = 0;
+  const skippedNext = new Set<string>();
+  let lastSkippedEnd = -1;
+  const segments = $derived.by((): TimelineSegment[] => {
+    // Technical metadata describes the current archive. Avoid seeking by its offsets on a pinned copy.
+    if (selectedVersion || selectedStorage) return [];
+    return (technical?.chapters ?? []).flatMap((chapter) => {
+      const start = ticksToSeconds(chapter.startTicks);
+      const end = ticksToSeconds(chapter.endTicks);
+      const sponsor = /^\[SponsorBlock\]/i.test(chapter.title);
+      const skippable = sponsor && !/\bHighlight\b/i.test(chapter.title);
+      return start >= 0 && end >= start ? [{ title: chapter.title, start, end, sponsor, skippable }] : [];
+    });
+  });
   let watchState = $state<WatchState | null>(null);
   let watchStateLoaded = $state(false);
   let watchedBusy = $state(false);
@@ -336,7 +373,11 @@
   let hlsPreparing = $state(false);
   let hlsPlaybackUrl = $state<string | null>(null);
   let hlsPrepareSeq = 0;
-  let player = $state<{ seekTo: (seconds: number, play?: boolean) => void } | null>(null);
+  let player = $state<{
+    seekTo: (seconds: number, play?: boolean) => void;
+    currentPosition: () => number;
+    isPlaying: () => boolean;
+  } | null>(null);
   const commentsPageSize = 100;
 
   // Playback modes persist across videos and sessions. Repeat wins over autoplay:
@@ -372,6 +413,7 @@
 
   function toggleRepeat() {
     repeatEnabled = !repeatEnabled;
+    if (repeatEnabled) cancelNext();
   }
 
   function toggleShuffle() {
@@ -527,14 +569,14 @@
   // treated as "start over" so a finished video doesn't resume at the outro.
   const startAtParam = $derived.by(() => {
     const raw = page.url.searchParams.get('t');
-    const value = raw === null ? NaN : Number(raw);
-    return Number.isFinite(value) && value > 0 ? value : null;
+    const value = raw?.trim() ? Number(raw) : NaN;
+    return Number.isFinite(value) && value >= 0 ? value : null;
   });
   const resumeTime = $derived.by(() => {
     if (startAtParam !== null) {
       return startAtParam;
     }
-    const state = watchState;
+    const state = privateViewing ? null : watchState;
     if (!state || state.completed || !state.positionSeconds || state.positionSeconds < 5) {
       return null;
     }
@@ -543,6 +585,7 @@
     }
     return state.positionSeconds;
   });
+  const audioUrl = $derived(`${streamUrl}${streamUrl.includes('?') ? '&' : '?'}audio=true`);
   const posterUrl = $derived(detail?.thumbnailStoragePath ? `/api/media/watch/${mediaGuid}/thumbnail` : null);
   const captionTracks = $derived.by((): TextTrackSource[] => {
     const current = detail;
@@ -561,7 +604,7 @@
 
   $effect(() => {
     if (mediaGuid) {
-      void loadAll(mediaGuid);
+      untrack(() => void loadAll(mediaGuid));
     }
   });
 
@@ -574,8 +617,84 @@
     ++hlsPrepareSeq;
     hlsPreparing = false;
     hlsPlaybackUrl = null;
+    originalIsAudio = false;
+    useAudioRendition = false;
     void checkStreamAvailability(guid, url);
   });
+
+  $effect(() => {
+    if (!audioOnly || streamChecking) return;
+    const useOriginal = originalIsAudio && !useAudioRendition;
+    const url = useOriginal ? streamUrl : audioUrl;
+    const request = new AbortController();
+    audioSource = null;
+    audioError = '';
+    if (useOriginal) audioSource = url;
+    else void prepareAudio(url, request.signal);
+    return () => request.abort();
+  });
+
+  $effect(() => {
+    if (!upcoming || !autoplayEnabled || repeatEnabled || preferences.confirmNext) return;
+    const deadline = nextDeadline;
+    const timer = setInterval(() => {
+      secondsUntilNext = Math.max(0, Math.ceil((deadline - Date.now()) / 1000));
+      if (secondsUntilNext === 0) void playNext();
+    }, 200);
+    return () => clearInterval(timer);
+  });
+
+  function togglePrivateViewing() {
+    privateViewing = !privateViewing;
+    sessionStorage.setItem('froststream:private-viewing', String(privateViewing));
+    if (!privateViewing) void loadWatchState(mediaGuid);
+  }
+
+  async function copyTimestamp() {
+    const url = new URL(page.url.href);
+    url.searchParams.set('t', String(Math.floor(player?.currentPosition() ?? livePosition)));
+    url.hash = '';
+    try {
+      await navigator.clipboard.writeText(url.href);
+      shareStatus = 'Timestamp link copied.';
+    } catch {
+      shareStatus = 'Could not copy the timestamp link.';
+    }
+  }
+
+  function toggleAudioOnly() {
+    if (player) handoff = { position: player.currentPosition(), playing: player.isPlaying() };
+    audioOnly = !audioOnly;
+    audioPreparing = false;
+    useAudioRendition = false;
+    audioSource = null;
+    audioError = '';
+    lastSkippedEnd = -1;
+  }
+
+  async function prepareAudio(url: string, signal: AbortSignal) {
+    audioPreparing = true;
+    try {
+      while (!signal.aborted) {
+        // A one-byte range lets us inspect the status body while encoding and avoid downloading the rendition twice.
+        const response = await fetch(url, { signal, cache: 'no-store', headers: { Range: 'bytes=0-0' } });
+        if (signal.aborted) return;
+        if (response.status === 200 || response.status === 206) {
+          void response.body?.cancel();
+          audioSource = url;
+          return;
+        }
+        if (response.status !== 202) throw new Error(`Audio playback is unavailable (status ${response.status}).`);
+        const rendition = await response.json() as { status?: string };
+        if (rendition.status === 'failed') throw new Error('The audio rendition could not be encoded.');
+        await new Promise((resolve) => setTimeout(resolve, 2000));
+      }
+    } catch (error) {
+      if (!signal.aborted) audioError = error instanceof Error ? error.message : 'Could not prepare audio.';
+    } finally {
+      if (!signal.aborted) audioPreparing = false;
+    }
+  }
 
   async function loadAll(guid: string) {
     detail = null;
@@ -589,7 +708,13 @@
     metaTab = 'details';
     technical = null;
     technicalError = null;
-    technicalRequested = false;
+    cancelNext();
+    skippedNext.clear();
+    upNext = [];
+    handoff = null;
+    lastSkippedEnd = -1;
+    shareStatus = '';
+    transcriptOpen = false;
     watchState = null;
     watchStateLoaded = false;
     likeState = null;
@@ -616,6 +741,7 @@
       loadComments(guid),
       loadUpNext(guid),
       loadWatchState(guid),
+      loadTechnical(guid),
       loadLikeState(guid),
       loadVersions(guid)
     ]);
@@ -631,6 +757,7 @@
         return;
       }
       if (response.ok) {
+        originalIsAudio = response.headers.get('content-type')?.startsWith('audio/') === true;
         return;
       }
       if (response.status === 404) {
@@ -722,13 +849,17 @@
   }
 
   async function loadWatchState(guid: string) {
-    try {
-      watchState = await getWatchState(guid);
-    } catch {
-      // Playback works without a saved state; resume and the toggle just start blank.
-      watchState = null;
-    } finally {
+    if (privateViewing) {
       watchStateLoaded = true;
+      return;
+    }
+    try {
+      const result = await getWatchState(guid);
+      if (guid === mediaGuid && !privateViewing) watchState = result;
+    } catch {
+      if (guid === mediaGuid && !privateViewing) watchState = null;
+    } finally {
+      if (guid === mediaGuid) watchStateLoaded = true;
     }
   }
 
@@ -744,6 +875,17 @@
 
   function handlePlaybackProgress(positionSeconds: number, durationSeconds: number | null) {
     livePosition = positionSeconds;
+    if (preferences.skipSponsors && player?.isPlaying()) {
+      if (positionSeconds < lastSkippedEnd - 0.5 || positionSeconds >= lastSkippedEnd + 0.5) lastSkippedEnd = -1;
+      const segment = segments.find((item) => item.skippable && item.end !== lastSkippedEnd &&
+        positionSeconds >= item.start && positionSeconds < item.end && item.end - item.start >= 0.15);
+      if (segment) {
+        lastSkippedEnd = segment.end;
+        player.seekTo(segment.end, false);
+        return;
+      }
+    }
+    if (privateViewing) return;
     const now = Date.now();
     if (now - lastProgressSentAt < 10_000 || Math.abs(positionSeconds - lastSentPosition) < 2) {
       return;
@@ -756,7 +898,7 @@
     const guid = mediaGuid;
     updateWatchState(guid, { positionSeconds, durationSeconds, completed })
       .then((state) => {
-        if (guid === mediaGuid) {
+        if (guid === mediaGuid && !privateViewing) {
           watchState = state;
         }
       })
@@ -769,26 +911,70 @@
     suppressAutoComplete = false;
     const guid = mediaGuid;
     const duration = watchState?.durationSeconds ?? detail?.durationSeconds ?? null;
-    updateWatchState(guid, { positionSeconds: duration, durationSeconds: duration, completed: true })
-      .then((state) => {
-        if (guid === mediaGuid) {
-          watchState = state;
-        }
-      })
-      .catch(() => {});
-    void advanceAfterEnd(guid);
+    if (!privateViewing) {
+      updateWatchState(guid, { positionSeconds: duration, durationSeconds: duration, completed: true })
+        .then((state) => {
+          if (guid === mediaGuid && !privateViewing) watchState = state;
+        })
+        .catch(() => {});
+    }
+    void queueNext(guid);
   }
 
-  async function advanceAfterEnd(current: string) {
-    // Repeat is handled by the video element's loop attribute; "ended" only fires
-    // here if repeat was switched off, in which case autoplay may take over.
-    if (repeatEnabled || !autoplayEnabled) {
-      return;
+  function handlePlaybackStarted() {
+    skippedNext.clear();
+    cancelNext();
+  }
+
+  function cancelNext() {
+    ++nextRequest;
+    upcoming = null;
+    resolvingNext = false;
+  }
+
+  async function queueNext(current: string) {
+    if (repeatEnabled || !autoplayEnabled) return;
+    const request = ++nextRequest;
+    upcoming = null;
+    resolvingNext = true;
+    try {
+      const target = await pickNextTarget(current);
+      if (!target || request !== nextRequest || current !== mediaGuid) return;
+      const guid = target.split('?')[0].split('/').at(-1)!;
+      let card: { title: string; thumbnailStoragePath?: string | null } | undefined =
+        visibleUpNext.find((item) => item.mediaGuid === guid);
+      if (!card) {
+        try {
+          const response = await fetch(`/api/metadata/${guid}`);
+          if (response.ok) card = await response.json() as Detail;
+        } catch {
+          // The navigation target is still available without its preview.
+        }
+      }
+      if (request !== nextRequest || current !== mediaGuid || !autoplayEnabled || repeatEnabled) return;
+      upcoming = {
+        url: target,
+        title: card?.title ?? 'Next video',
+        poster: card?.thumbnailStoragePath ? `/api/media/watch/${guid}/thumbnail` : null
+      };
+      secondsUntilNext = 5;
+      nextDeadline = Date.now() + 5000;
+    } finally {
+      if (request === nextRequest) resolvingNext = false;
     }
-    const target = await pickNextTarget(current);
-    if (target && current === mediaGuid) {
-      await goto(target);
-    }
+  }
+
+  async function playNext() {
+    const target = upcoming?.url;
+    if (!target) return;
+    cancelNext();
+    await goto(target);
+  }
+
+  function skipNext() {
+    const target = upcoming?.url.split('?')[0].split('/').at(-1);
+    if (target) skippedNext.add(target);
+    void queueNext(mediaGuid);
   }
 
   async function pickNextTarget(current: string): Promise<string | null> {
@@ -797,14 +983,14 @@
         ? `?ulist=${encodeURIComponent(userListId)}`
         : `?list=${encodeURIComponent(platformListId ?? '')}`;
       if (shuffleEnabled) {
-        const pool = playlistGuids.filter((guid): guid is string => guid !== null && guid !== current);
+        const pool = playlistGuids.filter((guid): guid is string => guid !== null && guid !== current && !skippedNext.has(guid));
         if (pool.length === 0) {
           return null;
         }
         return `/watch/${pool[Math.floor(Math.random() * pool.length)]}${listQuery}`;
       }
       const index = playlistGuids.indexOf(current);
-      const next = playlistGuids.slice(index + 1).find((guid) => guid !== null);
+      const next = playlistGuids.slice(index + 1).find((guid) => guid !== null && guid !== current && !skippedNext.has(guid));
       return next ? `/watch/${next}${listQuery}` : null;
     }
 
@@ -815,16 +1001,17 @@
           return null;
         }
         const data = await response.json() as { mediaGuid?: string };
-        return data.mediaGuid && data.mediaGuid !== current ? `/watch/${data.mediaGuid}` : null;
+        return data.mediaGuid && data.mediaGuid !== current && !skippedNext.has(data.mediaGuid) ? `/watch/${data.mediaGuid}` : null;
       } catch {
         return null;
       }
     }
-    return visibleUpNext.length > 0 ? `/watch/${visibleUpNext[0].mediaGuid}` : null;
+    const next = visibleUpNext.find((item) => !skippedNext.has(item.mediaGuid));
+    return next ? `/watch/${next.mediaGuid}` : null;
   }
 
   async function toggleWatched() {
-    if (watchedBusy || !watchStateLoaded) {
+    if (privateViewing || watchedBusy || !watchStateLoaded) {
       return;
     }
     watchedBusy = true;
@@ -968,6 +1155,7 @@
         return;
       }
       const data = await response.json() as { items: UpNextCard[] };
+      if (guid !== mediaGuid) return;
       upNext = data.items.filter((item) => item.mediaGuid !== guid).slice(0, 10);
     } catch {
       // The rail is optional.
@@ -976,15 +1164,12 @@
 
   function openTechnicalTab() {
     metaTab = 'technical';
-    if (!technicalRequested) {
-      technicalRequested = true;
-      void loadTechnical(mediaGuid);
-    }
   }
 
   async function loadTechnical(guid: string) {
     try {
       const response = await fetch(`/api/metadata/${guid}/technical`);
+      if (guid !== mediaGuid) return;
       if (!response.ok) {
         technicalError =
           response.status === 404
@@ -992,9 +1177,10 @@
             : `Could not load technical metadata (status ${response.status}).`;
         return;
       }
-      technical = await response.json() as Technical;
+      const result = await response.json() as Technical;
+      if (guid === mediaGuid) technical = result;
     } catch(err) {
-      technicalError = err instanceof Error ? err.message : 'Could not load technical metadata.';
+      if (guid === mediaGuid) technicalError = err instanceof Error ? err.message : 'Could not load technical metadata.';
     }
   }
 
@@ -1142,7 +1328,35 @@
     : 'grid gap-8 xl:grid-cols-[minmax(0,1fr)_360px]'}
   bind:this={focusContainer}
 >
-  <section class={focusMode ? 'min-h-0 min-w-0' : 'min-w-0'} aria-label="Video player" bind:this={videoColumnEl}>
+  {#snippet nextOverlay()}
+  {#if (upcoming || resolvingNext) && autoplayEnabled && !repeatEnabled}
+    <div class="absolute inset-x-2 top-2 z-20 mx-auto max-w-md rounded-box bg-base-100 p-3 text-base-content shadow-xl" aria-label="Up next">
+      {#if upcoming}
+        <div class="flex items-center gap-3">
+          {#if upcoming.poster}<img src={upcoming.poster} alt="" class="hidden aspect-video w-24 rounded-field object-cover sm:block" />{/if}
+          <div class="min-w-0">
+            <p class="text-xs text-base-content/70">
+              {preferences.confirmNext ? 'Continue watching?' : `Up next in ${secondsUntilNext}s`}
+            </p>
+            <p class="truncate font-semibold" title={upcoming.title}>{upcoming.title}</p>
+          </div>
+        </div>
+        <div class="mt-2 flex flex-wrap gap-2">
+          <button type="button" class="btn btn-sm" onclick={playNext}>Play now</button>
+          <button type="button" class="btn btn-sm btn-ghost" onclick={skipNext}>Skip</button>
+          <button type="button" class="btn btn-sm btn-ghost" onclick={cancelNext}>Cancel</button>
+        </div>
+      {:else}
+        <div class="flex items-center justify-between gap-2">
+          <p role="status" class="text-sm">Finding the next video…</p>
+          <button type="button" class="btn btn-sm btn-ghost" onclick={cancelNext}>Cancel</button>
+        </div>
+      {/if}
+    </div>
+  {/if}
+{/snippet}
+
+<section class={focusMode ? 'min-h-0 min-w-0' : 'min-w-0'} aria-label="Video player" bind:this={videoColumnEl}>
     {#if loadError}
       <div
         class="alert alert-error flex aspect-video items-center justify-center p-6 text-sm"
@@ -1152,8 +1366,34 @@
         <span>{loadError}</span>
       </div>
     {:else}
-      <div class={focusMode ? 'h-full min-h-0 overflow-hidden rounded-box bg-black shadow-2xl shadow-black/30' : 'aspect-video overflow-hidden rounded-box bg-black shadow-2xl shadow-black/30'}>
-        {#if !watchStateLoaded || streamChecking || hlsPreparing}
+      <div class={audioOnly ? 'relative min-h-24 rounded-box bg-black p-3' : focusMode ? 'h-full min-h-0 overflow-hidden rounded-box bg-black shadow-2xl shadow-black/30' : 'aspect-video overflow-hidden rounded-box bg-black shadow-2xl shadow-black/30'}>
+        {#if audioOnly}
+          {#if audioError}
+            <p role="alert" class="p-4 text-sm text-white">{audioError}</p>
+          {:else if audioPreparing || !audioSource || !watchStateLoaded}
+            <p role="status" class="p-4 text-sm text-white">Preparing audio playback…</p>
+          {:else}
+            {#key audioSource}
+              <VideoJs10AudioPlayer
+                bind:this={player}
+                src={audioSource}
+                startTime={handoff?.position ?? resumeTime}
+                autoplay={handoff?.playing ?? autoplayEnabled}
+                loop={repeatEnabled}
+                {preferences}
+                {segments}
+                onProgress={handlePlaybackProgress}
+                onPlay={handlePlaybackStarted}
+                onEnded={handlePlaybackEnded}
+                onError={() => {
+                  if (audioSource === streamUrl) useAudioRendition = true;
+                  else audioError = 'This audio stream could not be played.';
+                }}
+              />
+            {/key}
+          {/if}
+          {@render nextOverlay()}
+        {:else if !watchStateLoaded || streamChecking || hlsPreparing}
           <div class="grid h-full w-full place-items-center">
             <div class="text-center text-sm text-white/70">
               <span class="loading loading-spinner loading-md"></span>
@@ -1176,9 +1416,13 @@
               hls={hlsPlaybackUrl !== null}
               poster={posterUrl}
               tracks={captionTracks}
-              startTime={resumeTime}
+              startTime={handoff?.position ?? resumeTime}
+              {preferences}
+              {segments}
+              overlay={nextOverlay}
+              onPlay={handlePlaybackStarted}
               loop={repeatEnabled}
-              autoplay={autoplayEnabled}
+              autoplay={handoff?.playing ?? autoplayEnabled}
               repeatEnabled={repeatEnabled}
               shuffleEnabled={shuffleEnabled}
               focusAvailable={chatAvailable}
@@ -1199,6 +1443,14 @@
     {#if !focusMode}
     {#if detail}
       <h1 class="mt-4 text-xl font-bold tracking-tight text-base-content sm:text-2xl">{detail.title}</h1>
+      {#if captionTracksAvailable.length}
+        <div class="mt-3">
+          <button type="button" class="btn btn-sm" aria-expanded={transcriptOpen} onclick={() => transcriptOpen = !transcriptOpen}>Transcript</button>
+        </div>
+      {/if}
+      {#if transcriptOpen && captionTracksAvailable.length}
+        <Transcript tracks={captionTracksAvailable} seek={(seconds) => player?.seekTo(seconds)} />
+      {/if}
 
       <div class="mt-3 flex flex-wrap items-center justify-between gap-3">
           <div class="flex items-center gap-3">
@@ -1249,7 +1501,7 @@
             <button
               type="button"
               onclick={toggleWatched}
-              disabled={!watchStateLoaded || watchedBusy}
+              disabled={privateViewing || !watchStateLoaded || watchedBusy}
               aria-pressed={watched}
               title={watched ? 'Mark as unwatched' : 'Mark as watched'}
               class="btn btn-sm btn-neutral text-xs disabled:opacity-60"
@@ -1447,6 +1699,19 @@
               <VideoBookmarks mediaGuid={mediaGuid} positionSeconds={livePosition} onSeek={(seconds) => player?.seekTo(seconds)} />
               <VideoActions {mediaGuid} watchControls />
               {@render manageTags()}
+              <button type="button" class="btn btn-sm btn-neutral text-xs" aria-pressed={audioOnly} onclick={toggleAudioOnly}>
+                {#if audioOnly}<Video class="h-4 w-4" />{:else}<Headphones class="h-4 w-4" />{/if}
+                {audioOnly ? 'Return to video' : 'Audio only'}
+              </button>
+              <button type="button" class="btn btn-sm btn-neutral text-xs" onclick={copyTimestamp}>
+                <Link2 class="h-4 w-4" />
+                Copy timestamp link
+              </button>
+              <button type="button" class="btn btn-sm btn-neutral text-xs" aria-pressed={privateViewing} onclick={togglePrivateViewing}>
+                {#if privateViewing}<EyeOff class="h-4 w-4" />{:else}<Eye class="h-4 w-4" />{/if}
+                Private viewing {privateViewing ? 'on' : 'off'}
+              </button>
+              {#if shareStatus}<span role="status" class="text-xs">{shareStatus}</span>{/if}
             </div>
           {/snippet}
         </TargetTags>
@@ -1769,6 +2034,7 @@
             type="checkbox"
             class="toggle toggle-primary"
             bind:checked={autoplayEnabled}
+            onchange={(event) => { if (!event.currentTarget.checked) cancelNext(); }}
             aria-label="Autoplay"
             title="Autoplay - play the next video when this one ends"
           />

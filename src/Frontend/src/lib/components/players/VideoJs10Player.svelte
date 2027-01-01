@@ -11,7 +11,11 @@
 </script>
 
 <script lang="ts">
-  import { onMount, tick } from 'svelte';
+  import { onMount, tick, type Snippet } from 'svelte';
+  import type { VideoPlayerElement } from '@videojs/html/video';
+  import type { MediaAudioTrack } from '@videojs/html';
+  import { playbackDefaults, preferredTrack, type PlaybackPreferences } from '#lib/playbackPreferences.js';
+  import { attachTimeline, configureSeek, timelineTrack, type TimelineSegment } from './playbackControls.js';
   import type JASSUB from 'jassub';
   import type { HlsJsVideoElement } from '@videojs/html/media/hlsjs-video';
 
@@ -42,7 +46,11 @@
     onFocusToFullscreen = undefined,
     onProgress = undefined,
     onEnded = undefined,
-    onPlaybackStalled = undefined
+    onPlaybackStalled = undefined,
+    onPlay = undefined,
+    preferences = playbackDefaults,
+    segments = [],
+    overlay = undefined
   }: {
     src: string;
     hls?: boolean;
@@ -72,10 +80,24 @@
     onProgress?: (positionSeconds: number, durationSeconds: number | null) => void;
     onEnded?: () => void;
     onPlaybackStalled?: () => void;
+    onPlay?: () => void;
+    preferences?: PlaybackPreferences;
+    segments?: TimelineSegment[];
+    overlay?: Snippet;
   } = $props();
 
   // The custom elements touch browser globals at import time, so registration is client-only.
   let ready = $state(false);
+  let playerElement = $state<VideoPlayerElement>();
+  let captionSelected = false;
+  let audioSelected = false;
+  const customCaptions = $derived(
+    preferences.subtitleFont !== playbackDefaults.subtitleFont ||
+    preferences.subtitleColor !== playbackDefaults.subtitleColor ||
+    preferences.subtitleBackground !== playbackDefaults.subtitleBackground ||
+    preferences.subtitlePosition !== playbackDefaults.subtitlePosition ||
+    preferences.subtitleSize !== playbackDefaults.subtitleSize
+  );
   let startTimeApplied = false;
   let skinElement = $state<HTMLElement | null>(null);
   let videoElement = $state<PlayerVideo | null>(null);
@@ -149,6 +171,7 @@
     await Promise.all([
       import('@videojs/html/video/player'),
       import('@videojs/html/video/skin'),
+      import('@videojs/html/ui/time-slider-markers'),
       ...(hls ? [import('@videojs/html/media/hlsjs-video')] : [])
     ]);
     ready = true;
@@ -157,15 +180,24 @@
     addFocusModeControl();
     interceptFocusFullscreenHandoff();
     bindCaptionMenu();
+    if (skinElement?.shadowRoot) attachTimeline(skinElement.shadowRoot);
   }
 
   function bindCaptionMenu() {
     const video = videoElement;
     const tracks = video?.textTracks;
     if (!tracks) return;
-    const onChange = () => void syncAssRenderer();
+    const onChange = () => {
+      applyCaptionPosition();
+      void syncAssRenderer();
+    };
     tracks.addEventListener('change', onChange);
-    captionTracksChanged = () => tracks.removeEventListener('change', onChange);
+    tracks.addEventListener('addtrack', selectPreferredCaption);
+    captionTracksChanged = () => {
+      tracks.removeEventListener('change', onChange);
+      tracks.removeEventListener('addtrack', selectPreferredCaption);
+    };
+    selectPreferredCaption();
     void syncAssRenderer();
   }
 
@@ -213,7 +245,64 @@
 
   $effect(() => {
     tracks;
-    if (ready) void tick().then(syncAssRenderer);
+    preferences.subtitleLanguage;
+    if (ready) void tick().then(selectPreferredCaption);
+  });
+
+  function selectPreferredCaption() {
+    if (captionSelected || !videoElement) return;
+    const available = Array.from(videoElement.textTracks ?? [])
+      .filter((track) => track.kind === 'subtitles' || track.kind === 'captions');
+    const preferred = preferredTrack(available, preferences.subtitleLanguage, (track) => track.language);
+    if (!preferred) return;
+    captionSelected = true;
+    for (const track of available) track.mode = track === preferred ? 'showing' : 'disabled';
+    applyCaptionPosition();
+    void syncAssRenderer();
+  }
+
+  function applyCaptionPosition() {
+    const position = preferences.subtitlePosition;
+    if (position === 'auto' || !videoElement) return;
+    for (const track of Array.from(videoElement.textTracks ?? [])) {
+      if (track.mode !== 'showing') continue;
+      for (const cue of Array.from(track.activeCues ?? [])) {
+        if (cue instanceof VTTCue) {
+          cue.snapToLines = false;
+          cue.line = position === 'top' ? 8 : position === 'middle' ? 50 : 88;
+          cue.lineAlign = position === 'middle' ? 'center' : 'start';
+        }
+      }
+    }
+  }
+
+  $effect(() => {
+    const store = playerElement?.store;
+    const language = preferences.audioLanguage;
+    if (!store || !language) return;
+    const select = () => {
+      if (audioSelected) return;
+      const track = preferredTrack<MediaAudioTrack>(store.audioTrackList, language, (item) => item.language ?? '');
+      if (track) {
+        audioSelected = true;
+        store.selectAudioTrack(track.id);
+      }
+    };
+    const unsubscribe = store.subscribe(select);
+    select();
+    return unsubscribe;
+  });
+
+  $effect(() => {
+    const root = skinElement?.shadowRoot;
+    if (root) configureSeek(root, preferences);
+  });
+
+  $effect(() => {
+    const store = playerElement?.store;
+    if (!store || !segments.length) return;
+    const track = store.addTextTrack(timelineTrack(segments));
+    return () => store.removeTextTrack(track.id);
   });
 
   function addPlaybackModeControls() {
@@ -365,8 +454,17 @@
   }
 
   function reportProgress(event: Event) {
+    applyCaptionPosition();
     const video = event.currentTarget as PlayerVideo;
     onProgress?.(video.currentTime, videoDuration(video));
+  }
+
+  export function currentPosition() {
+    return videoElement?.currentTime ?? 0;
+  }
+
+  export function isPlaying() {
+    return !!videoElement && !videoElement.paused && !videoElement.ended;
   }
 
   export function seekTo(seconds: number, play = true) {
@@ -386,7 +484,7 @@
 </script>
 
 {#if ready}
-  <video-player class="block h-full w-full">
+  <video-player bind:this={playerElement} class="block h-full w-full">
     <video-skin
       bind:this={skinElement}
       class="block h-full w-full"
@@ -402,13 +500,20 @@
         preload="metadata"
         {loop}
         {autoplay}
-        class="h-full w-full"
+        class={customCaptions ? "archive-video h-full w-full" : "h-full w-full"}
+        style:--caption-font={preferences.subtitleFont}
+        style:--caption-size={`${preferences.subtitleSize}%`}
+        style:--caption-color={preferences.subtitleColor}
+        style:--caption-background={preferences.subtitleBackground}
         onloadedmetadata={applyStartTime}
         ontimeupdate={(event) => {
           reportProgress(event);
           watchForStall();
         }}
-        onplay={watchForStall}
+        onplay={() => {
+          onPlay?.();
+          watchForStall();
+        }}
         onwaiting={watchForStall}
         onplaying={() => {
           clearStallTimer();
@@ -430,13 +535,15 @@
         {#each tracks as track (track.src)}
           <track
             kind={track.kind ?? 'subtitles'}
-            src={track.renderer === 'jassub' ? (track.sourceUrl ?? track.src) : track.src}
+            src={track.renderer === 'jassub' && !customCaptions && !hls ? (track.sourceUrl ?? track.src) : track.src}
             srclang={track.srclang}
             label={track.label}
-            data-caption-renderer={track.renderer ?? 'native'}
+            data-caption-renderer={customCaptions || hls ? 'native' : (track.renderer ?? 'native')}
+            onload={applyCaptionPosition}
           />
         {/each}
       </svelte:element>
+      {@render overlay?.()}
     </video-skin>
   </video-player>
 {:else}
@@ -444,3 +551,19 @@
     <span class="loading loading-spinner loading-md"></span>
   </div>
 {/if}
+
+
+<style>
+  :global(.archive-video::cue) {
+    font-family: var(--caption-font);
+    font-size: var(--caption-size);
+    color: var(--caption-color);
+    background-color: var(--caption-background);
+  }
+  :global(hlsjs-video.archive-video::part(video)::cue) {
+    font-family: var(--caption-font);
+    font-size: var(--caption-size);
+    color: var(--caption-color);
+    background-color: var(--caption-background);
+  }
+</style>
