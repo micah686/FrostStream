@@ -15,7 +15,7 @@
   import type { VideoPlayerElement } from '@videojs/html/video';
   import type { MediaAudioTrack } from '@videojs/html';
   import { playbackDefaults, preferredTrack, type PlaybackPreferences } from '#lib/playbackPreferences.js';
-  import { attachTimeline, configureSeek, timelineTrack, type TimelineSegment } from './playbackControls.js';
+  import { attachTimeline, chapterTrack, configureSeek, timelineTrack, type TimelineSegment } from './playbackControls.js';
   import type JASSUB from 'jassub';
   import type { HlsJsVideoElement } from '@videojs/html/media/hlsjs-video';
 
@@ -301,8 +301,12 @@
   $effect(() => {
     const store = playerElement?.store;
     if (!store || !segments.length) return;
-    const track = store.addTextTrack(timelineTrack(segments));
-    return () => store.removeTextTrack(track.id);
+    const chapters = store.addTextTrack(chapterTrack(segments));
+    const markers = store.addTextTrack(timelineTrack(segments.filter((segment) => segment.sponsor)));
+    return () => {
+      store.removeTextTrack(chapters.id);
+      store.removeTextTrack(markers.id);
+    };
   });
 
   function addPlaybackModeControls() {

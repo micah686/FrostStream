@@ -19,6 +19,7 @@
     Headphones,
     Heart,
     Link2,
+    ListVideo,
     Pencil,
     Search,
     ThumbsDown,
@@ -205,6 +206,7 @@
   const preferences = $derived(browser ? readPlaybackPreferences(page.data.user.subject) : playbackDefaults);
   let privateViewing = $state(browser && sessionStorage.getItem('froststream:private-viewing') === 'true');
   let transcriptOpen = $state(false);
+  let chaptersOpen = $state(false);
   let shareStatus = $state('');
   let audioOnly = $state(false);
   let originalIsAudio = $state(false);
@@ -220,9 +222,11 @@
   let nextRequest = 0;
   const skippedNext = new Set<string>();
   let lastSkippedEnd = -1;
+  let chosenSponsorChapter: TimelineSegment | null = null;
   const segments = $derived.by((): TimelineSegment[] => {
-    // Technical metadata describes the current archive. Avoid seeking by its offsets on a pinned copy.
-    if (selectedVersion || selectedStorage) return [];
+    // Technical metadata is shared across copies. Use it only for the newest archived version.
+    if (selectedStorage && selectedStorage !== latestVersion?.storageKey ||
+        selectedVersion && selectedVersion !== String(latestVersion?.versionNum)) return [];
     return (technical?.chapters ?? []).flatMap((chapter) => {
       const start = ticksToSeconds(chapter.startTicks);
       const end = ticksToSeconds(chapter.endTicks);
@@ -539,6 +543,10 @@
     const query = params.toString();
     return `/api/media/stream/${mediaGuid}/index.m3u8${query ? `?${query}` : ''}`;
   });
+  const latestVersion = $derived(versions.reduce<MetadataVersion | null>(
+    (latest, version) => !latest || version.versionNum > latest.versionNum ? version : latest,
+    null
+  ));
   // Distinct storage keys across all versions, newest version first.
   const storageOptions = $derived.by((): MediaVersionOption[] => {
     const seen = new Set<string>();
@@ -715,6 +723,8 @@
     lastSkippedEnd = -1;
     shareStatus = '';
     transcriptOpen = false;
+    chaptersOpen = false;
+    chosenSponsorChapter = null;
     watchState = null;
     watchStateLoaded = false;
     likeState = null;
@@ -828,9 +838,7 @@
       versions = response.versions ?? [];
       // Default to the storage that holds the latest version, matching the previous
       // "resolve latest" playback behaviour.
-      const latest = versions.reduce<MetadataVersion | null>((best, version) => best === null || version.versionNum > best.versionNum ? version : best, null);
-
-      selectedStorage = latest?.storageKey ?? '';
+      selectedStorage = latestVersion?.storageKey ?? '';
     } catch {
       versions = [];
       selectedStorage = '';
@@ -875,9 +883,12 @@
 
   function handlePlaybackProgress(positionSeconds: number, durationSeconds: number | null) {
     livePosition = positionSeconds;
+    if (chosenSponsorChapter && (positionSeconds < chosenSponsorChapter.start - 0.05 || positionSeconds >= chosenSponsorChapter.end)) {
+      chosenSponsorChapter = null;
+    }
     if (preferences.skipSponsors && player?.isPlaying()) {
       if (positionSeconds < lastSkippedEnd - 0.5 || positionSeconds >= lastSkippedEnd + 0.5) lastSkippedEnd = -1;
-      const segment = segments.find((item) => item.skippable && item.end !== lastSkippedEnd &&
+      const segment = segments.find((item) => item.skippable && item !== chosenSponsorChapter && item.end !== lastSkippedEnd &&
         positionSeconds >= item.start && positionSeconds < item.end && item.end - item.start >= 0.15);
       if (segment) {
         lastSkippedEnd = segment.end;
@@ -1203,8 +1214,10 @@
     return ticks && ticks > 0 ? ticks / 10_000_000 : 0;
   }
 
-  function seekToChapter(startTicks: number) {
-    player?.seekTo(ticksToSeconds(startTicks), true);
+  function seekToChapter(seconds: number) {
+    // An explicit chapter selection takes precedence over automatic skipping for that section.
+    chosenSponsorChapter = segments.find((segment) => segment.start === seconds && segment.skippable) ?? null;
+    player?.seekTo(seconds);
   }
 
   function formatBitRate(bps: number | null | undefined): string | null {
@@ -1699,6 +1712,12 @@
               <VideoBookmarks mediaGuid={mediaGuid} positionSeconds={livePosition} onSeek={(seconds) => player?.seekTo(seconds)} />
               <VideoActions {mediaGuid} watchControls />
               {@render manageTags()}
+              {#if segments.length}
+                <button type="button" class="btn btn-sm btn-neutral text-xs" aria-expanded={chaptersOpen} onclick={() => chaptersOpen = !chaptersOpen}>
+                  <ListVideo class="h-4 w-4" />
+                  Chapters
+                </button>
+              {/if}
               <button type="button" class="btn btn-sm btn-neutral text-xs" aria-pressed={audioOnly} onclick={toggleAudioOnly}>
                 {#if audioOnly}<Video class="h-4 w-4" />{:else}<Headphones class="h-4 w-4" />{/if}
                 {audioOnly ? 'Return to video' : 'Audio only'}
@@ -1713,6 +1732,25 @@
               </button>
               {#if shareStatus}<span role="status" class="text-xs">{shareStatus}</span>{/if}
             </div>
+            {#if chaptersOpen && segments.length}
+              <section class="rounded-box border border-base-300 p-2" aria-label="Chapters">
+                <ol class="max-h-72 space-y-1 overflow-auto">
+                  {#each segments as chapter}
+                    <li>
+                      <button
+                        type="button"
+                        class="btn btn-sm btn-ghost h-auto min-h-9 w-full justify-start gap-3 px-3 py-1.5 text-left"
+                        onclick={() => seekToChapter(chapter.start)}
+                        disabled={!player}
+                      >
+                        <span class="w-16 shrink-0 font-mono text-xs tabular-nums text-base-content/70">{formatDuration(Math.floor(chapter.start)) ?? '0:00'}</span>
+                        <span>{chapter.title}</span>
+                      </button>
+                    </li>
+                  {/each}
+                </ol>
+              </section>
+            {/if}
           {/snippet}
         </TargetTags>
       {/key}
@@ -1926,7 +1964,7 @@
                             type="button"
                             class="w-16 shrink-0 rounded text-left font-mono text-xs leading-6 text-primary transition hover:text-primary hover:underline focus:outline-none focus:ring-2 focus:ring-primary/60"
                             title={`Jump to ${formatTicks(chapter.startTicks) ?? '0:00'}`}
-                            onclick={() => seekToChapter(chapter.startTicks)}
+                            onclick={() => seekToChapter(ticksToSeconds(chapter.startTicks))}
                         >
                           {formatTicks(chapter.startTicks) ?? '0:00'}
                         </button>

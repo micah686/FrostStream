@@ -227,7 +227,8 @@ test('renders archived captions as a transcript and applies separate seek interv
   await page.goto('/watch/one');
   await expect(page.locator('media-seek-button[seconds="-7"]').first()).toBeAttached();
   await expect(page.locator('media-seek-button[seconds="24"]').first()).toBeAttached();
-  await expect(page.locator('media-time-slider-markers > div')).toHaveCount(2);
+  await expect(page.locator('media-time-slider-chapters > .media-time-slider-chapter')).toHaveCount(4);
+  await expect(page.locator('media-time-slider-markers > div')).toHaveCount(1);
   await expect.poll(() => page.locator('video').evaluate(video => (video as HTMLVideoElement).textTracks[0]?.mode)).toBe('showing');
   await page.getByRole('button', { name: 'Transcript', exact: true }).click();
   const transcript = page.getByRole('region', { name: 'Transcript' });
@@ -242,12 +243,19 @@ test('skips archived sponsor ranges and copies the current FrostStream timestamp
   await page.addInitScript(() => {
     localStorage.setItem('froststream:playback-preferences:tester', '{"skipSponsors":true}');
   });
-  await page.route('**/api/media/watch/one', route => serveSilentMedia(route));
+  await page.route('**/api/metadata/one/versions', route => route.fulfill({
+    json: { versions: [{ versionNum: 2, storageKey: 'default' }, { versionNum: 1, storageKey: 'default' }] }
+  }));
+  await page.route('**/api/media/watch/one?**', route => serveSilentMedia(route));
   await page.route('**/api/metadata/one/technical', route => route.fulfill({
     json: { streams: [], chapters: [{ title: '[SponsorBlock]: Sponsor', startTicks: 50000000, endTicks: 100000000 }] }
   }));
   await page.goto('/watch/one?t=6');
-  await expect(page.locator('media-time-slider-markers > div')).toHaveCount(1);
+  const markers = page.locator('media-time-slider-markers > div');
+  await expect(markers).toHaveCount(1);
+  const slider = page.locator('media-time-slider');
+  await slider.focus();
+  await expect(page.locator('media-time-slider-chapter-title')).toHaveText('[SponsorBlock]: Sponsor');
   const video = page.locator('video');
   await video.evaluate(element => (element as HTMLVideoElement).play());
   await expect.poll(() => video.evaluate(element => (element as HTMLVideoElement).currentTime)).toBeGreaterThanOrEqual(10);
@@ -256,6 +264,24 @@ test('skips archived sponsor ranges and copies the current FrostStream timestamp
   const link = await page.evaluate(() => navigator.clipboard.readText());
   expect(new URL(link).pathname).toBe('/watch/one');
   expect(Number(new URL(link).searchParams.get('t'))).toBeGreaterThanOrEqual(10);
+
+  const actions = page.getByRole('group', { name: 'Personal video actions' });
+  await actions.getByRole('button', { name: 'Chapters', exact: true }).click();
+  const chapters = page.getByRole('region', { name: 'Chapters', exact: true });
+  await expect(chapters).toBeVisible();
+  const actionsBox = (await actions.boundingBox())!;
+  expect((await chapters.boundingBox())!.y).toBeGreaterThanOrEqual(actionsBox.y + actionsBox.height);
+  await chapters.getByRole('button', { name: '0:05 [SponsorBlock]: Sponsor' }).click();
+  await expect.poll(() => video.evaluate(element => Math.floor((element as HTMLVideoElement).currentTime))).toBe(5);
+  await video.evaluate(element => (element as HTMLVideoElement).pause());
+
+  const version = page.getByRole('button', { name: /^Version/ });
+  await version.click();
+  await page.getByRole('menuitemradio', { name: 'Version 1' }).click();
+  await expect(markers).toHaveCount(0);
+  await version.click();
+  await page.getByRole('menuitemradio', { name: 'Version 2' }).click();
+  await expect(markers).toHaveCount(1);
 });
 
 test('skips an Up Next candidate and advances after the renewed countdown', async ({ page }) => {

@@ -48,6 +48,17 @@ export function attachTimeline(root: ShadowRoot) {
   root.append(style);
 }
 
+export function chapterTrack(segments: TimelineSegment[]) {
+  return {
+    kind: 'chapters' as const,
+    cues: segments.map(({ start, end, title }) => ({
+      startTime: start,
+      endTime: end > start ? end : undefined,
+      text: title
+    }))
+  };
+}
+
 export function timelineTrack(segments: TimelineSegment[]) {
   return {
     kind: 'metadata' as const,
