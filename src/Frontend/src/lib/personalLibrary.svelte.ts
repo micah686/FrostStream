@@ -5,7 +5,7 @@ export const ruleFields = ['title', 'creator', 'handle', 'platform'] as const;
 export type RuleField = (typeof ruleFields)[number];
 export const playlistIcons = { list: 'List', star: 'Star', music: 'Music', film: 'Film', heart: 'Heart' };
 export type PlaylistIcon = keyof typeof playlistIcons;
-export type EntryKind = 'pin' | 'dismiss' | 'bookmark' | 'visibility' | 'playlist' | 'follow' | 'alias';
+export type EntryKind = 'pin' | 'dismiss' | 'bookmark' | 'visibility' | 'playlist' | 'follow' | 'alias' | 'schedule';
 
 export interface LibraryEntry {
   kind: EntryKind;
@@ -18,6 +18,7 @@ export interface LibraryEntry {
   mediaGuid?: string;
   seconds?: number;
   createdAt?: string;
+  scheduledFor?: number;
 }
 
 export interface LibraryChange {

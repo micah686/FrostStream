@@ -241,6 +241,65 @@ public sealed class CoreRepositoryPersistenceTests
     });
 
     [Test]
+    public Task Pulse_Separates_Profiles_And_Deduplicates_Activity_And_Tags() => Both(async f =>
+    {
+        var media = await f.SeedMetadata();
+        var account = (await new MetadataReadService(f.Database).GetDetailAsync(media))!.Account.AccountId;
+        var pulse = new PulseReadModel(f.Database);
+        const long from = 1_767_225_600; // 2026-01-01, Thursday, 00:00 UTC
+        const long hour = from + 3600;
+        var sample = new ViewingActivitySample(Guid.NewGuid(), Guid.NewGuid(), hour, 8, 14, true);
+        await pulse.RecordAsync(new("alice", media, sample));
+        await pulse.RecordAsync(new("alice", media, sample));
+        await pulse.RecordAsync(new("bob", media, sample with { WatchedSeconds = 4, SponsorSeconds = 0, Completed = false }));
+
+        var sqlite = f.Database.Provider == PersistenceProvider.Sqlite;
+        var prefix = sqlite ? "metadata_" : "metadata.";
+        await using (var command = f.Database.CreateCommand($"""
+            INSERT INTO {prefix}personal_tags (owner_subject, tag_id, name, name_key, color)
+            VALUES ('alice', 'tag', 'Science', 'science', '#112233');
+            INSERT INTO {prefix}personal_tag_videos (owner_subject, tag_id, media_guid)
+            VALUES ('alice', 'tag', @media);
+            INSERT INTO {prefix}personal_tag_channels (owner_subject, tag_id, account_id)
+            VALUES ('alice', 'tag', @account);
+            INSERT INTO {prefix}personal_library (owner_subject, kind, entry_id, payload)
+            VALUES ('alice', 'follow', @accountId, @empty), ('alice', 'schedule', 'one', @schedule),
+                   ('alice', 'schedule', 'future', @future);
+            """))
+        {
+            command.Parameters.AddWithValue("media", media);
+            command.Parameters.AddWithValue("account", account);
+            command.Parameters.AddWithValue("accountId", account.ToString(System.Globalization.CultureInfo.InvariantCulture));
+            command.Parameters.AddWithValue("empty", "{}");
+            command.Parameters.AddWithValue("schedule", System.Text.Json.JsonSerializer.Serialize(
+                new PersonalLibraryEntry("schedule", "one", MediaGuid: media, ScheduledFor: hour - 1)));
+            command.Parameters.AddWithValue("future", System.Text.Json.JsonSerializer.Serialize(
+                new PersonalLibraryEntry("schedule", "future", MediaGuid: media, ScheduledFor: hour + 7200)));
+            await command.ExecuteNonQueryAsync();
+        }
+
+        var personal = await pulse.ReadAsync(new("alice", from, hour + 60, false));
+        personal.WatchedSeconds.ShouldBe(8);
+        personal.SponsorSeconds.ShouldBe(14);
+        personal.Videos.ShouldBe(1);
+        personal.Completed.ShouldBe(1);
+        personal.EngagedSubscriptions.ShouldBe(1);
+        personal.Scheduled.ShouldBe(1);
+        personal.CompletedSchedules.ShouldBe(1);
+        personal.Tags.Single().Seconds.ShouldBe(8);
+        personal.TopVideos.Single().Id.ShouldBe(media.ToString());
+        personal.Heatmap[3 * 24 + 1].ShouldBe(8);
+        personal.Trend.Single().Seconds.ShouldBe(8);
+        personal.SessionDurations[0].ShouldBe(1);
+        personal.Profiles.ShouldBeEmpty();
+
+        var combined = await pulse.ReadAsync(new(null, from, hour + 60, true));
+        combined.WatchedSeconds.ShouldBe(12);
+        combined.SessionDurations[0].ShouldBe(2);
+        combined.Profiles.Select(profile => profile.Subject).ShouldBe(["alice", "bob"]);
+    });
+
+    [Test]
     public Task Statistics_Atomic_Increments_Latest_Hydration_And_UTC_Buckets_Are_Portable() => Both(async f =>
     {
         var media = await f.SeedMetadata();

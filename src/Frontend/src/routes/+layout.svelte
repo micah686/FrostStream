@@ -11,6 +11,7 @@
   import { searchMedia, type SearchHit } from '#lib/api/search.js';
   import { accentFor, formatDuration, initialsFor } from '#lib/media.js';
   import {
+    Activity,
     ClipboardList,
     Cog,
     Download,
@@ -40,7 +41,8 @@
   let { children, data } = $props();
 
   const primaryNavigation: NavItem[] = [
-    { label: 'Home', icon: House, href: '/' }
+    { label: 'Home', icon: House, href: '/' },
+    { label: 'Pulse', icon: Activity, href: '/pulse' }
   ];
 
   const libraryNavigation: NavItem[] = [

@@ -43,20 +43,6 @@ Features marked Partial in the master column remain here because only related fu
 | ARC-10 | Protected media | ❌ | ✅ | Yes | - |
 | ARC-11 | Subtitle-only retrieval | Partial | ✅ | Yes | - |
 | ARC-16 | Adaptive creator checks | Partial | ✅ | Yes | - |
-| STA-01 | Personal viewing dashboard | Partial | ✅ | Yes | - |
-| STA-02 | Actual time spent watching | Partial | ✅ | Yes | - |
-| STA-03 | Viewing activity heatmap by weekday and hour | ❌ | ✅ | Yes | - |
-| STA-04 | Most-watched channels | Partial | ✅ | Yes | - |
-| STA-05 | Most-watched videos | Partial | ✅ | Yes | - |
-| STA-06 | Most-watched personal tags | ❌ | ✅ | Yes | - |
-| STA-07 | Viewing duration distribution | ❌ | ✅ | Yes | - |
-| STA-08 | Video completion rates | Partial | ✅ | Yes | - |
-| STA-09 | Subscription engagement percentage | ❌ | ✅ | Yes | - |
-| STA-10 | Followed channels rarely watched | ❌ | ✅ | Yes | - |
-| STA-11 | Scheduled viewing completion rate | ❌ | ✅ | Yes | - |
-| STA-12 | Time saved through SponsorBlock | ❌ | ✅ | Yes | - |
-| STA-13 | Viewing trends over time | Partial | ✅ | Yes | - |
-| STA-14 | Combined and individual user statistics | Partial | ✅ | Yes | - |
 | USR-01 | Public video sharing | ❌ | ✅ | Yes | - |
 | USR-02 | Public playlist sharing | ❌ | ✅ | Yes | - |
 | USR-03 | Public link management | ❌ | ✅ | Yes | - |
@@ -157,6 +143,20 @@ Features marked Partial in the master column remain here because only related fu
 | PLY-21 | Subtitle appearance preferences | Partial | ✅ | Yes | ✅ |
 | PLY-25 | Timestamp sharing controls | Partial | ✅ | Yes | ✅ |
 | PLY-26 | Private viewing mode | ❌ | ✅ | Yes | ✅ |
+| STA-01 | Personal viewing dashboard | Partial | ✅ | Yes | ✅ |
+| STA-02 | Actual time spent watching | Partial | ✅ | Yes | ✅ |
+| STA-03 | Viewing activity heatmap by weekday and hour | ❌ | ✅ | Yes | ✅ |
+| STA-04 | Most-watched channels | Partial | ✅ | Yes | ✅ |
+| STA-05 | Most-watched videos | Partial | ✅ | Yes | ✅ |
+| STA-06 | Most-watched personal tags | ❌ | ✅ | Yes | ✅ |
+| STA-07 | Viewing duration distribution | ❌ | ✅ | Yes | ✅ |
+| STA-08 | Video completion rates | Partial | ✅ | Yes | ✅ |
+| STA-09 | Subscription engagement percentage | ❌ | ✅ | Yes | ✅ |
+| STA-10 | Followed channels rarely watched | ❌ | ✅ | Yes | ✅ |
+| STA-11 | Scheduled viewing completion rate | ❌ | ✅ | Yes | ✅ |
+| STA-12 | Time saved through SponsorBlock | ❌ | ✅ | Yes | ✅ |
+| STA-13 | Viewing trends over time | Partial | ✅ | Yes | ✅ |
+| STA-14 | Combined and individual user statistics | Partial | ✅ | Yes | ✅ |
 
 
 ## Features present in FrostStream master

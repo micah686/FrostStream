@@ -49,7 +49,8 @@ internal static class SqliteSchemaMigrations
                  ON jobs_collection_worker_leases(worker_id, released_at, expires_at);
              """),
          new(7, "Persist personal tags and rules", PersonalTagSchema.CreateSql(PersistenceProvider.Sqlite)),
-         new(8, "Persist personal library settings", PersonalLibrarySchema.CreateSql(PersistenceProvider.Sqlite))];
+         new(8, "Persist personal library settings", PersonalLibrarySchema.CreateSql(PersistenceProvider.Sqlite)),
+         new(9, "Record viewing activity", ViewingActivitySchema.CreateSql(PersistenceProvider.Sqlite))];
 
     /// <summary>Explicit rebuild descriptions must supply the full new table DDL and recreate all indexes/triggers.</summary>
     public static string Rebuild(string table, IReadOnlyList<string> preservedColumns, string createReplacementSql,

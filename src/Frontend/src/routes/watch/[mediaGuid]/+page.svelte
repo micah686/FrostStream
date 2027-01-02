@@ -1,12 +1,14 @@
 <script lang="ts">
   import { channelDisplayName, personalFilter } from '#lib/personalLibrary.svelte.js';
   import VideoActions from '#lib/components/personalLibrary/VideoActions.svelte';
+  import { ViewingActivity } from '#lib/viewingActivity.js';
+  import ScheduleViewing from '#lib/components/watch/ScheduleViewing.svelte';
   import VideoBookmarks from '#lib/components/personalLibrary/VideoBookmarks.svelte';
   import TargetTags from '#lib/components/tags/TargetTags.svelte';
   import { requiresLogin } from '#lib/frontendAccess.js';
   import { page } from '$app/state';
   import { tick, untrack } from 'svelte';
-  import { goto } from '$app/navigation';
+  import { beforeNavigate, goto } from '$app/navigation';
   import { browser } from '$app/env';
   import {
     ChevronDown,
@@ -204,6 +206,18 @@
   let technical = $state<Technical | null>(null);
   let technicalError = $state<string | null>(null);
   const preferences = $derived(browser ? readPlaybackPreferences(page.data.user.subject) : playbackDefaults);
+  let viewingActivity: ViewingActivity | undefined;
+
+  function interruptViewingActivity() {
+    viewingActivity?.interrupt();
+  }
+
+  beforeNavigate(interruptViewingActivity);
+
+  function observeViewingActivity(position: number, rate: number) {
+    if (!privateViewing) viewingActivity?.observe(position, rate);
+  }
+
   let privateViewing = $state(browser && sessionStorage.getItem('froststream:private-viewing') === 'true');
   let transcriptOpen = $state(false);
   let chaptersOpen = $state(false);
@@ -653,6 +667,7 @@
   });
 
   function togglePrivateViewing() {
+    interruptViewingActivity();
     privateViewing = !privateViewing;
     sessionStorage.setItem('froststream:private-viewing', String(privateViewing));
     if (!privateViewing) void loadWatchState(mediaGuid);
@@ -705,6 +720,8 @@
   }
 
   async function loadAll(guid: string) {
+    interruptViewingActivity();
+    viewingActivity = new ViewingActivity(guid);
     detail = null;
     captionTracksAvailable = [];
     loadError = null;
@@ -892,6 +909,7 @@
         positionSeconds >= item.start && positionSeconds < item.end && item.end - item.start >= 0.15);
       if (segment) {
         lastSkippedEnd = segment.end;
+        if (!privateViewing) viewingActivity?.skip(segment.end - positionSeconds);
         player.seekTo(segment.end, false);
         return;
       }
@@ -923,6 +941,7 @@
     const guid = mediaGuid;
     const duration = watchState?.durationSeconds ?? detail?.durationSeconds ?? null;
     if (!privateViewing) {
+      viewingActivity?.complete();
       updateWatchState(guid, { positionSeconds: duration, durationSeconds: duration, completed: true })
         .then((state) => {
           if (guid === mediaGuid && !privateViewing) watchState = state;
@@ -1331,6 +1350,8 @@
   }
 </script>
 
+<svelte:window onpagehide={interruptViewingActivity} />
+
 <svelte:head>
   <title>{detail ? `${detail.title} · FrostStream` : 'Watch · FrostStream'}</title>
 </svelte:head>
@@ -1395,6 +1416,8 @@
                 loop={repeatEnabled}
                 {preferences}
                 {segments}
+                onActivity={observeViewingActivity}
+                onActivityInterrupted={interruptViewingActivity}
                 onProgress={handlePlaybackProgress}
                 onPlay={handlePlaybackStarted}
                 onEnded={handlePlaybackEnded}
@@ -1444,6 +1467,8 @@
               onToggleShuffle={toggleShuffle}
               onToggleFocus={toggleFocusMode}
               onFocusToFullscreen={exitFocusModeForPlayerFullscreen}
+              onActivity={observeViewingActivity}
+              onActivityInterrupted={interruptViewingActivity}
               onProgress={handlePlaybackProgress}
               onEnded={handlePlaybackEnded}
               onPlaybackStalled={prepareCompatibleStream}
@@ -1709,6 +1734,7 @@
         <TargetTags target="videos" id={detail.mediaGuid}>
           {#snippet actionRow(manageTags)}
             <div class="flex flex-wrap items-center gap-2 sm:justify-end" role="group" aria-label="Personal video actions">
+              <ScheduleViewing {mediaGuid} title={detail?.title ?? 'Scheduled video'} />
               <VideoBookmarks mediaGuid={mediaGuid} positionSeconds={livePosition} onSeek={(seconds) => player?.seekTo(seconds)} />
               <VideoActions {mediaGuid} watchControls />
               {@render manageTags()}

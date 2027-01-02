@@ -55,7 +55,7 @@ public sealed class PersonalLibraryController(
             .Select(x => x.Entry.Kind switch
             {
                 "pin" or "dismiss" => Guid.Parse(x.Entry.Id),
-                "bookmark" => x.Entry.MediaGuid!.Value,
+                "bookmark" or "schedule" => x.Entry.MediaGuid!.Value,
                 _ => Guid.Empty
             }).Where(id => id != Guid.Empty).Distinct();
 
@@ -98,7 +98,7 @@ public sealed class PersonalLibraryController(
         var validId = entry.Kind switch
         {
             "follow" or "alias" => long.TryParse(entry.Id, out var id) && id > 0,
-            "pin" or "dismiss" or "bookmark" or "visibility" or "playlist" =>
+            "pin" or "dismiss" or "bookmark" or "visibility" or "playlist" or "schedule" =>
                 Guid.TryParse(entry.Id, out var guid) && guid != Guid.Empty,
             _ => false
         };
@@ -115,6 +115,8 @@ public sealed class PersonalLibraryController(
             "alias" => !string.IsNullOrWhiteSpace(entry.Name),
             "bookmark" => !string.IsNullOrWhiteSpace(entry.Name) && entry.MediaGuid is { } media &&
                 media != Guid.Empty && entry.Seconds is >= 0 and <= int.MaxValue,
+            "schedule" => entry.MediaGuid is { } target && target != Guid.Empty &&
+                entry.ScheduledFor is { } due && due > DateTimeOffset.UtcNow.ToUnixTimeSeconds() && due <= 253402300799L,
             "visibility" => validRule,
             "playlist" => (entry.Field is null && entry.Pattern is null || validRule) &&
                 entry.Icon is "list" or "star" or "music" or "film" or "heart" &&

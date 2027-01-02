@@ -45,6 +45,8 @@
     onToggleFocus = undefined,
     onFocusToFullscreen = undefined,
     onProgress = undefined,
+    onActivity = undefined,
+    onActivityInterrupted = undefined,
     onEnded = undefined,
     onPlaybackStalled = undefined,
     onPlay = undefined,
@@ -77,6 +79,8 @@
     onToggleFocus?: () => void;
     /** Releases a parent-owned focus fullscreen before this player claims normal fullscreen. */
     onFocusToFullscreen?: () => Promise<void>;
+    onActivity?: (position: number, rate: number) => void;
+    onActivityInterrupted?: () => void;
     onProgress?: (positionSeconds: number, durationSeconds: number | null) => void;
     onEnded?: () => void;
     onPlaybackStalled?: () => void;
@@ -511,6 +515,10 @@
         style:--caption-background={preferences.subtitleBackground}
         onloadedmetadata={applyStartTime}
         ontimeupdate={(event) => {
+          const video = event.currentTarget as PlayerVideo;
+          if (!video.paused && !video.ended && !video.seeking) {
+            onActivity?.(video.currentTime, video.playbackRate);
+          }
           reportProgress(event);
           watchForStall();
         }}
@@ -518,7 +526,12 @@
           onPlay?.();
           watchForStall();
         }}
-        onwaiting={watchForStall}
+        onwaiting={() => {
+          onActivityInterrupted?.();
+          watchForStall();
+        }}
+        onseeking={() => onActivityInterrupted?.()}
+        onratechange={() => onActivityInterrupted?.()}
         onplaying={() => {
           clearStallTimer();
           startProgressLoop();
@@ -526,11 +539,13 @@
         onerror={() => onPlaybackStalled?.()}
         onseeked={reportProgress}
         onpause={(event) => {
+          onActivityInterrupted?.();
           stopProgressLoop();
           clearStallTimer();
           reportProgress(event);
         }}
         onended={() => {
+          onActivityInterrupted?.();
           stopProgressLoop();
           clearStallTimer();
           onEnded?.();

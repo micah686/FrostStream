@@ -88,6 +88,8 @@ internal sealed class PostgresSchemaInitializer(NpgsqlDataSource source) : IAppl
         command.ExecuteNonQuery();
         command.CommandText = PersonalLibrarySchema.CreateSql(PersistenceProvider.Postgres);
         command.ExecuteNonQuery();
+        command.CommandText = ViewingActivitySchema.CreateSql(PersistenceProvider.Postgres);
+        command.ExecuteNonQuery();
         cancellationToken.ThrowIfCancellationRequested(); transaction.Commit();
     }
 }

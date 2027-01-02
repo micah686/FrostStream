@@ -3,14 +3,11 @@
   import { channelDisplayName, personalFilter, personalLibrary } from '#lib/personalLibrary.svelte.js';
   import type { MediaCard } from '#lib/api/watchState.js';
   import {
-    Camera,
     ChevronRight,
     Clock,
-    Globe,
     Play
   } from '@lucide/svelte';
-  import { accentFor, formatBytes, formatDuration, formatRelativeDate, initialsFor } from '#lib/media.js';
-  import { getGlobalStatistics, type StatisticsOverview } from '#lib/api/statistics.js';
+  import { accentFor, formatDuration, formatRelativeDate, initialsFor } from '#lib/media.js';
   import { listInProgress } from '#lib/api/watchState.js';
 
   interface ContinueCard {
@@ -27,21 +24,10 @@
 
   let continueCards = $state<ContinueCard[]>([]);
   let continueLoading = $state(true);
-  let overview = $state<StatisticsOverview | null>(null);
 
   onMount(() => {
     void loadContinueWatching();
-    void loadOverview();
   });
-
-  async function loadOverview() {
-    try {
-      overview = await getGlobalStatistics();
-    } catch {
-      // The overview cards are secondary; continue watching remains the primary page content.
-      overview = null;
-    }
-  }
 
   async function loadContinueWatching() {
     try {
@@ -198,22 +184,4 @@
       {/each}
     </div>
   {/if}
-</section>
-
-<section class="mt-10 grid gap-4 md:grid-cols-3" aria-label="Library overview">
-  <div class="rounded-box border-[length:var(--border)] border-base-300/80 bg-base-200/40 p-5">
-    <Camera class="h-5 w-5 text-primary" />
-    <p class="mt-4 text-2xl font-bold text-base-content">{overview?.inventory.totalMedia.toLocaleString() ?? '-'}</p>
-    <p class="mt-1 text-xs text-base-content/50">Videos in your library</p>
-  </div>
-  <div class="rounded-box border-[length:var(--border)] border-base-300/80 bg-base-200/40 p-5">
-    <Globe class="h-5 w-5 text-secondary" />
-    <p class="mt-4 text-2xl font-bold text-base-content">{overview?.inventory.totalChannels.toLocaleString() ?? '-'}</p>
-    <p class="mt-1 text-xs text-base-content/50">Channels followed</p>
-  </div>
-  <div class="rounded-box border-[length:var(--border)] border-base-300/80 bg-base-200/40 p-5">
-    <Clock class="h-5 w-5 text-success" />
-    <p class="mt-4 text-2xl font-bold text-base-content">{overview ? formatBytes(overview.inventory.totalBytes) : '-'}</p>
-    <p class="mt-1 text-xs text-base-content/50">Ready to watch offline</p>
-  </div>
 </section>

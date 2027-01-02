@@ -19,6 +19,8 @@
     onEnded,
     onPlay,
     onProgress,
+    onActivity,
+    onActivityInterrupted,
     onError,
     startTime = null,
     loop = false,
@@ -32,6 +34,8 @@
     onNextTrack?: () => void;
     onEnded?: () => void;
     onPlay?: () => void;
+    onActivity?: (position: number, rate: number) => void;
+    onActivityInterrupted?: () => void;
     onProgress?: (seconds: number, duration: number | null) => void;
     onError?: () => void;
     startTime?: number | null;
@@ -217,10 +221,24 @@
           initialSeekApplied = true;
         }}
         onplay={() => onPlay?.()}
-        ontimeupdate={reportProgress}
+        ontimeupdate={() => {
+          if (audio && !audio.paused && !audio.ended && !audio.seeking) {
+            onActivity?.(audio.currentTime, audio.playbackRate);
+          }
+          reportProgress();
+        }}
+        onwaiting={() => onActivityInterrupted?.()}
+        onseeking={() => onActivityInterrupted?.()}
+        onratechange={() => onActivityInterrupted?.()}
         onseeked={reportProgress}
-        onpause={reportProgress}
-        onended={() => onEnded?.()}
+        onpause={() => {
+          onActivityInterrupted?.();
+          reportProgress();
+        }}
+        onended={() => {
+          onActivityInterrupted?.();
+          onEnded?.();
+        }}
         onerror={() => onError?.()}
       ></audio>
     </audio-skin>

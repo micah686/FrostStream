@@ -1,4 +1,5 @@
 using DataBridge;
+using DataBridge.Persistence;
 using FrostStream.ApplicationContracts;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -55,7 +56,43 @@ public sealed class StatisticsQueryConsumerService(
             queueGroup: StatisticsSubjects.QueueGroup,
             cancellationToken: stoppingToken);
 
+        await SubscribeAsync<PulseRequest>(messageBus, PulseRequest.Subject, HandlePulseAsync,
+            StatisticsSubjects.QueueGroup, stoppingToken);
+        await SubscribeAsync<ViewingActivityRequest>(messageBus, ViewingActivityRequest.Subject, HandleViewingActivityAsync,
+            StatisticsSubjects.QueueGroup, stoppingToken);
+
         logger.LogInformation("Subscribed to statistics query subjects.");
+    }
+
+    private async Task HandlePulseAsync(IMessageContext<PulseRequest> context)
+    {
+        try
+        {
+            using var scope = scopeFactory.CreateScope();
+            var model = new PulseReadModel(scope.ServiceProvider.GetRequiredService<ApplicationDatabase>());
+            await context.RespondAsync(new PulseResponse(await model.ReadAsync(context.Message)));
+        }
+        catch (Exception ex)
+        {
+            logger.LogError(ex, "Failed reading Pulse statistics.");
+            await context.RespondAsync(new PulseResponse());
+        }
+    }
+
+    private async Task HandleViewingActivityAsync(IMessageContext<ViewingActivityRequest> context)
+    {
+        try
+        {
+            using var scope = scopeFactory.CreateScope();
+            var model = new PulseReadModel(scope.ServiceProvider.GetRequiredService<ApplicationDatabase>());
+            await model.RecordAsync(context.Message);
+            await context.RespondAsync(new ViewingActivityResponse(true));
+        }
+        catch (Exception ex)
+        {
+            logger.LogError(ex, "Failed recording viewing activity.");
+            await context.RespondAsync(new ViewingActivityResponse(false));
+        }
     }
 
     private async Task HandleOverviewAsync(IMessageContext<StatisticsOverviewRequestMessage> context)

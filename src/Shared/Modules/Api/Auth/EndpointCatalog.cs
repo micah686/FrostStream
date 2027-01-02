@@ -96,6 +96,8 @@ public static class EndpointIds
     public const string MetadataTaxonomyTags = "metadata.taxonomy.tags";
     public const string MetadataTaxonomyCategories = "metadata.taxonomy.categories";
     public const string MetadataTaxonomyGenres = "metadata.taxonomy.genres";
+    public const string StatisticsPulse = "statistics.pulse";
+    public const string StatisticsRecordViewing = "statistics.viewing.record";
     public const string StatisticsOverview = "statistics.overview";
     public const string StatisticsChannelsList = "statistics.channels.list";
     public const string StatisticsChannelSuggestions = "statistics.channels.suggestions";
@@ -350,6 +352,8 @@ public static class EndpointCatalog
         new(EndpointIds.MetadataTaxonomyTags, Bundles.Metadata),
         new(EndpointIds.MetadataTaxonomyCategories, Bundles.Metadata),
         new(EndpointIds.MetadataTaxonomyGenres, Bundles.Metadata),
+        new(EndpointIds.StatisticsPulse, Bundles.Metadata),
+        new(EndpointIds.StatisticsRecordViewing, Bundles.Media),
         new(EndpointIds.StatisticsOverview, Bundles.Metadata),
         new(EndpointIds.StatisticsChannelsList, Bundles.Metadata),
         new(EndpointIds.StatisticsChannelSuggestions, Bundles.Metadata),

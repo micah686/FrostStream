@@ -187,3 +187,37 @@ export async function getCoverageSummary(fetchImpl: typeof fetch = fetch): Promi
 function serializeDate(value: string | Date): string {
   return value instanceof Date ? value.toISOString() : value;
 }
+
+export interface PulseRanking {
+  id: string;
+  label: string;
+  seconds: number;
+}
+
+export interface PulseStatistics {
+  watchedSeconds: number;
+  sponsorSeconds: number;
+  videos: number;
+  completed: number;
+  subscriptions: number;
+  engagedSubscriptions: number;
+  scheduled: number;
+  completedSchedules: number;
+  channels: PulseRanking[];
+  topVideos: PulseRanking[];
+  tags: PulseRanking[];
+  rareChannels: PulseRanking[];
+  trend: { start: number; seconds: number }[];
+  heatmap: number[];
+  sessionDurations: number[];
+  profiles: { subject: string; name: string }[];
+}
+
+export async function getPulse(days: number, scope: string, signal: AbortSignal): Promise<PulseStatistics> {
+  const query = new URLSearchParams({ days: String(days) });
+  if (scope === 'combined') query.set('combined', 'true');
+  if (scope.startsWith('profile:')) query.set('profile', scope.slice('profile:'.length));
+  const response = await fetch(`/api/global/statistics/pulse?${query}`, { signal, cache: 'no-store' });
+  if (!response.ok) throw new Error('Could not load viewing statistics.');
+  return await response.json() as PulseStatistics;
+}
