@@ -30,18 +30,7 @@ Features marked Partial in the master column remain here because only related fu
 | PLY-01 | Session playback queue | ❌ | ✅ | Yes | - |
 | PLY-02 | Play next | ❌ | ✅ | Partial | - |
 | PLY-04 | Playback direction | Partial | ✅ | Yes | - |
-| PLY-05 | Up Next countdown | Partial | ✅ | Yes | - |
-| PLY-06 | Confirm before continuing | Partial | ✅ | Yes | - |
-| PLY-12 | SponsorBlock playback integration | Partial | ✅ | Yes | - |
-| PLY-13 | Timeline segment markers | Partial | ✅ | Yes | - |
-| PLY-14 | Audio-only playback mode | ❌ | ✅ | Yes | - |
-| PLY-18 | Transcript viewer | Partial | ✅ | Yes | - |
-| PLY-19 | Preferred subtitle language | Partial | ✅ | Yes | - |
-| PLY-20 | Preferred audio language | Partial | ✅ | Yes | - |
-| PLY-21 | Subtitle appearance preferences | Partial | ✅ | Yes | - |
 | PLY-24 | Vertical Shorts player | ❌ | ✅ | Yes | - |
-| PLY-25 | Timestamp sharing controls | Partial | ✅ | Yes | - |
-| PLY-26 | Private viewing mode | ❌ | ✅ | Yes | - |
 | ARC-01 | Visual download rule builder | Partial | ✅ | Yes | - |
 | ARC-02 | Download rule preview | ❌ | ✅ | Yes | - |
 | ARC-03 | Required and excluded phrases | Partial | ✅ | Yes | - |
@@ -157,7 +146,17 @@ Features marked Partial in the master column remain here because only related fu
 | LIB-16 | Central bookmark library | ❌ | ✅ | Yes | ✅ |
 | LIB-17 | Personal visibility rules | ❌ | ✅ | Yes | ✅ |
 | LIB-18 | Personal channel subscriptions | Partial | ✅ | Yes | ✅ |
-
+| PLY-05 | Up Next countdown | Partial | ✅ | Yes | ✅ |
+| PLY-06 | Confirm before continuing | Partial | ✅ | Yes | ✅ |
+| PLY-12 | SponsorBlock playback integration | Partial | ✅ | Yes | ✅ |
+| PLY-13 | Timeline segment markers | Partial | ✅ | Yes | ✅ |
+| PLY-14 | Audio-only playback mode | ❌ | ✅ | Yes | ✅ |
+| PLY-18 | Transcript viewer | Partial | ✅ | Yes | ✅/Not checked |
+| PLY-19 | Preferred subtitle language | Partial | ✅ | Yes | ✅ |
+| PLY-20 | Preferred audio language | Partial | ✅ | Yes | ✅ |
+| PLY-21 | Subtitle appearance preferences | Partial | ✅ | Yes | ✅ |
+| PLY-25 | Timestamp sharing controls | Partial | ✅ | Yes | ✅ |
+| PLY-26 | Private viewing mode | ❌ | ✅ | Yes | ✅ |
 
 
 ## Features present in FrostStream master
