@@ -2,6 +2,8 @@ using System.Buffers;
 using System.Collections.Concurrent;
 using System.IO.Hashing;
 using System.Globalization;
+using System.Text.Json;
+using System.Text.Json.Nodes;
 using FluentStorage.Storage;
 using FrostStream.ApplicationContracts;
 using Microsoft.Extensions.Hosting;
@@ -51,6 +53,7 @@ public sealed class DownloadCommandsConsumerService(
     ILogger<DownloadCommandsConsumerService> logger) : InitializingBackgroundService
 {
     private const string MediaFileBase = "media";
+    private const string PlaybackChaptersFile = "playback-chapters.json";
     private static readonly StreamName Stream = StreamName.From(DownloadTopology.StreamNameValue);
     private static readonly StreamName ArtifactStream = StreamName.From(ArtifactStorageTopology.StreamNameValue);
     private static readonly TimeSpan StorageProbeTimeout = TimeSpan.FromSeconds(10);
@@ -392,6 +395,7 @@ public sealed class DownloadCommandsConsumerService(
             var contentHash = await ComputeXxHash128Async(tempFileRef);
             PlaceholderContentDetector.ThrowIfPlaceholderContentHash(contentHash);
 
+            await ApplyPlaybackChaptersAsync(tempDirectory, operationCts.Token);
             var infoJson = await ResolveInfoJsonSidecarAsync(tempDirectory);
             var (thumbnail, captions) = await ResolveAssetSidecarsAsync(tempDirectory, tempFileRef);
             var liveChat = await liveChatSidecarProcessor.ProcessAsync(
@@ -1416,6 +1420,39 @@ public sealed class DownloadCommandsConsumerService(
             cookieFilePath: cookieFilePath,
             logger));
 
+        var sponsorBlock = ytDlpOptions.SponsorBlock;
+        if (YtDlpFailureDetails.ResolveProvider(sourceUrl: cmd.SourceUrl) == "youtube"
+            && !sponsorBlock.NoSponsorblock
+            && !ytDlpOptions.PostProcessing.NoEmbedChapters
+            && string.IsNullOrWhiteSpace(sponsorBlock.SponsorblockMark)
+            && string.IsNullOrWhiteSpace(sponsorBlock.SponsorblockRemove))
+        {
+            sponsorBlock = sponsorBlock with
+            {
+                SponsorblockMark = "all,-poi_highlight,-chapter"
+            };
+        }
+
+        if (!sponsorBlock.NoSponsorblock
+            && (!string.IsNullOrWhiteSpace(sponsorBlock.SponsorblockMark)
+                || !string.IsNullOrWhiteSpace(sponsorBlock.SponsorblockRemove)))
+        {
+            // The initial info JSON predates sponsor chapter creation and timeline edits.
+            // Capture the final chapter list after yt-dlp has applied marking and removal.
+            ytDlpOptions = ytDlpOptions with
+            {
+                SponsorBlock = sponsorBlock,
+                VerbositySimulation = ytDlpOptions.VerbositySimulation with
+                {
+                    PrintToFile =
+                    [
+                        ..ytDlpOptions.VerbositySimulation.PrintToFile,
+                        new[] { "after_move:%(chapters)j", Path.Combine(tempDirectory, PlaybackChaptersFile) }
+                    ]
+                }
+            };
+        }
+
         var outputTemplate = $"{MediaFileBase}.%(ext)s";
 
         if (cmd.MediaKind == MediaKind.Audio)
@@ -1582,6 +1619,55 @@ public sealed class DownloadCommandsConsumerService(
     /// output template forces <c>media.%(ext)s</c>, so the sidecar is always
     /// <c>media.info.json</c>.
     /// </summary>
+    private async Task ApplyPlaybackChaptersAsync(string tempDirectory, CancellationToken cancellationToken)
+    {
+        var chapterPath = Path.Combine(tempDirectory, PlaybackChaptersFile);
+        var infoPath = Path.Combine(tempDirectory, $"{MediaFileBase}.info.json");
+        if (!File.Exists(chapterPath) || !File.Exists(infoPath))
+            return;
+
+        var updatedPath = infoPath + ".tmp";
+        try
+        {
+            // --print-to-file appends. Use the last result if yt-dlp had to retry.
+            var chapterLines = await File.ReadAllLinesAsync(chapterPath, cancellationToken);
+            if (chapterLines.LastOrDefault() is not { } line)
+                return;
+            var chapters = line == "NA" ? new JsonArray() : JsonNode.Parse(line) as JsonArray;
+            if (chapters is null)
+                return;
+
+            JsonObject? info;
+            await using (var input = File.OpenRead(infoPath))
+                info = await JsonNode.ParseAsync(input, cancellationToken: cancellationToken) as JsonObject;
+            if (info is null)
+                return;
+
+            info["chapters"] = chapters;
+            await using (var output = File.Create(updatedPath))
+                await JsonSerializer.SerializeAsync(output, info, cancellationToken: cancellationToken);
+            File.Move(updatedPath, infoPath, overwrite: true);
+        }
+        catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException)
+        {
+            logger.LogWarning(ex, "Could not save playback chapters for {InfoPath}.", infoPath);
+        }
+        finally
+        {
+            foreach (var path in new[] { chapterPath, updatedPath })
+            {
+                try
+                {
+                    File.Delete(path);
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    logger.LogDebug(ex, "Could not clean up playback chapter file {Path}.", path);
+                }
+            }
+        }
+    }
+
     private static async Task<InfoJsonSidecar?> ResolveInfoJsonSidecarAsync(string tempDirectory)
     {
         if (!Directory.Exists(tempDirectory))
